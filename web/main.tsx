@@ -1,19 +1,17 @@
-import { isValidElement, useCallback, useEffect, useState } from 'react';
+import { isValidElement, useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { FormEvent, ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
   Bell,
-  CalendarDays,
   Check,
-  ChevronDown,
   CircleHelp,
   Clock3,
   FileText,
   Layers3,
   LayoutGrid,
-  Minus,
   LogOut,
   PanelLeftClose,
   Plus,
@@ -22,23 +20,17 @@ import {
   X,
 } from 'lucide-react';
 import { Timeline } from './Timeline';
+import { WidgetCollapseStrip } from './WidgetCollapseStrip';
 import {
   ApiError,
   api,
   clockText,
   dateKey,
-  localDate,
   timeValue,
 } from './model';
 import type { Board, Note, Session, Task, TaskDraft, Workspace } from './model';
 import './style.css';
 
-const dateLabel = new Intl.DateTimeFormat('uk', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
-const weekDay = new Intl.DateTimeFormat('uk', { weekday: 'long' });
 const boardColors = ['#2865f6', '#8a61e5', '#178668', '#e48749'];
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const widgetTitles = { timeline: 'Розклад дня', notes: 'Замітки' };
@@ -247,7 +239,11 @@ function App() {
   const [task, setTask] = useState<Task | null>(null);
   const [message, setMessage] = useState('');
   const [preview, setPreview] = useState<WidgetId>();
-  const [boardsOpen, setBoardsOpen] = useState(false);
+  const [boardsOpen, setBoardsOpen] = useState<'edge' | 'manual'>();
+  const boardTrigger = useRef<HTMLButtonElement>(null);
+  const boardSwitcher = useRef<HTMLElement>(null);
+  const boardWheelTime = useRef(-Infinity);
+  const boardWheelDelta = useRef(0);
   const [googleLists, setGoogleLists] =
     useState<{ id: string; title: string }[]>();
   const [pairCode, setPairCode] = useState('');
@@ -295,6 +291,35 @@ function App() {
     return () => clearTimeout(timer);
   }, [message]);
 
+  useEffect(() => {
+    if (!boardsOpen) return;
+    const nav = boardSwitcher.current;
+    const trigger = boardTrigger.current;
+    if (boardsOpen === 'manual')
+      (nav?.querySelector<HTMLButtonElement>('[aria-current="true"]') ??
+        nav?.querySelector('button'))?.focus();
+
+    function closeOutside(event: globalThis.PointerEvent) {
+      if (
+        event.target instanceof Node &&
+        !nav?.contains(event.target) &&
+        !trigger?.contains(event.target)
+      )
+        setBoardsOpen(undefined);
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      setBoardsOpen(undefined);
+      if (nav?.contains(document.activeElement)) trigger?.focus();
+    }
+    window.addEventListener('pointerdown', closeOutside);
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      window.removeEventListener('pointerdown', closeOutside);
+      window.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [boardsOpen]);
+
   async function act(operation: () => Promise<unknown>) {
     try {
       await operation();
@@ -307,13 +332,9 @@ function App() {
   }
 
   const board = workspace?.boards.find((item) => item.id === boardId);
-  const tasks =
-    workspace?.tasks.filter((item) => item.boardId === boardId) ?? [];
   const notes =
     workspace?.notes.filter((item) => allNotes || item.boardId === boardId) ??
     [];
-  const datedTasks = tasks.filter((item) => item.date === date);
-  const completed = datedTasks.filter((item) => item.done).length;
   const collapsed = (board?.layout?.collapsed ?? []) as WidgetId[];
 
   function selectBoard(id: string) {
@@ -331,23 +352,47 @@ function App() {
   }
   function setCollapsed(kind: WidgetId, hide: boolean) {
     if (!board) return;
+    const targetBoardId = board.id;
+    const keyboard = document.activeElement?.matches(
+      '.collapse-widget:focus-visible, .dock-item:focus-visible',
+    );
     const layout = {
       ...board.layout,
       collapsed: hide
         ? [...new Set([...collapsed, kind])]
         : collapsed.filter((item) => item !== kind),
     };
-    setWorkspace(
-      (old) =>
-        old && {
-          ...old,
-          boards: old.boards.map((item) =>
-            item.id === board.id ? { ...item, layout } : item,
-          ),
-        },
-    );
-    setPreview(undefined);
-    void act(() => api('/boards/' + board.id, 'PATCH', { layout }));
+    function update() {
+      flushSync(() => {
+        setWorkspace(
+          (old) => old && {
+            ...old,
+            boards: old.boards.map((item) =>
+              item.id === targetBoardId ? { ...item, layout } : item,
+            ),
+          },
+        );
+        setPreview(undefined);
+      });
+      if (keyboard) {
+        const selector = hide
+          ? `.dock-item[data-widget="${kind}"]`
+          : `.widget-grid [data-widget="${kind}"] .collapse-widget`;
+        document.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true });
+      }
+    }
+
+    const persist = () => act(() => api('/boards/' + targetBoardId, 'PATCH', { layout }));
+    if (
+      document.startViewTransition &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      const transition = document.startViewTransition(update);
+      void transition.updateCallbackDone.then(persist).catch(report);
+    } else {
+      update();
+      void persist();
+    }
   }
   async function newNote() {
     try {
@@ -439,13 +484,14 @@ function App() {
   }
   function notesPanel(compact = false) {
     return (
-      <section className="panel notes-panel" aria-label="Замітки">
-        <div
-          className="panel-head"
-          onDoubleClick={
-            compact ? undefined : () => setCollapsed('notes', true)
-          }
-        >
+      <section className="panel notes-panel" data-widget="notes" aria-label="Замітки">
+        {!compact && (
+          <WidgetCollapseStrip
+            label="Згорнути замітки"
+            onCollapse={() => setCollapsed('notes', true)}
+          />
+        )}
+        <div className="panel-head">
           <div className="panel-title">
             <span className="tile-icon lavender">
               <FileText size={18} />
@@ -455,24 +501,17 @@ function App() {
               <p>{allNotes ? 'Усі дошки' : 'На цій дошці'}</p>
             </div>
           </div>
-          <div className="actions">
-            {!compact && (
+          {!compact && notes.length > 0 && (
+            <div className="actions">
               <button
                 className="icon-button"
-                onClick={() => setCollapsed('notes', true)}
-                aria-label="Згорнути замітки"
+                onClick={newNote}
+                aria-label="Створити замітку"
               >
-                <Minus size={16} />
+                <Plus size={19} />
               </button>
-            )}
-            <button
-              className="icon-button"
-              onClick={newNote}
-              aria-label="Створити замітку"
-            >
-              <Plus size={19} />
-            </button>
-          </div>
+            </div>
+          )}
         </div>
         <div className="note-list">
           {notes.map((note) => (
@@ -551,14 +590,21 @@ function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <Brand />
-        <div className="top-divider" />
-        <div className="breadcrumb">
-          <LayoutGrid size={17} />{' '}
-          <span>{board?.title ?? 'Робочий простір'}</span>
-        </div>
-        <div className="top-right">
+      <header className="workspace-controls">
+        <h1 className="board-title">
+          <button
+            ref={boardTrigger}
+            className="board-trigger"
+            aria-controls="board-options"
+            aria-expanded={Boolean(boardsOpen)}
+            aria-label={`${board?.title ?? 'Робочий простір'} — перемкнути дошку`}
+            onClick={() => setBoardsOpen(boardsOpen ? undefined : 'manual')}
+          >
+            <LayoutGrid size={14} />
+            <span>{board?.title ?? 'Робочий простір'}</span>
+          </button>
+        </h1>
+        <div className="workspace-actions">
           <button
             className="icon-button top-settings"
             onClick={() => {
@@ -580,58 +626,6 @@ function App() {
       </header>
 
       <main className="workspace">
-        <div className="heading">
-          <div>
-            <div className="heading-date">
-              <CalendarDays size={16} />{' '}
-              <span>
-                {weekDay.format(localDate(date))},{' '}
-                {dateLabel.format(localDate(date))}
-              </span>
-            </div>
-            <h1>{board?.title ?? 'Мій простір'}</h1>
-          </div>
-          <button
-            className="button primary add-task"
-            aria-label="Нове завдання"
-            onClick={() => editTask(null)}
-            disabled={!board}
-          >
-            <Plus size={18} /> Нове завдання
-          </button>
-        </div>
-        <div className="day-summary" aria-label="Підсумок дня">
-          <div>
-            <span className="tile-icon blue">
-              <CalendarDays size={17} />
-            </span>
-            <span>
-              <strong>{datedTasks.length}</strong>
-              <small>Заплановано</small>
-            </span>
-          </div>
-          <div>
-            <span className="tile-icon mint">
-              <Check size={18} />
-            </span>
-            <span>
-              <strong>{completed}</strong>
-              <small>Виконано</small>
-            </span>
-          </div>
-          <div>
-            <span className="tile-icon violet">
-              <FileText size={17} />
-            </span>
-            <span>
-              <strong>
-                {workspace?.notes.filter((item) => item.boardId === boardId)
-                  .length ?? 0}
-              </strong>
-              <small>Замітки</small>
-            </span>
-          </div>
-        </div>
         {board && (
           <div
             className={
@@ -646,91 +640,110 @@ function App() {
             {!collapsed.includes('notes') && notesPanel()}
           </div>
         )}
-        {collapsed.length > 0 && (
-          <div
-            className="widget-dock"
-            aria-label="Згорнуті віджети"
-            onMouseLeave={() => setPreview(undefined)}
-          >
-            {collapsed.map((id) => (
-              <button
-                key={id}
-                className="dock-item"
-                onMouseEnter={() => setPreview(id)}
-                onFocus={() => setPreview(id)}
-                onBlur={() => setPreview(undefined)}
-                onClick={() => setCollapsed(id, false)}
-              >
-                {id === 'timeline' ? (
-                  <Clock3 size={17} />
-                ) : (
-                  <FileText size={17} />
-                )}
-                <span>{widgetTitles[id]}</span>
-              </button>
-            ))}
-            {preview && (
-              <div className="widget-preview">
-                {preview === 'timeline'
-                  ? timeline(date, true)
-                  : notesPanel(true)}
-              </div>
-            )}
-          </div>
-        )}
       </main>
 
+      {collapsed.length > 0 && (
+        <div
+          className="widget-dock"
+          role="group"
+          aria-label="Згорнуті віджети"
+          onPointerLeave={() => setPreview(undefined)}
+        >
+          {collapsed.map((id) => (
+            <button
+              key={id}
+              className="dock-item"
+              data-widget={id}
+              aria-label={`Розгорнути ${id === 'timeline' ? 'розклад' : 'замітки'}`}
+              onPointerEnter={(event) => {
+                if (event.pointerType === 'mouse') setPreview(id);
+              }}
+              onFocus={(event) => {
+                if (event.currentTarget.matches(':focus-visible')) setPreview(id);
+              }}
+              onBlur={() => setPreview(undefined)}
+              onClick={() => setCollapsed(id, false)}
+            >
+              {id === 'timeline' ? <Clock3 size={17} /> : <FileText size={17} />}
+              <span>{widgetTitles[id]}</span>
+            </button>
+          ))}
+          {preview && (
+            <div key={preview} className="widget-preview" inert>
+              {preview === 'timeline' ? timeline(date, true) : notesPanel(true)}
+            </div>
+          )}
+        </div>
+      )}
+
       <nav
-        className={'board-switcher' + (boardsOpen ? ' open' : '')}
+        ref={boardSwitcher}
+        className="board-switcher"
         aria-label="Дошки"
-        onMouseLeave={() => setBoardsOpen(false)}
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse' && !boardsOpen) {
+            boardWheelDelta.current = 0;
+            setBoardsOpen('edge');
+          }
+        }}
+        onPointerLeave={() => {
+          if (
+            boardsOpen === 'edge' &&
+            !boardSwitcher.current?.contains(document.activeElement)
+          )
+            setBoardsOpen(undefined);
+        }}
+        onBlur={(event) => {
+          if (
+            event.relatedTarget !== boardTrigger.current &&
+            !event.currentTarget.contains(event.relatedTarget)
+          )
+            setBoardsOpen(undefined);
+        }}
         onWheel={(event) => {
           if (!boardsOpen || !workspace || workspace.boards.length < 2) return;
+          const delta = event.deltaY || event.deltaX;
+          const now = performance.now();
+          if (!delta || now - boardWheelTime.current < 160) return;
+          boardWheelDelta.current += delta;
+          if (event.deltaMode === 0 && Math.abs(boardWheelDelta.current) < 32) return;
+          const direction = Math.sign(boardWheelDelta.current);
+          boardWheelDelta.current = 0;
+          boardWheelTime.current = now;
           const index = workspace.boards.findIndex(
             (item) => item.id === boardId,
           );
-          const delta = event.deltaY || event.deltaX;
-          selectBoard(
-            workspace.boards[
-              (index + (delta > 0 ? 1 : -1) + workspace.boards.length) %
-                workspace.boards.length
-            ].id,
-          );
+          const next =
+            (index + direction + workspace.boards.length) % workspace.boards.length;
+          selectBoard(workspace.boards[next].id);
+          const option = event.currentTarget.querySelectorAll('.board-options button')[next];
+          option?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }}
       >
-        <button
-          className="board-trigger"
-          aria-expanded={boardsOpen}
-          onMouseEnter={() => setBoardsOpen(true)}
-          onClick={() => setBoardsOpen(!boardsOpen)}
-        >
-          <LayoutGrid size={15} /> Дошки <ChevronDown size={13} />
-        </button>
-        {boardsOpen && (
-          <div className="board-options">
-            {workspace?.boards.map((item) => (
-              <button
-                key={item.id}
-                className={item.id === boardId ? 'active' : ''}
-                onClick={() => {
-                  selectBoard(item.id);
-                  setBoardsOpen(false);
-                }}
-              >
-                <span style={{ background: item.color }} /> {item.title}
-              </button>
-            ))}
+        <div className="board-options" id="board-options" hidden={!boardsOpen}>
+          {workspace?.boards.map((item) => (
             <button
-              aria-label="Нова дошка"
+              key={item.id}
+              aria-current={item.id === boardId || undefined}
               onClick={() => {
-                setBoardsOpen(false);
-                setDialog('board');
+                selectBoard(item.id);
+                setBoardsOpen(undefined);
+                if (boardsOpen === 'manual') boardTrigger.current?.focus();
               }}
             >
-              <Plus size={18} />
+              <span style={{ background: item.color }} /> {item.title}
             </button>
-          </div>
-        )}
+          ))}
+          <button
+            aria-label="Нова дошка"
+            onClick={() => {
+              setBoardsOpen(undefined);
+              setDialog('board');
+            }}
+          >
+            <Plus size={18} />
+          </button>
+        </div>
       </nav>
 
       {selectedNote && (

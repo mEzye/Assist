@@ -4,9 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   LocateFixed,
-  Minus,
   Plus,
 } from 'lucide-react';
 import type { PointerEvent } from 'react';
@@ -20,6 +18,7 @@ import {
   TIMELINE_SCALE as SCALE,
 } from './model';
 import type { Task } from './model';
+import { WidgetCollapseStrip } from './WidgetCollapseStrip';
 
 const HOURS = Array.from({ length: 24 }, (_, index) => index);
 const dayFormat = new Intl.DateTimeFormat('uk', {
@@ -52,13 +51,22 @@ export function Timeline({
   compact?: boolean;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ task: Task; startX: number; delta: number } | null>(
-    null,
-  );
+  const drag = useRef<{
+    task: Task;
+    startX: number;
+    delta: number;
+    moved: boolean;
+  } | null>(null);
+  const pan = useRef<{
+    pointerId: number;
+    startX: number;
+    scrollLeft: number;
+  } | null>(null);
   const suppressClick = useRef(false);
   const programmatic = useRef(0);
   const [now, setNow] = useState(() => new Date());
   const [follow, setFollow] = useState(true);
+  const [panning, setPanning] = useState(false);
   const [dragging, setDragging] = useState<{
     id: string;
     delta: number;
@@ -103,7 +111,7 @@ export function Timeline({
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>, task: Task) {
     if (event.button !== 0 || compact) return;
-    drag.current = { task, startX: event.clientX, delta: 0 };
+    drag.current = { task, startX: event.clientX, delta: 0, moved: false };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
@@ -111,7 +119,8 @@ export function Timeline({
     const active = drag.current;
     if (!active) return;
     const diff = event.clientX - active.startX;
-    if (!active.delta && Math.abs(diff) < 7) return;
+    if (!active.moved && Math.abs(diff) < 7) return;
+    active.moved = true;
     setFollow(false);
     const start = active.task.start!;
     const end = active.task.end ?? start;
@@ -127,26 +136,33 @@ export function Timeline({
     const active = drag.current;
     drag.current = null;
     setDragging(null);
-    if (active?.delta) {
+    if (active?.moved) {
       suppressClick.current = true;
-      onMove(
-        active.task,
-        active.task.start! + active.delta,
-        active.task.end === null ? null : active.task.end + active.delta,
-      );
+      if (active.delta)
+        onMove(
+          active.task,
+          active.task.start! + active.delta,
+          active.task.end === null ? null : active.task.end + active.delta,
+        );
       window.setTimeout(() => {
         suppressClick.current = false;
       }, 0);
     }
   }
 
+  function stopPan(event: PointerEvent<HTMLDivElement>) {
+    if (pan.current?.pointerId !== event.pointerId) return;
+    pan.current = null;
+    setPanning(false);
+  }
+
   return (
-    <section className="panel timeline" aria-label="Таймлайн">
-      <div className="panel-head" onDoubleClick={onCollapse}>
+    <section className="panel timeline" data-widget="timeline" aria-label="Таймлайн">
+      {onCollapse && (
+        <WidgetCollapseStrip label="Згорнути розклад" onCollapse={onCollapse} />
+      )}
+      <div className="panel-head">
         <div className="panel-title">
-          <span className="tile-icon blue">
-            <Clock3 size={18} />
-          </span>
           <div>
             <h2>Розклад дня</h2>
             <p>{dayFormat.format(localDate(date))}</p>
@@ -174,6 +190,7 @@ export function Timeline({
                 (follow && isToday ? ' following' : '')
               }
               aria-label="Повернутися до поточного часу"
+              aria-pressed={follow && isToday}
               onClick={() => {
                 setDate(today);
                 setFollow(true);
@@ -182,15 +199,16 @@ export function Timeline({
             >
               <LocateFixed size={15} /> Зараз
             </button>
-            {onCollapse && (
-              <button
-                className="icon-button"
-                aria-label="Згорнути розклад"
-                onClick={onCollapse}
-              >
-                <Minus size={16} />
-              </button>
-            )}
+            <button
+              className="icon-button timeline-add"
+              aria-label="Нове завдання"
+              onClick={() => {
+                setFollow(false);
+                onAdd();
+              }}
+            >
+              <Plus size={18} />
+            </button>
           </div>
         )}
       </div>
@@ -210,7 +228,10 @@ export function Timeline({
               </button>
               <button
                 className={task.done ? 'struck' : ''}
-                onClick={() => onEdit(task)}
+                onClick={() => {
+                  setFollow(false);
+                  onEdit(task);
+                }}
               >
                 {task.title}
               </button>
@@ -219,27 +240,42 @@ export function Timeline({
           {allDay.length === 0 && (
             <span className="muted small">Поки немає завдань</span>
           )}
-          {!compact && (
-            <button
-              className="icon-button mini"
-              aria-label="Додати завдання"
-              onClick={onAdd}
-            >
-              <Plus size={16} />
-            </button>
-          )}
         </div>
       </div>
       <div
-        className="timeline-view"
+        className={'timeline-view' + (panning ? ' panning' : '')}
         ref={viewport}
+        tabIndex={compact ? undefined : 0}
+        aria-label="Часова шкала"
         onPointerDown={(event) => {
           if (
-            event.target instanceof Element &&
-            !event.target.closest('button')
+            compact ||
+            event.pointerType === 'touch' ||
+            event.button !== 0 ||
+            !(event.target instanceof Element) ||
+            !event.target.closest('.time-track') ||
+            event.target.closest('button')
           )
-            setFollow(false);
+            return;
+          pan.current = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            scrollLeft: event.currentTarget.scrollLeft,
+          };
+          event.currentTarget.setPointerCapture(event.pointerId);
         }}
+        onPointerMove={(event) => {
+          const active = pan.current;
+          if (!active || active.pointerId !== event.pointerId) return;
+          const distance = event.clientX - active.startX;
+          if (!panning && Math.abs(distance) < 5) return;
+          setFollow(false);
+          setPanning(true);
+          event.currentTarget.scrollLeft = active.scrollLeft - distance;
+        }}
+        onPointerUp={stopPan}
+        onPointerCancel={stopPan}
+        onLostPointerCapture={stopPan}
         onTouchMove={() => setFollow(false)}
         onWheel={(event) => {
           if (Math.abs(event.deltaX) > 0) setFollow(false);
@@ -303,21 +339,15 @@ export function Timeline({
             );
           })}
           {isToday && (
-            <div className="now-line" style={{ left: minutes * SCALE }}>
+            <div
+              className="now-line"
+              style={{ transform: `translateX(${minutes * SCALE}px)` }}
+            >
               <span>{clockText(Math.floor(minutes))}</span>
             </div>
           )}
         </div>
       </div>
-      {!compact && (
-        <div className="timeline-footer">
-          <span>
-            <span className="live-dot" />{' '}
-            {isToday ? 'Поточний час' : 'Перегляд дня'}
-          </span>
-          <span>{entries.length} у розкладі</span>
-        </div>
-      )}
       {!compact && backlog.length > 0 && (
         <div className="backlog">
           <span className="section-label">Без дати</span>
@@ -325,7 +355,10 @@ export function Timeline({
             <button
               className="button subtle"
               key={task.id}
-              onClick={() => onEdit(task)}
+              onClick={() => {
+                setFollow(false);
+                onEdit(task);
+              }}
             >
               {task.title}
             </button>
