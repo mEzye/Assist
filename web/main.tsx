@@ -20,6 +20,9 @@ import {
   X,
 } from 'lucide-react';
 import { Timeline } from './Timeline';
+import { ThemeToggle } from './ThemeToggle';
+import { useWidgetDrag } from './useWidgetDrag';
+import type { WidgetId } from './useWidgetDrag';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
 import {
   ApiError,
@@ -29,13 +32,14 @@ import {
   timeValue,
 } from './model';
 import type { Board, Note, Session, Task, TaskDraft, Workspace } from './model';
+import './theme.css';
 import './style.css';
 
 const boardColors = ['#2865f6', '#8a61e5', '#178668', '#e48749'];
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const widgetTitles = { timeline: 'Розклад дня', notes: 'Замітки' };
-type WidgetId = keyof typeof widgetTitles;
 type DialogType = 'task' | 'board' | 'settings' | null;
+type BoardLayout = NonNullable<Board['layout']>;
 
 function Brand() {
   return (
@@ -227,6 +231,7 @@ function TaskForm({
 }
 
 function App() {
+  const [darkTheme, setDarkTheme] = useState(() => document.documentElement.dataset.theme === 'dark');
   const [session, setSession] = useState<Session>();
   const [workspace, setWorkspace] = useState<Workspace>();
   const [boardId, setBoardId] = useState('');
@@ -249,6 +254,12 @@ function App() {
   const [pairCode, setPairCode] = useState('');
   const [pushActive, setPushActive] = useState(false);
   const [focusMinute, setFocusMinute] = useState<{ minute: number }>();
+  const layoutWrites = useRef(new Map<string, { layout: BoardLayout; request: Promise<Board> }>());
+  const layoutEpoch = useRef(0);
+  const widgetDrag = useWidgetDrag(boardId, (widget, drop, clear) => {
+    if (drop === 'dock') setCollapsed(widget, true, clear);
+    else swapWidgets(clear);
+  });
 
   const report = useCallback(
     (error: unknown) =>
@@ -256,8 +267,18 @@ function App() {
     [],
   );
   const refresh = useCallback(async () => {
+    const requestedEpoch = layoutEpoch.current;
     const result = await api<Workspace>('/workspace');
-    setWorkspace(result);
+    setWorkspace((current) => ({
+      ...result,
+      boards: result.boards.map((item) => {
+        const pending = layoutWrites.current.get(item.id);
+        if (pending) return { ...item, layout: pending.layout };
+        if (requestedEpoch === layoutEpoch.current) return item;
+        const local = current?.boards.find((board) => board.id === item.id);
+        return local ? { ...item, layout: local.layout } : item;
+      }),
+    }));
     setBoardId((current) =>
       result.boards.some((board) => board.id === current)
         ? current
@@ -350,19 +371,20 @@ function App() {
   function toggleTask(value: Task) {
     void act(() => api('/tasks/' + value.id, 'PATCH', { done: !value.done }));
   }
-  function setCollapsed(kind: WidgetId, hide: boolean) {
-    if (!board) return;
+  function changeBoardLayout(
+    change: (layout: BoardLayout) => BoardLayout,
+    clearDrag?: () => void,
+    focusSelector?: string,
+  ) {
+    if (!board) {
+      clearDrag?.();
+      return;
+    }
     const targetBoardId = board.id;
-    const keyboard = document.activeElement?.matches(
-      '.collapse-widget:focus-visible, .dock-item:focus-visible',
-    );
-    const layout = {
-      ...board.layout,
-      collapsed: hide
-        ? [...new Set([...collapsed, kind])]
-        : collapsed.filter((item) => item !== kind),
-    };
+    const previous = layoutWrites.current.get(targetBoardId);
+    const layout = change(previous?.layout ?? board.layout ?? {});
     function update() {
+      clearDrag?.();
       flushSync(() => {
         setWorkspace(
           (old) => old && {
@@ -374,25 +396,61 @@ function App() {
         );
         setPreview(undefined);
       });
-      if (keyboard) {
-        const selector = hide
-          ? `.dock-item[data-widget="${kind}"]`
-          : `.widget-grid [data-widget="${kind}"] .collapse-widget`;
-        document.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true });
-      }
+      if (focusSelector)
+        document.querySelector<HTMLButtonElement>(focusSelector)?.focus({ preventScroll: true });
     }
 
-    const persist = () => act(() => api('/boards/' + targetBoardId, 'PATCH', { layout }));
+    let applied = Promise.resolve();
     if (
+      !dialog &&
+      !document.documentElement.hasAttribute('data-theme-transition') &&
       document.startViewTransition &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
       const transition = document.startViewTransition(update);
-      void transition.updateCallbackDone.then(persist).catch(report);
+      void transition.ready.catch(() => {});
+      applied = transition.updateCallbackDone;
     } else {
       update();
-      void persist();
     }
+    const request = Promise.all([applied, previous?.request.catch(() => {})]).then(() =>
+      api<Board>('/boards/' + targetBoardId, 'PATCH', { layout }),
+    );
+    layoutEpoch.current += 1;
+    layoutWrites.current.set(targetBoardId, { layout, request });
+    void request.then(
+      () => {
+        if (layoutWrites.current.get(targetBoardId)?.request === request) {
+          layoutWrites.current.delete(targetBoardId);
+          layoutEpoch.current += 1;
+        }
+      },
+      (error) => {
+        if (layoutWrites.current.get(targetBoardId)?.request !== request) return;
+        layoutWrites.current.delete(targetBoardId);
+        layoutEpoch.current += 1;
+        report(error);
+        void refresh().catch(report);
+      },
+    );
+  }
+  function setCollapsed(kind: WidgetId, hide: boolean, clearDrag?: () => void) {
+    const keyboard = !clearDrag && document.activeElement?.matches(
+      '.collapse-widget:focus-visible, .dock-item:focus-visible',
+    );
+    const focusSelector = !keyboard ? undefined : hide
+      ? `.dock-item[data-widget="${kind}"]`
+      : `.widget-grid [data-widget="${kind}"] .collapse-widget`;
+    changeBoardLayout((layout) => {
+      const hidden = (layout.collapsed ?? []) as WidgetId[];
+      return {
+        ...layout,
+        collapsed: hide ? [...new Set([...hidden, kind])] : hidden.filter((item) => item !== kind),
+      };
+    }, clearDrag, focusSelector);
+  }
+  function swapWidgets(clearDrag?: () => void) {
+    changeBoardLayout((layout) => ({ ...layout, notesFirst: !layout.notesFirst }), clearDrag);
   }
   async function newNote() {
     try {
@@ -560,7 +618,10 @@ function App() {
   if (!session?.user)
     return (
       <main className="entry">
-        <Brand />
+        <header className="entry-header">
+          <Brand />
+          <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
+        </header>
         <div className="login panel">
           <span className="tile-icon blue">
             <LayoutGrid size={21} />
@@ -605,6 +666,7 @@ function App() {
           </button>
         </h1>
         <div className="workspace-actions">
+          <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
           <button
             className="icon-button top-settings"
             onClick={() => {
@@ -635,6 +697,7 @@ function App() {
                 : '') +
               (board.layout?.notesFirst ? ' notes-first' : '')
             }
+            {...widgetDrag}
           >
             {!collapsed.includes('timeline') && timeline()}
             {!collapsed.includes('notes') && notesPanel()}
@@ -1167,17 +1230,7 @@ function App() {
             <button
               className="button subtle"
               disabled={!board}
-              onClick={() => {
-                if (board)
-                  void act(() =>
-                    api('/boards/' + board.id, 'PATCH', {
-                      layout: {
-                        ...board.layout,
-                        notesFirst: !board.layout?.notesFirst,
-                      },
-                    }),
-                  );
-              }}
+              onClick={() => swapWidgets()}
             >
               Поміняти місцями
             </button>

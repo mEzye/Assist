@@ -1,0 +1,157 @@
+:root {
+  color-scheme: light;
+  --canvas: #f3f5f8;
+  --paper: #fff;
+  --ink: #172238;
+  --muted: #627088;
+  --line: #e4e9f0;
+  --control-ink: #50607b;
+  --subtle: #f3f6fa;
+  --subtle-ink: #425476;
+  --surface-hover: #f4f5fc;
+  --accent-soft: #e9efff;
+  --accent-ink: #2454ce;
+  --accent-line: #7194e9;
+  --focus: #8dacff;
+  --primary: #245fff;
+  --primary-hover: #184ddd;
+  --on-solid: #fff;
+  --danger: #a82945;
+  --danger-bg: #fff1f4;
+  --purple: #7453b9;
+  --purple-bg: #eee9fc;
+  --grid: #fafbfe;
+  --grid-hour: #dfe6f1;
+  --grid-lane: #e8edf5;
+  --date-marker: #255fff;
+  --on-marker: #fff;
+  --task-blue-bg: #e9efff;
+  --task-blue-ink: #24438c;
+  --task-blue-line: #ceddff;
+  --task-blue-edge: #4179ff;
+  --task-purple-bg: #e9e4fc;
+  --task-purple-ink: #553c8c;
+  --task-purple-line: #ddd0fb;
+  --task-purple-edge: #9065dc;
+  --task-green-bg: #e5f5ef;
+  --task-green-ink: #246c58;
+  --task-green-line: #cdeae1;
+  --task-green-edge: #3b9b7e;
+  --success: #176c54;
+  --success-fill: #218567;
+  --reminder-fill: #3472ff;
+  --field: #f8faff;
+  --field-border: #d7e0ed;
+  --checkbox-border: #aab7c9;
+  --scrollbar: #cad4e8;
+  --dock-grip: #9eacc0;
+  --scrim: #17223842;
+  --shadow-soft: #263a6208;
+  --shadow: #273a6820;
+  --shadow-raised: #1c2f5730;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #10141c;
+  --paper: #1a2230;
+  --ink: #edf1f8;
+  --muted: #a3b0c7;
+  --line: #2d394d;
+  --control-ink: #b1bed2;
+  --subtle: #232e40;
+  --subtle-ink: #c1cee2;
+  --surface-hover: #242e41;
+  --accent-soft: #293956;
+  --accent-ink: #b5c9ff;
+  --accent-line: #8eacff;
+  --focus: #aec4ff;
+  --primary: #365fcd;
+  --primary-hover: #406dde;
+  --danger: #ffadbf;
+  --danger-bg: #432732;
+  --purple: #dac8ff;
+  --purple-bg: #3a2e54;
+  --grid: #161d29;
+  --grid-hour: #303c50;
+  --grid-lane: #263246;
+  --date-marker: #9eb8ff;
+  --on-marker: #101b36;
+  --task-blue-bg: #233a5d;
+  --task-blue-ink: #cfddff;
+  --task-blue-line: #395781;
+  --task-blue-edge: #81a7ff;
+  --task-purple-bg: #382d53;
+  --task-purple-ink: #e1d3ff;
+  --task-purple-line: #534371;
+  --task-purple-edge: #bb9cfa;
+  --task-green-bg: #1f3c38;
+  --task-green-ink: #b8e9d1;
+  --task-green-line: #355a52;
+  --task-green-edge: #7fc3aa;
+  --success: #a7e3c8;
+  --success-fill: #257454;
+  --reminder-fill: #386aca;
+  --field: #141c29;
+  --field-border: #3b475b;
+  --checkbox-border: #7888a2;
+  --scrollbar: #53647f;
+  --dock-grip: #687b9b;
+  --scrim: #080c16a6;
+  --shadow-soft: #00000028;
+  --shadow: #0000005c;
+  --shadow-raised: #00000080;
+}
+
+@property --assist-theme-radius {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: -72px;
+}
+
+:root[data-theme-transition] {
+  view-transition-name: root;
+}
+
+:root[data-theme-transition] .widget-grid > [data-widget] {
+  view-transition-name: none;
+}
+
+:root[data-theme-transition]::view-transition-group(root),
+:root[data-theme-transition]::view-transition-old(root) {
+  animation: none;
+}
+
+:root[data-theme-transition]::view-transition-old(root),
+:root[data-theme-transition]::view-transition-new(root) {
+  mix-blend-mode: normal;
+}
+
+:root[data-theme-transition]::view-transition-new(root) {
+  animation: reveal-theme 680ms cubic-bezier(0.22, 0.65, 0.28, 1) both;
+  /* Alpha stops approximate a Gaussian-blurred circular edge. */
+  mask-image: radial-gradient(
+    circle at var(--theme-origin-x) var(--theme-origin-y),
+    #000 calc(var(--assist-theme-radius) - 72px),
+    rgb(0 0 0 / 98%) calc(var(--assist-theme-radius) - 52px),
+    rgb(0 0 0 / 90%) calc(var(--assist-theme-radius) - 36px),
+    rgb(0 0 0 / 73%) calc(var(--assist-theme-radius) - 18px),
+    rgb(0 0 0 / 50%) var(--assist-theme-radius),
+    rgb(0 0 0 / 27%) calc(var(--assist-theme-radius) + 18px),
+    rgb(0 0 0 / 10%) calc(var(--assist-theme-radius) + 36px),
+    rgb(0 0 0 / 2%) calc(var(--assist-theme-radius) + 52px),
+    transparent calc(var(--assist-theme-radius) + 72px)
+  );
+}
+
+@keyframes reveal-theme {
+  from { --assist-theme-radius: -72px; }
+  to { --assist-theme-radius: var(--theme-end-radius); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-transition]::view-transition-new(root) {
+    animation: none;
+    mask-image: none;
+  }
+}
