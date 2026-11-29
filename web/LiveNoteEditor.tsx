@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state';
 import type { Range } from '@codemirror/state';
-import { Decoration, EditorView, keymap, placeholder, ViewPlugin, WidgetType } from '@codemirror/view';
+import { Decoration, EditorView, keymap, ViewPlugin, WidgetType } from '@codemirror/view';
 import type { ViewUpdate } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
@@ -159,7 +159,7 @@ export function LiveNoteEditor({ body, source, readOnly, editor, onChange }: {
       doc: body,
       extensions: [
         markdown({ base: markdownLanguage }), history(), keymap.of([...defaultKeymap, ...historyKeymap]),
-        EditorView.lineWrapping, placeholder('Почни писати…'),
+        EditorView.lineWrapping,
         preview.current.of(source ? [] : liveMarkdown),
         writable.current.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
         EditorView.contentAttributes.of({ 'aria-label': 'Текст замітки в Markdown', spellcheck: 'true', autocapitalize: 'sentences' }),

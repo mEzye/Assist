@@ -5,7 +5,7 @@ export function animateNoteClose(update: () => void) {
   const root = document.documentElement;
   if (
     !document.startViewTransition ||
-    root.matches('[data-theme-transition], [data-note-transition]') ||
+    root.matches('[data-theme-transition], [data-note-transition], [data-board-transition]') ||
     matchMedia('(prefers-reduced-motion: reduce)').matches
   ) {
     update();

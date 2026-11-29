@@ -23,7 +23,7 @@ module.exports = class AssistSync extends Plugin {
     this.addSettingTab(new Settings(this.app, this));
     this.addCommand({
       id: 'sync-now',
-      name: 'Sync now',
+      name: 'Синхронізувати замітки',
       callback: () => this.sync(),
     });
     this.registerEvent(this.app.vault.on('modify', () => this.schedule()));
@@ -103,10 +103,10 @@ module.exports = class AssistSync extends Plugin {
       this.settings.code = '';
       this.settings.files = {};
       await this.save();
-      new Notice('Assist: connected');
+      new Notice('Дошку Assist підключено.');
       await this.sync();
     } catch (e) {
-      new Notice('Assist: ' + e.message);
+      new Notice('Не вдалося підключити Assist. ' + e.message);
     }
   }
   async uniquePath(title) {
@@ -291,7 +291,7 @@ module.exports = class AssistSync extends Plugin {
       await this.save();
     } catch (e) {
       console.error('Assist sync', e);
-      new Notice('Assist sync: ' + e.message);
+      new Notice('Помилка синхронізації Assist. ' + e.message);
     } finally {
       this.syncing = false;
     }
@@ -305,10 +305,10 @@ class Settings extends PluginSettingTab {
   display() {
     const { containerEl } = this;
     containerEl.empty();
-    containerEl.createEl('h2', { text: 'Assist sync' });
+    containerEl.createEl('h2', { text: 'Синхронізація Assist' });
     new Setting(containerEl)
-      .setName('Assist URL')
-      .setDesc('Your Assist website, including https://')
+      .setName('Адреса Assist')
+      .setDesc('HTTPS-адреса сервера Assist.')
       .addText((t) =>
         t.setValue(this.plugin.settings.url).onChange(async (v) => {
           this.plugin.settings.url = v.trim();
@@ -316,8 +316,8 @@ class Settings extends PluginSettingTab {
         }),
       );
     new Setting(containerEl)
-      .setName('Folder')
-      .setDesc('A folder in this vault, dedicated to this board')
+      .setName('Папка заміток')
+      .setDesc('Папка в сховищі Obsidian для цієї дошки.')
       .addText((t) =>
         t.setValue(this.plugin.settings.folder).onChange(async (v) => {
           while (this.plugin.syncing)
@@ -327,9 +327,9 @@ class Settings extends PluginSettingTab {
         }),
       );
     new Setting(containerEl)
-      .setName('Pairing code')
+      .setName('Код підключення')
       .setDesc(
-        'Create a code for a board in Assist. Codes expire after 10 minutes.',
+        'Код із налаштувань дошки Assist. Діє 10 хвилин.',
       )
       .addText((t) =>
         t.setValue(this.plugin.settings.code).onChange(async (v) => {
@@ -338,12 +338,12 @@ class Settings extends PluginSettingTab {
         }),
       )
       .addButton((b) =>
-        b.setButtonText('Pair').onClick(() => this.plugin.pair()),
+        b.setButtonText('Підключити').onClick(() => this.plugin.pair()),
       );
     new Setting(containerEl)
-      .setName('Sync now')
+      .setName('Синхронізувати замітки')
       .addButton((b) =>
-        b.setButtonText('Sync').onClick(() => this.plugin.sync()),
+        b.setButtonText('Синхронізувати').onClick(() => this.plugin.sync()),
       );
   }
 }

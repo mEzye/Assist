@@ -23,7 +23,7 @@ export function ThemeToggle({ dark, onChange }: { dark: boolean; onChange: (dark
     }
 
     if (
-      !document.startViewTransition || !CSS.registerProperty ||
+      !document.startViewTransition || !CSS.registerProperty || root.hasAttribute('data-board-transition') ||
       matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
       apply();

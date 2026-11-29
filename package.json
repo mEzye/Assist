@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "vite",
     "server": "tsx server/index.ts",
     "build": "vite build --outDir dist/client",
     "typecheck": "tsc --noEmit",
@@ -19,13 +19,13 @@
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
+    "@electric-sql/pglite": "^0.6.1",
     "@fastify/cookie": "^11.1.5",
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.8",
     "jose": "^6.2.18",
     "lucide-react": "^0.468.0",
     "pg": "^8.23.1",
-    "pg-mem": "^3.0.14",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-markdown": "^10.0.0",

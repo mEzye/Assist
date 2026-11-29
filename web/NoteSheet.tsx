@@ -64,24 +64,24 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
               <div className="note-conflict" role="alert">
                 {error === 'conflict' ? (
                   <>
-                    <p>Замітку оновлено в іншому вікні або в Obsidian. Твої зміни залишилися тут.</p>
+                    <p>Замітка змінилася в іншому вікні або в Obsidian. Локальні зміни залишилися в редакторі.</p>
                     <button type="button" className="button subtle" onClick={onCopy} disabled={busy || !note.title.trim()}>
                       Зберегти копію
                     </button>
                   </>
                 ) : error === 'title' ? (
-                  <p>Введи назву, щоб зберегти замітку.</p>
+                  <p>Для збереження замітки потрібна назва.</p>
                 ) : (
                   <>
                     <p>Не вдалося зберегти замітку.</p>
-                    <button type="button" className="button subtle" onClick={onRetry} disabled={busy}>Повторити</button>
+                    <button type="button" className="button subtle" onClick={onRetry} disabled={busy}>Повторити збереження</button>
                   </>
                 )}
               </div>
             )}
           </div>
         {showPreview && (
-          <Suspense fallback={<p className="note-load" role="status">??????????????</p>}>
+          <Suspense fallback={<p className="note-load" role="status">Завантаження перегляду…</p>}>
             <NotePreview note={note} tasks={tasks} onTask={onTask} renderTimeline={renderTimeline} />
           </Suspense>
         )}
@@ -108,7 +108,7 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
               <option value="">Вставити завдання</option>
               {tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
             </select>
-            <button type="button" className="icon-button" aria-label="Попередній перегляд вставок" title="Попередній перегляд вставок" aria-pressed={showPreview} onClick={() => setShowPreview(!showPreview)}>
+            <button type="button" className="icon-button" aria-label="Перегляд Markdown" title="Перегляд Markdown" aria-pressed={showPreview} onClick={() => setShowPreview(!showPreview)}>
               <Eye size={16} />
             </button>
             <button type="button" className="icon-button note-delete" aria-label="Видалити замітку" title="Видалити замітку" onClick={onDelete} disabled={busy || saving}>
@@ -121,8 +121,8 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
           <button type="button" aria-label="Курсив" title="Курсив" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteStyle(editor.current, '*')}><Italic size={17} /></button>
           <button type="button" aria-label="Список" title="Список" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteList(editor.current, false)}><List size={18} /></button>
           <button type="button" aria-label="Список із прапорцями" title="Список із прапорцями" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteList(editor.current, true)}><ListChecks size={18} /></button>
-          <button type="button" aria-label="Вихідний Markdown" title="Вихідний Markdown" aria-pressed={source} onClick={() => setSource(!source)}><Code2 size={18} /></button>
-          <button type="button" aria-label="Вставки замітки" title="Вставки замітки" aria-expanded={showTools} onClick={() => setShowTools(!showTools)}><Plus size={19} /></button>
+          <button type="button" aria-label="Розмітка Markdown" title="Розмітка Markdown" aria-pressed={source} onClick={() => setSource(!source)}><Code2 size={18} /></button>
+          <button type="button" aria-label="Дії із заміткою" title="Дії із заміткою" aria-expanded={showTools} onClick={() => setShowTools(!showTools)}><Plus size={19} /></button>
         </div>
       </div>
     </div>

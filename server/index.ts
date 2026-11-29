@@ -13,25 +13,44 @@ import {
   put,
   remove,
   ensureUser,
+  createUser,
   userById,
+  userBySubject,
   saveUser,
   comparePut,
   compareRemove,
+  closeDatabase,
 } from './store.js';
 import {
+  appOrigin,
   authUrl,
   exchange,
-  googleRequest,
-  syncBoard,
-  pushTask,
+  googleCallbackPath,
 } from './google.js';
 import { startWorker } from './worker.js';
 import { lockUser } from './locks.js';
+import { credentials, hashPassword, limitPasswordRequest, verifyPassword } from './passwords.js';
+import { minimumPasswordLength } from '../shared/passwordPolicy.js';
+import type { GoogleAuthResult } from '../shared/googleAuth.js';
 
 await init();
-const app = Fastify({ logger: true, bodyLimit: 1024 * 1024 });
+const app = Fastify({
+  logger: { serializers: { req: (req) => ({ method: req.method, url: req.url?.split('?')[0] }) } },
+  bodyLimit: 1024 * 1024,
+});
 await app.register(cookie);
-const secure = process.env.NODE_ENV === 'production';
+app.addHook('onClose', closeDatabase);
+const appUrl = appOrigin.origin;
+const secure = process.env.NODE_ENV === 'production' || appOrigin.protocol === 'https:';
+const loopbackNames = ['localhost', '127.0.0.1', '[::1]'];
+const localAliases = new Set(
+  appOrigin.protocol === 'http:' && loopbackNames.includes(appOrigin.hostname)
+    ? loopbackNames.filter((name) => name !== appOrigin.hostname)
+      .map((name) => name + (appOrigin.port ? ':' + appOrigin.port : ''))
+    : [],
+);
+const googleEnabled = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+const sessionSeconds = 30 * 86400;
 const cookieOpts = {
   httpOnly: true,
   secure,
@@ -39,41 +58,49 @@ const cookieOpts = {
   path: '/',
 };
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
-const demoEnabled = process.env.ENABLE_DEMO === 'true';
 async function current(req: any) {
   const sid = req.cookies.assist_session;
   if (!sid) return null;
   const r = await db.query('SELECT * FROM sessions WHERE id=$1', [hash(sid)]);
   if (!r.rows[0] || Number(r.rows[0].expires) < Date.now()) return null;
-  return userById(r.rows[0].user_id);
+  const user = await userById(r.rows[0].user_id);
+  return user?.demoSeeded ? null : user;
 }
 async function requireUser(req: any, reply: any) {
   const user = await current(req);
   if (!user) {
-    reply.code(401).send({ error: 'Sign in required' });
+    reply.code(401).send({ error: 'Потрібен вхід до акаунта.' });
     return null;
   }
   return user;
 }
-async function login(reply: any, user: any) {
+async function login(req: any, reply: any, user: { id: string }) {
   const sid = randomBytes(32).toString('base64url');
+  const now = Date.now();
+  await db.query('DELETE FROM sessions WHERE expires < $1 OR id=$2', [
+    now, req.cookies.assist_session ? hash(req.cookies.assist_session) : '',
+  ]);
   await db.query(
     'INSERT INTO sessions (id,user_id,expires) VALUES ($1,$2,$3)',
-    [hash(sid), user.id, Date.now() + 30 * 86400000],
+    [hash(sid), user.id, now + sessionSeconds * 1000],
   );
-  reply.setCookie('assist_session', sid, { ...cookieOpts, maxAge: 30 * 86400 });
+  reply.setCookie('assist_session', sid, { ...cookieOpts, maxAge: sessionSeconds });
 }
 app.addHook('onRequest', async (req, reply) => {
+  if (
+    (req.method === 'GET' || req.method === 'HEAD') &&
+    localAliases.has(req.headers.host?.toLowerCase() ?? '') &&
+    req.url.startsWith('/')
+  ) return reply.redirect(appUrl + req.url);
+
   if (['POST', 'PATCH', 'DELETE', 'PUT'].includes(req.method)) {
     const origin = req.headers.origin;
-    const expected =
-      process.env.APP_URL || `http://localhost:${process.env.PORT || 3000}`;
-    if (origin && origin !== expected)
-      return reply.code(403).send({ error: 'Invalid origin' });
+    if (origin && origin !== appUrl)
+      return reply.code(403).send({ error: 'Джерело запиту недозволене.' });
   }
 });
 app.addHook('preHandler', async (req: any) => {
-  if (/^\/api\/(workspace|tasks(?:\/|$)|google\/connect)/.test(req.url)) {
+  if (/^\/api\/(workspace|tasks(?:\/|$))/.test(req.url)) {
     const u = await current(req);
     if (u) req.assistRelease = await lockUser(u.id);
   }
@@ -81,126 +108,80 @@ app.addHook('preHandler', async (req: any) => {
 app.addHook('onResponse', async (req: any) => {
   req.assistRelease?.();
 });
-app.get('/api/session', async (req) => {
-  const u = await current(req);
+function sessionInfo(u: { name: string; email: string } | null) {
   return {
     user: u ? { name: u.name, email: u.email } : null,
-    demo: demoEnabled,
-    pushKey: process.env.VAPID_PUBLIC_KEY || undefined,
+    googleEnabled,
+    pushKey: process.env.VAPID_PRIVATE_KEY ? process.env.VAPID_PUBLIC_KEY || undefined : undefined,
   };
+}
+app.get('/api/session', async (req, reply) => {
+  reply.header('Cache-Control', 'no-store');
+  return sessionInfo(await current(req));
 });
-app.post('/api/demo', async (_req, reply) => {
-  if (!demoEnabled) return reply.code(404).send({ error: 'Not found' });
-  const u = await ensureUser('demo', {
-    name: 'Демо',
-    email: 'demo@assist.local',
+for (const mode of ['register', 'login'] as const) {
+  app.post(`/api/auth/${mode}`, { bodyLimit: 4096 }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const input = credentials(req.body);
+    if (!input)
+      return reply.code(400).send({ error: 'Некоректна пошта або пароль. Максимальна довжина пароля 128 символів.' });
+    if (mode === 'register' && [...input.password].length < minimumPasswordLength)
+      return reply.code(400).send({ error: `Мінімальна довжина пароля ${minimumPasswordLength} символів.` });
+    const attempt = limitPasswordRequest(req.ip, input.subject);
+    if ('retryAfter' in attempt)
+      return reply.header('Retry-After', attempt.retryAfter).code(429).send({ error: 'Забагато спроб. Доступ тимчасово обмежено.' });
+
+    try {
+      const profile = req.body as Record<string, unknown>;
+      const name = typeof profile.name === 'string' ? profile.name.trim().slice(0, 80) : '';
+      const user = mode === 'register'
+        ? await createUser(input.subject, {
+          email: input.email,
+          name: name || input.email.split('@')[0].slice(0, 80),
+          passwordHash: await hashPassword(input.password),
+        })
+        : await userBySubject(input.subject);
+      if (mode === 'register' && !user)
+        return reply.code(409).send({ error: 'Акаунт із цією поштою вже існує.' });
+      if (mode === 'login' && !await verifyPassword(input.password, user?.passwordHash))
+        return reply.code(401).send({ error: 'Неправильна пошта або пароль.' });
+      await login(req, reply, user);
+      return reply.code(mode === 'register' ? 201 : 200).send(sessionInfo(user));
+    } finally {
+      attempt.release();
+    }
   });
-  if (!u.demoSeeded) {
-    const boards = await list(u.id, 'boards');
-    const today = boards[0];
-    const work = { id: id(), title: 'Робота', color: '#7c8cf8' };
-    const personal = { id: id(), title: 'Особисте', color: '#eab9a4' };
-    await put(u.id, 'boards', work);
-    await put(u.id, 'boards', personal);
-    const date = new Date().toISOString().slice(0, 10);
-    const samples = [
-      {
-        boardId: today.id,
-        title: 'Ранкова кава та плани',
-        start: 540,
-        end: 570,
-        done: true,
-      },
-      {
-        boardId: today.id,
-        title: 'Зосереджена робота',
-        start: 600,
-        end: 690,
-        done: false,
-      },
-      {
-        boardId: work.id,
-        title: 'Командна зустріч',
-        start: 720,
-        end: 765,
-        done: false,
-      },
-      {
-        boardId: personal.id,
-        title: 'Прогулянка',
-        start: 1020,
-        end: 1080,
-        done: false,
-      },
-      {
-        boardId: today.id,
-        title: 'Підготувати ідеї на завтра',
-        start: null,
-        end: null,
-        done: false,
-      },
-    ];
-    for (const sample of samples)
-      await put(u.id, 'tasks', { id: id(), date, remind: false, ...sample });
-    await put(u.id, 'notes', {
-      id: id(),
-      boardId: today.id,
-      title: 'Плани на тиждень',
-      body: '# Плани на тиждень\n\n- [ ] Завершити важливе\n- [ ] Знайти час на відпочинок\n\nІдеї та нотатки живуть тут.',
-      revision: 1,
-    });
-    u.demoSeeded = true;
-    await saveUser(u.id, u);
-  }
-  await login(reply, u);
-  return { ok: true };
-});
+}
+const oauthCookie = { ...cookieOpts, path: googleCallbackPath, maxAge: 600 };
+const oauthClear = { ...cookieOpts, path: googleCallbackPath };
+const googleResult = (result: GoogleAuthResult) => '/?google-auth=' + result;
+
 app.get('/auth/google', async (_req, reply) => {
-  if (!process.env.GOOGLE_CLIENT_ID)
-    return reply.code(503).send({ error: 'Google sign-in is not configured' });
+  if (!googleEnabled)
+    return reply.code(503).send({ error: 'Вхід через Google не налаштовано.' });
   const state = randomBytes(24).toString('base64url');
-  reply.setCookie('oauth_state', state, { ...cookieOpts, maxAge: 600 });
-  reply.setCookie('oauth_kind', 'login', { ...cookieOpts, maxAge: 600 });
+  reply.header('Cache-Control', 'no-store').setCookie('oauth_login_state', state, oauthCookie);
   return reply.redirect(authUrl(state));
 });
-app.get('/auth/tasks', async (req, reply) => {
-  const u = await requireUser(req, reply);
-  if (!u) return;
-  const state = randomBytes(24).toString('base64url');
-  reply.setCookie('oauth_state', state, { ...cookieOpts, maxAge: 600 });
-  reply.setCookie('oauth_kind', 'tasks', { ...cookieOpts, maxAge: 600 });
-  return reply.redirect(authUrl(state, true));
-});
-app.get('/auth/google/callback', async (req: any, reply) => {
-  const { code, state } = req.query;
-  if (!code || !state || state !== req.cookies.oauth_state)
-    return reply.code(400).send({ error: 'Invalid OAuth state' });
+app.get<{ Querystring: { code?: string; state?: string; error?: string } }>(googleCallbackPath, async (req, reply) => {
+  reply.header('Cache-Control', 'no-store');
+  const { code, state, error } = req.query;
+  if (!state || state !== req.cookies.oauth_login_state) return reply.redirect(googleResult('expired'));
+  reply.clearCookie('oauth_login_state', oauthClear);
+  if (error === 'access_denied') return reply.redirect(googleResult('cancelled'));
+  if (error || typeof code !== 'string' || !code) return reply.redirect(googleResult('failed'));
+
   try {
-    const { tokens, profile } = await exchange(code);
-    let u = await ensureUser(profile.subject, {
-      name: profile.name,
-      email: profile.email,
-    });
-    if (req.cookies.oauth_kind === 'tasks') {
-      const signed = await current(req);
-      if (!signed || signed.id !== u.id)
-        return reply.code(403).send({ error: 'Use the same Google account' });
-      if (!tokens.refresh_token && !u.googleRefresh)
-        return reply
-          .code(400)
-          .send({ error: 'Google did not grant offline access' });
-      u.googleRefresh = tokens.refresh_token || u.googleRefresh;
-      await saveUser(u.id, u);
-    } else await login(reply, u);
-    reply.clearCookie('oauth_state', { path: '/' });
-    reply.clearCookie('oauth_kind', { path: '/' });
+    const profile = await exchange(code);
+    const user = await ensureUser(profile.subject, { name: profile.name, email: profile.email });
+    await login(req, reply, user);
     return reply.redirect('/');
-  } catch (e: any) {
+  } catch (e) {
     req.log.error(e);
-    return reply.code(400).send({ error: 'Google authorization failed' });
+    return reply.redirect(googleResult('failed'));
   }
 });
-app.all('/auth/logout', async (req: any, reply) => {
+app.post('/auth/logout', async (req: any, reply) => {
   if (req.cookies.assist_session)
     await db.query('DELETE FROM sessions WHERE id=$1', [
       hash(req.cookies.assist_session),
@@ -211,20 +192,10 @@ app.all('/auth/logout', async (req: any, reply) => {
 app.get('/api/workspace', async (req, reply) => {
   const u = await requireUser(req, reply);
   if (!u) return;
-  const boards = await list(u.id, 'boards');
-  if (u.googleRefresh)
-    for (const b of boards) {
-      try {
-        await syncBoard(u, b);
-      } catch (e) {
-        req.log.warn(e);
-      }
-    }
   return {
-    boards,
+    boards: await list(u.id, 'boards'),
     tasks: await list(u.id, 'tasks'),
     notes: await list(u.id, 'notes'),
-    googleConnected: !!u.googleRefresh,
   };
 });
 const allowed: any = {
@@ -265,7 +236,7 @@ for (const kind of ['boards', 'tasks', 'notes']) {
     const u = await requireUser(req, reply);
     if (!u) return;
     const b = req.body || {};
-    let record: any = {
+    const record: any = {
       id: id(),
       ...(kind === 'tasks'
         ? { date: null, start: null, end: null, done: false, remind: false }
@@ -275,22 +246,9 @@ for (const kind of ['boards', 'tasks', 'notes']) {
       ...clean(kind, b),
     };
     if (!valid(kind, record))
-      return reply.code(400).send({ error: 'Invalid record' });
+      return reply.code(400).send({ error: 'Некоректні дані.' });
     if (kind !== 'boards' && !(await get(u.id, 'boards', record.boardId)))
-      return reply.code(404).send({ error: 'Board not found' });
-    if (kind === 'tasks' && b.google) {
-      const board = await get(u.id, 'boards', record.boardId);
-      if (!board.googleListId || !u.googleRefresh)
-        return reply
-          .code(400)
-          .send({ error: 'Google Tasks is not connected to this board' });
-      try {
-        record.googleId = await pushTask(u, board, record, 'POST');
-      } catch (e) {
-        req.log.error(e);
-        return reply.code(502).send({ error: 'Google Tasks unavailable' });
-      }
-    }
+      return reply.code(404).send({ error: 'Дошку не знайдено.' });
     await put(u.id, kind, record);
     return record;
   });
@@ -298,36 +256,25 @@ for (const kind of ['boards', 'tasks', 'notes']) {
     const u = await requireUser(req, reply);
     if (!u) return;
     const old = await get(u.id, kind, req.params.id);
-    if (!old) return reply.code(404).send({ error: 'Not found' });
+    if (!old) return reply.code(404).send({ error: 'Запис не знайдено.' });
     const record = { ...old, ...clean(kind, req.body || {}) };
     if (!valid(kind, record))
-      return reply.code(400).send({ error: 'Invalid record' });
+      return reply.code(400).send({ error: 'Некоректні дані.' });
     if (kind !== 'boards' && !(await get(u.id, 'boards', record.boardId)))
-      return reply.code(404).send({ error: 'Board not found' });
+      return reply.code(404).send({ error: 'Дошку не знайдено.' });
     if (kind === 'notes') {
       if (
         req.body?.revision !== undefined &&
         req.body.revision !== old.revision
       )
-        return reply.code(409).send({ error: 'Conflict', note: old });
+        return reply.code(409).send({ error: 'Дані вже змінено.', note: old });
       record.revision = (old.revision || 0) + 1;
-    }
-    if (kind === 'tasks' && old.googleId) {
-      const board = await get(u.id, 'boards', old.boardId);
-      if (record.boardId !== old.boardId)
-        return reply.code(400).send({ error: 'Cannot move a linked task' });
-      try {
-        await pushTask(u, board, record, 'PATCH', req.body || {});
-      } catch (e) {
-        req.log.error(e);
-        return reply.code(502).send({ error: 'Google Tasks unavailable' });
-      }
     }
     if (kind === 'notes') {
       if (!(await comparePut(u.id, kind, old.id, old, record)))
         return reply
           .code(409)
-          .send({ error: 'Conflict', note: await get(u.id, kind, old.id) });
+          .send({ error: 'Дані вже змінено.', note: await get(u.id, kind, old.id) });
     } else await put(u.id, kind, record);
     return record;
   });
@@ -335,20 +282,7 @@ for (const kind of ['boards', 'tasks', 'notes']) {
     const u = await requireUser(req, reply);
     if (!u) return;
     const old = await get(u.id, kind, req.params.id);
-    if (!old) return reply.code(404).send({ error: 'Not found' });
-    if (kind === 'tasks' && old.googleId) {
-      const b = await get(u.id, 'boards', old.boardId);
-      try {
-        await googleRequest(
-          u,
-          `/lists/${encodeURIComponent(b.googleListId)}/tasks/${encodeURIComponent(old.googleId)}`,
-          { method: 'DELETE' },
-        );
-      } catch (e) {
-        req.log.error(e);
-        return reply.code(502).send({ error: 'Google Tasks unavailable' });
-      }
-    }
+    if (!old) return reply.code(404).send({ error: 'Запис не знайдено.' });
     if (kind === 'boards')
       for (const k of ['tasks', 'notes'])
         for (const x of await list(u.id, k))
@@ -363,47 +297,18 @@ app.patch('/api/preferences', async (req: any, reply) => {
   try {
     new Intl.DateTimeFormat('en', { timeZone: req.body?.timeZone });
   } catch {
-    return reply.code(400).send({ error: 'Invalid time zone' });
+    return reply.code(400).send({ error: 'Некоректний часовий пояс.' });
   }
   u.timeZone = req.body.timeZone;
   await saveUser(u.id, u);
   return {};
-});
-app.get('/api/google/lists', async (req, reply) => {
-  const u = await requireUser(req, reply);
-  if (!u) return;
-  try {
-    const r = await googleRequest(u, '/users/@me/lists?maxResults=100');
-    return {
-      lists: (r.items || []).map((x: any) => ({ id: x.id, title: x.title })),
-    };
-  } catch {
-    return reply.code(502).send({ error: 'Google Tasks unavailable' });
-  }
-});
-app.post('/api/google/connect', async (req: any, reply) => {
-  const u = await requireUser(req, reply);
-  if (!u) return;
-  const b = await get(u.id, 'boards', req.body?.boardId);
-  if (!b) return reply.code(404).send({ error: 'Board not found' });
-  try {
-    const r = await googleRequest(u, '/users/@me/lists?maxResults=100');
-    if (!r.items?.some((x: any) => x.id === req.body?.listId))
-      return reply.code(400).send({ error: 'List not found' });
-    b.googleListId = req.body.listId;
-    await put(u.id, 'boards', b);
-    await syncBoard(u, b);
-    return b;
-  } catch {
-    return reply.code(502).send({ error: 'Google Tasks unavailable' });
-  }
 });
 app.post('/api/push', async (req: any, reply) => {
   const u = await requireUser(req, reply);
   if (!u) return;
   const s = req.body;
   if (!s?.endpoint || !s?.keys?.p256dh || !s?.keys?.auth)
-    return reply.code(400).send({ error: 'Invalid subscription' });
+    return reply.code(400).send({ error: 'Некоректна підписка на сповіщення.' });
   try {
     const endpoint = new URL(s.endpoint);
     if (
@@ -420,7 +325,7 @@ app.post('/api/push', async (req: any, reply) => {
     )
       throw new Error();
   } catch {
-    return reply.code(400).send({ error: 'Invalid push endpoint' });
+    return reply.code(400).send({ error: 'Некоректна адреса для сповіщень.' });
   }
   await put(u.id, 'subscriptions', { id: hash(s.endpoint), subscription: s });
   return {};
@@ -429,7 +334,7 @@ app.post('/api/obsidian/pair', async (req: any, reply) => {
   const u = await requireUser(req, reply);
   if (!u) return;
   const b = await get(u.id, 'boards', req.body?.boardId);
-  if (!b) return reply.code(404).send({ error: 'Board not found' });
+  if (!b) return reply.code(404).send({ error: 'Дошку не знайдено.' });
   const code = randomBytes(6).toString('hex').toUpperCase();
   await db.query(
     'INSERT INTO pair_codes (code,user_id,board_id,expires) VALUES ($1,$2,$3,$4)',
@@ -444,7 +349,7 @@ app.post('/api/obsidian/claim', async (req: any, reply) => {
   ]);
   const p = r.rows[0];
   if (!p || Number(p.expires) < Date.now())
-    return reply.code(400).send({ error: 'Invalid or expired code' });
+    return reply.code(400).send({ error: 'Код підключення недійсний або прострочений.' });
   const token = randomBytes(32).toString('base64url');
   await db.query(
     'INSERT INTO devices (token,user_id,board_id) VALUES ($1,$2,$3)',
@@ -458,7 +363,7 @@ async function device(req: any, reply: any) {
     hash(token),
   ]);
   if (!r.rows[0]) {
-    reply.code(401).send({ error: 'Invalid device' });
+    reply.code(401).send({ error: 'Пристрій не підтверджено.' });
     return null;
   }
   return r.rows[0];
@@ -483,7 +388,7 @@ app.post('/api/obsidian/notes', async (req: any, reply) => {
     revision: 1,
   };
   if (!valid('notes', n))
-    return reply.code(400).send({ error: 'Invalid note' });
+    return reply.code(400).send({ error: 'Некоректні дані замітки.' });
   return put(d.user_id, 'notes', n);
 });
 app.patch('/api/obsidian/notes/:id', async (req: any, reply) => {
@@ -491,9 +396,9 @@ app.patch('/api/obsidian/notes/:id', async (req: any, reply) => {
   if (!d) return;
   const n = await get(d.user_id, 'notes', req.params.id);
   if (!n || n.boardId !== d.board_id)
-    return reply.code(404).send({ error: 'Not found' });
+    return reply.code(404).send({ error: 'Запис не знайдено.' });
   if (n.revision !== req.body?.revision)
-    return reply.code(409).send({ error: 'Conflict', note: n });
+    return reply.code(409).send({ error: 'Дані вже змінено.', note: n });
   const updated = {
     ...n,
     title: req.body.title,
@@ -501,11 +406,11 @@ app.patch('/api/obsidian/notes/:id', async (req: any, reply) => {
     revision: n.revision + 1,
   };
   if (!valid('notes', updated))
-    return reply.code(400).send({ error: 'Invalid note' });
+    return reply.code(400).send({ error: 'Некоректні дані замітки.' });
   if (!(await comparePut(d.user_id, 'notes', n.id, n, updated)))
     return reply
       .code(409)
-      .send({ error: 'Conflict', note: await get(d.user_id, 'notes', n.id) });
+      .send({ error: 'Дані вже змінено.', note: await get(d.user_id, 'notes', n.id) });
   return updated;
 });
 app.delete('/api/obsidian/notes/:id', async (req: any, reply) => {
@@ -513,13 +418,13 @@ app.delete('/api/obsidian/notes/:id', async (req: any, reply) => {
   if (!d) return;
   const n = await get(d.user_id, 'notes', req.params.id);
   if (!n || n.boardId !== d.board_id)
-    return reply.code(404).send({ error: 'Not found' });
+    return reply.code(404).send({ error: 'Запис не знайдено.' });
   if (Number(req.query?.revision) !== n.revision)
-    return reply.code(409).send({ error: 'Conflict', note: n });
+    return reply.code(409).send({ error: 'Дані вже змінено.', note: n });
   if (!(await compareRemove(d.user_id, 'notes', n.id, n)))
     return reply
       .code(409)
-      .send({ error: 'Conflict', note: await get(d.user_id, 'notes', n.id) });
+      .send({ error: 'Дані вже змінено.', note: await get(d.user_id, 'notes', n.id) });
   return {};
 });
 const dist = resolve('dist/client');
@@ -527,9 +432,20 @@ if (existsSync(dist)) {
   await app.register(fastifyStatic, { root: dist });
   app.setNotFoundHandler((req, reply) =>
     req.url.startsWith('/api/')
-      ? reply.code(404).send({ error: 'Not found' })
+      ? reply.code(404).send({ error: 'Запис не знайдено.' })
       : reply.sendFile('index.html'),
   );
 }
 startWorker();
-await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT || 3000) });
+await app.listen({
+  host: process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'),
+  port: Number(process.env.PORT || 3000),
+});
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    void app.close().catch((error) => {
+      app.log.error(error);
+      process.exitCode = 1;
+    });
+  });
+}

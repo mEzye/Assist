@@ -1,5 +1,7 @@
 import pg from 'pg';
-import { newDb } from 'pg-mem';
+import { PGlite } from '@electric-sql/pglite';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   createCipheriv,
   createDecipheriv,
@@ -8,12 +10,27 @@ import {
   randomUUID,
 } from 'node:crypto';
 
-const secret = process.env.APP_SECRET || 'development-only-change-me';
-if (
-  process.env.NODE_ENV === 'production' &&
-  (!process.env.APP_SECRET || secret.length < 32)
-)
+const databaseUrl = process.env.DATABASE_URL;
+const production = process.env.NODE_ENV === 'production';
+const localData = resolve(process.env.ASSIST_DATA_DIR || '.data');
+if (production && !databaseUrl) throw new Error('DATABASE_URL is required in production');
+if (production && (process.env.APP_SECRET?.length ?? 0) < 32)
   throw new Error('APP_SECRET must be at least 32 characters');
+
+function localSecret() {
+  mkdirSync(localData, { recursive: true });
+  const path = resolve(localData, 'app-secret');
+  try {
+    writeFileSync(path, randomBytes(32).toString('base64url'), { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
+  const value = readFileSync(path, 'utf8').trim();
+  if (value.length < 32) throw new Error('The local app secret file is incomplete');
+  return value;
+}
+
+const secret = process.env.APP_SECRET || (databaseUrl ? 'development-only-change-me' : localSecret());
 const key = createHash('sha256').update(secret).digest();
 export function seal(value: unknown) {
   const iv = randomBytes(12);
@@ -29,13 +46,31 @@ export function open<T = any>(value: string): T {
     Buffer.concat([d.update(b.subarray(28)), d.final()]).toString(),
   );
 }
-const mem = !process.env.DATABASE_URL;
-if (mem && process.env.NODE_ENV === 'production')
-  throw new Error('DATABASE_URL is required in production');
-const Pool = mem ? newDb().adapters.createPg().Pool : pg.Pool;
-export const db = new Pool(
-  mem ? {} : { connectionString: process.env.DATABASE_URL },
-);
+type Database = { query(sql: string, values?: any[]): Promise<{ rows: any[] }> };
+const pool = databaseUrl ? new pg.Pool({ connectionString: databaseUrl }) : undefined;
+const local = databaseUrl ? undefined : new PGlite(resolve(localData, 'postgres'));
+export const db: Database = pool ?? local!;
+
+export async function closeDatabase() {
+  if (local) await local.close();
+  else await pool?.end();
+}
+
+async function transaction<T>(work: (db: Database) => Promise<T>) {
+  if (local) return local.transaction(work);
+  const client = await pool!.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
 export const id = () => randomUUID();
 export async function init() {
   await db.query(
@@ -101,17 +136,27 @@ export async function remove(uid: string, kind: string, rid: string) {
     rid,
   ]);
 }
-export async function ensureUser(subject: string, profile: any) {
-  let r = await db.query('SELECT * FROM users WHERE subject=$1', [subject]);
-  if (r.rows[0]) return userById(r.rows[0].id);
+export async function userBySubject(subject: string) {
+  const r = await db.query('SELECT id,data FROM users WHERE subject=$1', [subject]);
+  return r.rows[0] ? { id: r.rows[0].id, ...open<any>(r.rows[0].data) } : null;
+}
+export async function createUser(subject: string, profile: Record<string, unknown>) {
   const uid = id();
-  await db.query('INSERT INTO users (id,subject,data) VALUES ($1,$2,$3)', [
-    uid,
-    subject,
-    seal({ ...profile, timeZone: 'UTC' }),
-  ]);
-  await put(uid, 'boards', { id: id(), title: 'Сьогодні', color: '#7c8cf8' });
-  return userById(uid);
+  const data = { ...profile, timeZone: 'UTC' };
+  return transaction(async (tx) => {
+    const result = await tx.query(
+      'INSERT INTO users (id,subject,data) VALUES ($1,$2,$3) ON CONFLICT (subject) DO NOTHING RETURNING id',
+      [uid, subject, seal(data)],
+    );
+    if (!result.rows.length) return null;
+    await tx.query('INSERT INTO records (id,user_id,kind,data) VALUES ($1,$2,$3,$4)', [
+      id(), uid, 'boards', seal({ title: 'Сьогодні', color: '#7c8cf8' }),
+    ]);
+    return { ...data, id: uid };
+  });
+}
+export async function ensureUser(subject: string, profile: Record<string, unknown>) {
+  return await userBySubject(subject) ?? await createUser(subject, profile) ?? await userBySubject(subject);
 }
 // Compare the exact encrypted value so concurrent changes cannot be silently overwritten.
 export async function comparePut(

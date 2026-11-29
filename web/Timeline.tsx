@@ -47,7 +47,7 @@ export function Timeline({
   onAdd: () => void;
   onEdit: (task: Task) => void;
   onToggle: (task: Task) => void;
-  onMove: (task: Task, start: number, end: number | null) => void;
+  onMove: (task: Task, date: string, start: number, end: number | null) => void;
   onCollapse?: () => void;
   focusMinute?: { minute: number };
   compact?: boolean;
@@ -56,8 +56,9 @@ export function Timeline({
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{
     task: Task;
+    pointerId: number;
     startX: number;
-    delta: number;
+    startY: number;
     moved: boolean;
   } | null>(null);
   const pan = useRef<{
@@ -71,8 +72,8 @@ export function Timeline({
   const [follow, setFollow] = useState(true);
   const [panning, setPanning] = useState(false);
   const [dragging, setDragging] = useState<{
-    id: string;
-    delta: number;
+    task: Task;
+    start: number;
   } | null>(null);
   const isToday = date === dateKey(now);
   const minutes =
@@ -81,9 +82,15 @@ export function Timeline({
   const { entries, count } = lanesFor(
     tasks.filter((task) => task.date === date),
   );
-  const allDay = tasks.filter(
+  const withoutTime = tasks.filter(
     (task) => task.date === date && task.start === null,
   );
+  const importedDateOnly = withoutTime.filter((task) => task.googleId);
+  const allDay = withoutTime.filter((task) => !task.googleId);
+  const dayGroups = [
+    ...(allDay.length || !importedDateOnly.length ? [{ label: 'На весь день', items: allDay }] : []),
+    ...(importedDateOnly.length ? [{ label: 'Без часу', items: importedDateOnly }] : []),
+  ];
   const backlog = tasks.filter((task) => task.date === null);
 
   useEffect(() => {
@@ -113,44 +120,84 @@ export function Timeline({
   }, [focusMinute]);
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>, task: Task) {
-    if (event.button !== 0 || compact) return;
-    drag.current = { task, startX: event.clientX, delta: 0, moved: false };
+    if (event.button !== 0 || compact || drag.current) return;
+    drag.current = {
+      task, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false,
+    };
     event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function dropMinute(event: PointerEvent<HTMLButtonElement>) {
+    const track = viewport.current?.querySelector('.time-track')?.getBoundingClientRect();
+    const view = viewport.current?.getBoundingClientRect();
+    if (!track || !view ||
+      event.clientX < Math.max(view.left, track.left) ||
+      event.clientX >= Math.min(view.right, track.right) ||
+      event.clientY < Math.max(view.top, track.top) ||
+      event.clientY >= Math.min(view.bottom, track.bottom)) return null;
+    return Math.min(1439, Math.round((event.clientX - track.left) / SCALE / 5) * 5);
+  }
+
+  function moveStart(event: PointerEvent<HTMLButtonElement>, task: Task, startX: number) {
+    if (task.start === null) return dropMinute(event);
+    const end = task.end ?? task.start;
+    const delta = Math.max(
+      -task.start,
+      Math.min(1439 - end, Math.round((event.clientX - startX) / SCALE / 5) * 5),
+    );
+    return task.start + delta;
   }
 
   function pointerMove(event: PointerEvent<HTMLButtonElement>) {
     const active = drag.current;
-    if (!active) return;
-    const diff = event.clientX - active.startX;
-    if (!active.moved && Math.abs(diff) < 7) return;
+    if (!active || active.pointerId !== event.pointerId) return;
+    const x = event.clientX - active.startX;
+    const y = active.task.start === null ? event.clientY - active.startY : 0;
+    if (!active.moved && Math.hypot(x, y) < 7) return;
     active.moved = true;
     setFollow(false);
-    const start = active.task.start!;
-    const end = active.task.end ?? start;
-    const delta = Math.max(
-      -start,
-      Math.min(1439 - end, Math.round(diff / SCALE / 5) * 5),
-    );
-    active.delta = delta;
-    setDragging({ id: active.task.id, delta });
+    const start = moveStart(event, active.task, active.startX);
+    setDragging(start === null ? null : { task: active.task, start });
   }
 
-  function pointerUp() {
+  function cancelDrag(event: PointerEvent<HTMLButtonElement>) {
+    if (drag.current?.pointerId !== event.pointerId) return;
     const active = drag.current;
     drag.current = null;
     setDragging(null);
+    return active;
+  }
+
+  function pointerUp(event: PointerEvent<HTMLButtonElement>) {
+    const active = cancelDrag(event);
     if (active?.moved) {
       suppressClick.current = true;
-      if (active.delta)
-        onMove(
-          active.task,
-          active.task.start! + active.delta,
-          active.task.end === null ? null : active.task.end + active.delta,
-        );
+      const { task } = active;
+      const start = moveStart(event, task, active.startX);
+      if (start !== null && start !== task.start) {
+        const end = task.start === null || task.end === null ? null : task.end + start - task.start;
+        onMove(task, date, start, end);
+      }
       window.setTimeout(() => {
         suppressClick.current = false;
       }, 0);
     }
+  }
+
+  function taskPointerHandlers(task: Task) {
+    return {
+      onPointerDown: (event: PointerEvent<HTMLButtonElement>) => pointerDown(event, task),
+      onPointerMove: pointerMove,
+      onPointerCancel: cancelDrag,
+      onLostPointerCapture: cancelDrag,
+      onPointerUp: pointerUp,
+      onClick: () => {
+        if (!suppressClick.current) {
+          setFollow(false);
+          onEdit(task);
+        }
+      },
+    };
   }
 
   function stopPan(event: PointerEvent<HTMLDivElement>) {
@@ -215,36 +262,35 @@ export function Timeline({
           </div>
         )}
       </div>
-      <div className="all-day">
-        <span className="section-label">На весь день</span>
-        <div className="day-items">
-          {allDay.map((task) => (
-            <div className="day-task" key={task.id}>
-              <button
-                className={'checkbox' + (task.done ? ' checked' : '')}
-                aria-label={
-                  task.done ? 'Позначити невиконаним' : 'Позначити виконаним'
-                }
-                onClick={() => onToggle(task)}
-              >
-                {task.done && <Check size={12} />}
-              </button>
-              <button
-                className={task.done ? 'struck' : ''}
-                onClick={() => {
-                  setFollow(false);
-                  onEdit(task);
-                }}
-              >
-                {task.title}
-              </button>
-            </div>
-          ))}
-          {allDay.length === 0 && (
-            <span className="muted small">Поки немає завдань</span>
-          )}
+      {dayGroups.map(({ label, items }) => (
+        <div className="all-day" key={label}>
+          <span className="section-label">{label}</span>
+          <div className="day-items">
+            {items.map((task) => (
+              <div className="day-task" key={task.id}>
+                <button
+                  className={'checkbox' + (task.done ? ' checked' : '')}
+                  aria-label={
+                    task.done ? 'Позначити невиконаним' : 'Позначити виконаним'
+                  }
+                  onClick={() => onToggle(task)}
+                >
+                  {task.done && <Check size={12} />}
+                </button>
+                <button
+                  className={`${compact ? '' : 'schedule-source'} ${task.done ? 'struck' : ''}`}
+                  {...taskPointerHandlers(task)}
+                >
+                  {task.title}
+                </button>
+              </div>
+            ))}
+            {items.length === 0 && (
+              <span className="muted small">Немає завдань</span>
+            )}
+          </div>
         </div>
-      </div>
+      ))}
       <div
         className={'timeline-view' + (panning ? ' panning' : '')}
         ref={viewport}
@@ -304,8 +350,7 @@ export function Timeline({
             <div key={lane} className="lane" style={{ top: 45 + lane * 65 }} />
           ))}
           {entries.map(({ task, lane }, index) => {
-            const start =
-              task.start! + (dragging?.id === task.id ? dragging.delta : 0);
+            const start = dragging?.task.id === task.id ? dragging.start : task.start!;
             const point = task.end === null || task.end === task.start;
             const width = taskWidth(task);
             return (
@@ -314,19 +359,7 @@ export function Timeline({
                 className={`time-task color-${index % 3} ${point ? 'point' : ''} ${task.done ? 'done' : ''}`}
                 style={{ left: start * SCALE, top: 52 + lane * 65, width }}
                 title={task.title}
-                onPointerDown={(event) => pointerDown(event, task)}
-                onPointerMove={pointerMove}
-                onPointerCancel={() => {
-                  drag.current = null;
-                  setDragging(null);
-                }}
-                onPointerUp={pointerUp}
-                onClick={() => {
-                  if (!suppressClick.current) {
-                    setFollow(false);
-                    onEdit(task);
-                  }
-                }}
+                {...taskPointerHandlers(task)}
               >
                 {point && (
                   <span className="point-marker">
@@ -341,6 +374,17 @@ export function Timeline({
               </button>
             );
           })}
+          {dragging?.task.start === null && (
+            <div
+              className="time-task point schedule-preview"
+              style={{ left: dragging.start * SCALE, top: 52, width: taskWidth(dragging.task) }}
+              aria-hidden="true"
+            >
+              <span className="point-marker"><Bell size={10} /></span>
+              <span className="time-task-title">{dragging.task.title}</span>
+              <span className="time-task-time">{clockText(dragging.start)}</span>
+            </div>
+          )}
           {isToday && (
             <div
               className="now-line"
@@ -356,12 +400,9 @@ export function Timeline({
           <span className="section-label">Без дати</span>
           {backlog.map((task) => (
             <button
-              className="button subtle"
+              className="button subtle schedule-source"
               key={task.id}
-              onClick={() => {
-                setFollow(false);
-                onEdit(task);
-              }}
+              {...taskPointerHandlers(task)}
             >
               {task.title}
             </button>

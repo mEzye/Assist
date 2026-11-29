@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="uk">
+<html lang="uk" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f3f5f8" />
+    <meta name="theme-color" content="#10141c" />
     <script>
       try {
-        if (localStorage.getItem('assist-theme') === 'dark') {
-          document.documentElement.dataset.theme = 'dark';
-          document.querySelector('meta[name="theme-color"]').content = '#10141c';
+        if (localStorage.getItem('assist-theme') === 'light') {
+          document.documentElement.dataset.theme = 'light';
+          document.querySelector('meta[name="theme-color"]').content = '#f3f5f8';
         }
       } catch {}
     </script>

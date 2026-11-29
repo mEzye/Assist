@@ -10,7 +10,7 @@ export function WidgetCollapseStrip({
       type="button"
       className="collapse-widget"
       aria-label={label}
-      title="Тягни за смужку. Кидок уліво або подвійне натискання згортає віджет"
+      title="Подвійне натискання або кидок уліво згортає віджет"
       onClick={(event) => {
         if (event.detail === 0) onCollapse();
       }}

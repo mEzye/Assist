@@ -1,27 +1,5 @@
 import * as webpush from 'web-push';
 import { comparePut, db, list, remove, userById } from './store.js';
-import { syncBoard } from './google.js';
-import { lockUser } from './locks.js';
-
-async function syncGoogle() {
-  const users = await db.query('SELECT id FROM users');
-  for (const { id } of users.rows) {
-    const release = await lockUser(id);
-    try {
-      const user = await userById(id);
-      if (!user?.googleRefresh) continue;
-      for (const board of await list(id, 'boards')) {
-        try {
-          await syncBoard(user, board);
-        } catch (error) {
-          console.error('Google sync:', error);
-        }
-      }
-    } finally {
-      release();
-    }
-  }
-}
 
 async function reminders() {
   const users = await db.query('SELECT id FROM users');
@@ -50,7 +28,6 @@ async function reminders() {
       if (
         !task.remind ||
         task.done ||
-        task.googleId ||
         !task.date ||
         task.start === null
       )
@@ -118,7 +95,6 @@ function schedule(label: string, work: () => Promise<void>) {
 }
 
 export function startWorker() {
-  schedule('Google sync:', syncGoogle);
   if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return;
   webpush.setVapidDetails(
     process.env.VAPID_SUBJECT || 'mailto:admin@example.com',

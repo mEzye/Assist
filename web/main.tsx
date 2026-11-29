@@ -1,32 +1,41 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import type { FormEvent, ReactNode } from 'react';
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
 import {
   Bell,
-  Check,
+  ArrowLeftRight,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
   Clock3,
+  Columns2,
   FileText,
   Layers3,
   LayoutGrid,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
+  Rows2,
   Settings2,
   SquarePen,
+  Trash2,
   X,
 } from 'lucide-react';
 import { Timeline } from './Timeline';
 import { animateNoteClose, noteExcerpt } from './notePresentation';
 import { useNoteAutosave } from './useNoteAutosave';
 import { ThemeToggle } from './ThemeToggle';
+import { AuthForm } from './AuthForm';
+import { animateBoardSwitch, isBoardSwitching, moveBoardScroll, startBoardScroll } from './boardTransition';
+import type { BoardDirection } from './boardTransition';
 import { TileDivider, useTileCanvas } from './TileDivider';
-import { isWidgetId, layoutTiles, placeTile, readTiles, resizeTiles } from './tiles';
+import { canSplitSideBySide, isWidgetId, layoutTiles, placeTile, readTiles, resizeTiles } from './tiles';
 import type { TileRect, TileResize, WidgetId } from './tiles';
 import { useWidgetDrag } from './useWidgetDrag';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
+import { WidgetContextMenu } from './WidgetContextMenu';
 import {
   api,
   clockText,
@@ -34,6 +43,7 @@ import {
   timeValue,
 } from './model';
 import type { Board, Note, Session, Task, TaskDraft, Workspace } from './model';
+import { googleAuthMessages, type GoogleAuthResult } from '../shared/googleAuth';
 import './theme.css';
 import './style.css';
 
@@ -43,6 +53,19 @@ const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const widgetTitles = { timeline: 'Розклад дня', notes: 'Замітки' };
 type DialogType = 'task' | 'board' | 'settings' | null;
 type BoardLayout = NonNullable<Board['layout']>;
+type WidgetMenu = {
+  key: number;
+  boardId: string;
+  widget: WidgetId;
+  anchor: HTMLElement;
+  x: number;
+  y: number;
+  keyboard: boolean;
+};
+
+function widgetIdsIn(value: unknown): WidgetId[] {
+  return Array.isArray(value) ? [...new Set(value.filter(isWidgetId))] : [];
+}
 
 function Brand() {
   return (
@@ -90,14 +113,14 @@ function TaskForm({
   boardId,
   date,
   task,
-  google,
+  remindersAvailable,
   save,
   remove,
 }: {
   boardId: string;
   date: string;
   task: Task | null;
-  google: boolean;
+  remindersAvailable: boolean;
   save: (draft: TaskDraft) => void;
   remove: () => void;
 }) {
@@ -113,11 +136,11 @@ function TaskForm({
       kind === 'day' ? null : timeValue(String(values.get('start')));
     const end = kind === 'range' ? timeValue(String(values.get('end'))) : null;
     if (!day && start !== null)
-      return setError('Вибери дату для завдання з часом.');
+      return setError('Для завдання з часом потрібна дата.');
     if (start !== null && end !== null && end <= start)
-      return setError('Кінець має бути після початку.');
+      return setError('Час завершення має бути пізнішим за час початку.');
     const title = String(values.get('title')).trim();
-    if (!title) return setError('Введи назву завдання.');
+    if (!title) return setError("Назва завдання обов'язкова.");
     save({
       boardId,
       title,
@@ -126,25 +149,20 @@ function TaskForm({
       end,
       done: values.has('done'),
       remind: Boolean(
-        start !== null &&
-          !task?.googleId &&
-          !values.has('google') &&
-          values.has('remind'),
+        start !== null && (remindersAvailable ? values.has('remind') : task?.remind),
       ),
-      google: values.has('google'),
     });
   }
   return (
     <form className="form" onSubmit={submit}>
       <label>
-        Назва
+        Назва завдання
         <input
           name="title"
           defaultValue={task?.title}
           maxLength={200}
           required
           autoFocus
-          placeholder="Що потрібно зробити?"
         />
       </label>
       <div className="form-row">
@@ -162,9 +180,9 @@ function TaskForm({
             value={kind}
             onChange={(event) => setKind(event.target.value)}
           >
-            <option value="day">На весь день</option>
-            <option value="range">Інтервал</option>
-            <option value="point">Одна точка</option>
+            <option value="day">{task?.googleId ? 'Без часу' : 'На весь день'}</option>
+            <option value="range">Початок і кінець</option>
+            <option value="point">У певний час</option>
           </select>
         </label>
       </div>
@@ -192,7 +210,7 @@ function TaskForm({
           )}
         </div>
       )}
-      {kind !== 'day' && !task?.googleId && (
+      {kind !== 'day' && remindersAvailable && (
         <label className="check-label">
           <input
             name="remind"
@@ -201,16 +219,6 @@ function TaskForm({
           />{' '}
           Браузерне нагадування
         </label>
-      )}
-      {google && !task && (
-        <label className="check-label">
-          <input type="checkbox" name="google" /> Додати до Google Tasks
-        </label>
-      )}
-      {task?.googleId && (
-        <p className="muted small">
-          Для сповіщень встанови час у Google Tasks.
-        </p>
       )}
       {task && (
         <label className="check-label">
@@ -238,6 +246,8 @@ function App() {
   const [session, setSession] = useState<Session>();
   const [workspace, setWorkspace] = useState<Workspace>();
   const [boardId, setBoardId] = useState('');
+  const [boardPreviewId, setBoardPreviewId] = useState<string>();
+  const visibleBoardId = boardPreviewId ?? boardId;
   const [date, setDate] = useState(dateKey);
   const [selectedNote, setSelectedNote] = useState<Note>();
   const [noteBusy, setNoteBusy] = useState(false);
@@ -261,19 +271,34 @@ function App() {
   const [message, setMessage] = useState('');
   const [preview, setPreview] = useState<WidgetId>();
   const [boardsOpen, setBoardsOpen] = useState<'edge' | 'manual'>();
+  const [widgetMenu, setWidgetMenu] = useState<WidgetMenu>();
+  const widgetMenuKey = useRef(0);
+  const boardSurface = useRef<HTMLDivElement>(null);
   const boardTrigger = useRef<HTMLButtonElement>(null);
   const boardSwitcher = useRef<HTMLElement>(null);
   const boardWheelTime = useRef(-Infinity);
   const boardWheelDelta = useRef(0);
-  const [googleLists, setGoogleLists] =
-    useState<{ id: string; title: string }[]>();
+  useLayoutEffect(() => {
+    if (!boardsOpen) return;
+    const options = boardSwitcher.current?.querySelector<HTMLElement>('.board-options');
+    const selected = options?.querySelector('button[aria-current="true"]');
+    if (!options || !selected) return;
+
+    const start = options.getBoundingClientRect().left + options.clientLeft;
+    const end = start + options.clientWidth;
+    const tab = selected.getBoundingClientRect();
+    if (tab.left < start) options.scrollLeft += tab.left - start;
+    else if (tab.right > end) options.scrollLeft += tab.right - end;
+  }, [boardsOpen, boardId]);
   const [pairCode, setPairCode] = useState('');
   const [pushActive, setPushActive] = useState(false);
+  const canUsePush = Boolean(session?.pushKey &&
+    'serviceWorker' in navigator && 'Notification' in window && 'PushManager' in window);
   const [focusMinute, setFocusMinute] = useState<{ minute: number }>();
   const layoutWrites = useRef(new Map<string, { layout: BoardLayout; request: Promise<Board> }>());
   const layoutEpoch = useRef(0);
   const [tileResize, setTileResize] = useState<TileResize>();
-  const { canvas, size: canvasSize } = useTileCanvas(boardId);
+  const { canvas, size: canvasSize } = useTileCanvas(visibleBoardId);
   const widgetDrag = useWidgetDrag(boardId, (widget, drop, clear) => {
     if (drop === 'dock') setCollapsed(widget, true, clear);
     else changeBoardLayout((layout) => ({
@@ -321,6 +346,15 @@ function App() {
         .catch(() => {});
     }
   }, [report]);
+
+  useEffect(() => {
+    const url = new URL(location.href);
+    const result = url.searchParams.get('google-auth') as GoogleAuthResult | null;
+    if (!result || !Object.hasOwn(googleAuthMessages, result)) return;
+    url.searchParams.delete('google-auth');
+    history.replaceState(history.state, '', url);
+    setMessage(googleAuthMessages[result]);
+  }, []);
   useEffect(() => {
     if (!session?.user) return;
     refresh().catch(report);
@@ -387,24 +421,32 @@ function App() {
   }
 
   const board = workspace?.boards.find((item) => item.id === boardId);
+  const visibleBoard = boardPreviewId
+    ? workspace?.boards.find((item) => item.id === boardPreviewId)
+    : board;
   const notes =
-    workspace?.notes.filter((item) => allNotes || item.boardId === boardId) ??
+    workspace?.notes.filter((item) => allNotes || item.boardId === visibleBoardId) ??
     [];
   const syncedNote = workspace?.notes.find((item) => item.id === selectedNote?.id);
   const activeDraft = selectedNote && noteAutosave.drafts.get(selectedNote.id);
   const activeNote = activeDraft?.note ?? syncedNote ?? selectedNote;
-  const collapsed = Array.isArray(board?.layout?.collapsed)
-    ? board.layout.collapsed.filter(isWidgetId)
-    : [];
-  const tileTree = readTiles(board?.layout);
-  const tiling = layoutTiles(tileTree, collapsed, canvasSize, tileResize);
+  const removedWidgets = widgetIdsIn(visibleBoard?.layout?.removedWidgets);
+  const collapsed = widgetIdsIn(visibleBoard?.layout?.collapsed).filter((id) => !removedWidgets.includes(id));
+  const tileTree = readTiles(visibleBoard?.layout);
+  const tiling = layoutTiles(tileTree, [...collapsed, ...removedWidgets], canvasSize, boardPreviewId ? undefined : tileResize);
+  const verticalTiles = typeof tileTree !== 'string' && tileTree.axis === 'y';
 
-  function selectBoard(id: string) {
+  function commitBoard(id: string) {
     if (id === boardId) return;
     leaveNote();
     setBoardId(id);
     setPreview(undefined);
     setTileResize(undefined);
+    setWidgetMenu(undefined);
+  }
+
+  function selectBoard(id: string, direction?: BoardDirection) {
+    animateBoardSwitch(boardSurface.current, id === boardId ? undefined : direction, () => commitBoard(id));
   }
   function editTask(value: Task | null) {
     setTask(value);
@@ -417,7 +459,7 @@ function App() {
     change: (layout: BoardLayout) => BoardLayout,
     clearDrag?: () => void,
     focusSelector?: string,
-    animate = true,
+    animate = !dialog,
     target = board,
   ) {
     if (!target) {
@@ -446,8 +488,8 @@ function App() {
 
     let applied = Promise.resolve();
     if (
-      animate && !dialog &&
-      !document.documentElement.matches('[data-theme-transition], [data-note-transition]') &&
+      animate &&
+      !document.documentElement.matches('[data-theme-transition], [data-note-transition], [data-board-transition]') &&
       document.startViewTransition &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
@@ -478,20 +520,34 @@ function App() {
       },
     );
   }
-  function setCollapsed(kind: WidgetId, hide: boolean, clearDrag?: () => void) {
-    const keyboard = !clearDrag && document.activeElement?.matches(
+  function setCollapsed(kind: WidgetId, hide: boolean, clearDrag?: () => void, focusWidget = false) {
+    const keyboard = focusWidget || !clearDrag && document.activeElement?.matches(
       '.collapse-widget:focus-visible, .dock-item:focus-visible',
     );
     const focusSelector = !keyboard ? undefined : hide
       ? `.dock-item[data-widget="${kind}"]`
       : `.widget-grid [data-widget="${kind}"] .collapse-widget`;
     changeBoardLayout((layout) => {
-      const hidden = (layout.collapsed ?? []) as WidgetId[];
+      const hidden = widgetIdsIn(layout.collapsed);
       return {
         ...layout,
         collapsed: hide ? [...new Set([...hidden, kind])] : hidden.filter((item) => item !== kind),
       };
     }, clearDrag, focusSelector);
+  }
+  function setWidgetRemoved(kind: WidgetId, remove: boolean, moveFocus: boolean) {
+    if (!remove) flushSync(() => setDialog(null));
+    const focusSelector = moveFocus
+      ? remove ? '.top-settings' : `.widget-grid [data-widget="${kind}"] .collapse-widget`
+      : undefined;
+    changeBoardLayout((layout) => {
+      const removed = widgetIdsIn(layout.removedWidgets).filter((id) => id !== kind);
+      return {
+        ...layout,
+        removedWidgets: remove ? [...removed, kind] : removed,
+        collapsed: widgetIdsIn(layout.collapsed).filter((id) => id !== kind),
+      };
+    }, remove && kind === 'notes' ? () => leaveNote() : undefined, focusSelector, true);
   }
   function swapWidgets() {
     changeBoardLayout((layout) => ({
@@ -506,6 +562,40 @@ function App() {
       };
     });
   }
+  function openWidgetMenu(event: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>, keyboard: boolean) {
+    const target = event.target;
+    if (!(target instanceof HTMLElement || target instanceof SVGElement) ||
+      target.closest('input, textarea, select, a[href], [contenteditable="true"]')) return;
+    const widget = target.closest<HTMLElement>('.widget-grid > [data-widget], .widget-dock > [data-widget]');
+    if (widget?.parentElement !== event.currentTarget || !isWidgetId(widget.dataset.widget)) return;
+    const selection = window.getSelection();
+    if (!keyboard && selection && !selection.isCollapsed && widget.contains(selection.anchorNode)) return;
+
+    event.preventDefault();
+    const anchor = target instanceof HTMLElement && target.matches('button, [tabindex]')
+      ? target
+      : widget.querySelector('.collapse-widget') ?? widget;
+    if (!(anchor instanceof HTMLElement)) return;
+    const bounds = anchor.getBoundingClientRect();
+    setPreview(undefined);
+    setBoardsOpen(undefined);
+    setWidgetMenu({
+      key: ++widgetMenuKey.current,
+      boardId,
+      widget: widget.dataset.widget,
+      anchor,
+      x: 'clientX' in event ? event.clientX : bounds.left,
+      y: 'clientY' in event ? event.clientY : bounds.bottom,
+      keyboard,
+    });
+  }
+  const widgetMenuEvents = {
+    onContextMenu: (event: MouseEvent<HTMLElement>) => openWidgetMenu(event, false),
+    onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
+      if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey)
+        openWidgetMenu(event, true);
+    },
+  };
   function finishTileResize(resize: TileResize) {
     changeBoardLayout((layout) => ({ ...layout, tiles: resizeTiles(readTiles(layout), resize) }),
       () => setTileResize(undefined), undefined, false);
@@ -557,7 +647,7 @@ function App() {
   }
   async function writeNote(action: 'copy' | 'delete') {
     const note = activeNote;
-    if (!note || activeDraft?.writing || (action === 'delete' && !confirm('Видалити цю замітку?'))) return;
+    if (!note || activeDraft?.writing || (action === 'delete' && !confirm('Видалити замітку?'))) return;
     const id = beginNoteRequest();
     if (id === undefined) return;
     try {
@@ -586,6 +676,10 @@ function App() {
     const target = workspace?.boards.find((item) => item.id === linked.boardId);
     if (!target) return;
     selectBoard(linked.boardId);
+    if (widgetIdsIn(target.layout?.removedWidgets).includes('timeline')) {
+      editTask(linked);
+      return;
+    }
     if (linked.date) setDate(linked.date);
     if (linked.start !== null) setFocusMinute({ minute: linked.start });
     if (Array.isArray(target.layout?.collapsed) && target.layout.collapsed.includes('timeline'))
@@ -595,15 +689,11 @@ function App() {
       }), undefined, undefined, false, target);
   }
   async function enablePush() {
-    if (
-      !session?.pushKey ||
-      !('serviceWorker' in navigator) ||
-      !('Notification' in window)
-    )
-      return report('Сповіщення недоступні на цьому пристрої.');
+    if (!canUsePush || !session?.pushKey)
+      return report('Сповіщення недоступні.');
     try {
       if ((await Notification.requestPermission()) !== 'granted')
-        return report('Дозволь сповіщення в налаштуваннях браузера.');
+        return report('Дозвіл на сповіщення не надано.');
       await navigator.serviceWorker.register('/sw.js');
       const registration = await navigator.serviceWorker.ready;
       const key = session.pushKey.replace(/-/g, '+').replace(/_/g, '/');
@@ -637,8 +727,15 @@ function App() {
         onAdd={() => editTask(null)}
         onEdit={editTask}
         onToggle={toggleTask}
-        onMove={(item, start, end) => {
-          void act(() => api('/tasks/' + item.id, 'PATCH', { start, end }));
+        onMove={(item, day, start, end) => {
+          void api<Task>('/tasks/' + item.id, 'PATCH', {
+            ...(item.date === day ? {} : { date: day }), start, end,
+          }).then((saved) => {
+            setWorkspace((current) => current && {
+              ...current,
+              tasks: current.tasks.map((task) => task.id === saved.id ? saved : task),
+            });
+          }).catch(report);
         }}
         onCollapse={compact ? undefined : () => setCollapsed('timeline', true)}
         compact={compact}
@@ -647,7 +744,7 @@ function App() {
     );
   }
   function notesPanel(compact = false, tile?: TileRect) {
-    const note = compact ? undefined : activeNote;
+    const note = compact || boardPreviewId ? undefined : activeNote;
     return (
       <section key="notes" className="panel notes-panel" data-widget="notes" aria-label="Замітки" style={tile}>
         {!compact && (
@@ -665,7 +762,7 @@ function App() {
             <div className="panel-title">
               <div>
                 <h2>Замітки</h2>
-                <p>{allNotes ? 'Усі дошки' : 'На цій дошці'}</p>
+                <p>{allNotes ? 'Усі дошки' : 'Поточна дошка'}</p>
               </div>
             </div>
           )}
@@ -688,7 +785,7 @@ function App() {
         </div>
         <div className="notes-content">
           {note ? (
-            <Suspense fallback={<p className="note-load" role="status">Відкривається…</p>}>
+            <Suspense fallback={<p className="note-load" role="status">Завантаження замітки…</p>}>
             <NoteSheet
               key={note.id}
               note={note}
@@ -721,7 +818,7 @@ function App() {
                 );
               })}
               {!notes.length && (compact ? (
-                <p className="note-empty">Тут ще немає заміток</p>
+                <p className="note-empty">Немає заміток</p>
               ) : (
                 <button type="button" className="note-empty" onClick={newNote} disabled={noteBusy}>
                   <SquarePen size={18} /> Створити замітку
@@ -751,27 +848,7 @@ function App() {
           <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
         </header>
         <div className="login panel">
-          <span className="tile-icon blue">
-            <LayoutGrid size={21} />
-          </span>
-          <h1>Твій день в Assist</h1>
-          <p>Дошки для справ, розклад дня та Markdown-замітки.</p>
-          <a className="button primary" href="/auth/google">
-            Увійти через Google
-          </a>
-          {session?.demo && (
-            <button
-              className="button subtle"
-              onClick={() =>
-                api('/demo', 'POST', {})
-                  .then(() => api<Session>('/session'))
-                  .then(setSession)
-                  .catch(report)
-              }
-            >
-              Відкрити демоверсію
-            </button>
-          )}
+          <AuthForm googleEnabled={Boolean(session?.googleEnabled)} onLogin={setSession} />
           {message && <p role="alert">{message}</p>}
         </div>
       </main>
@@ -779,71 +856,83 @@ function App() {
 
   return (
     <div className="app">
-      <header className="workspace-controls">
-        <h1 className="board-title">
-          <button
-            ref={boardTrigger}
-            className="board-trigger"
-            aria-controls="board-options"
-            aria-expanded={Boolean(boardsOpen)}
-            aria-label={`${board?.title ?? 'Робочий простір'} — перемкнути дошку`}
-            onClick={() => setBoardsOpen(boardsOpen ? undefined : 'manual')}
-          >
-            <LayoutGrid size={14} />
-            <span>{board?.title ?? 'Робочий простір'}</span>
-          </button>
-        </h1>
-        <div className="workspace-actions">
-          <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
-          <button
-            className="icon-button top-settings"
-            onClick={() => {
-              setDialog('settings');
-              setPairCode('');
-            }}
-            aria-label="Налаштування"
-          >
-            <Settings2 size={19} />
-          </button>
-          <button
-            className="avatar"
-            onClick={() => setDialog('settings')}
-            aria-label="Акаунт"
-          >
-            {session.user.name.slice(0, 2).toUpperCase()}
-          </button>
-        </div>
-      </header>
-
-      <main className="workspace">
-        {board && (
-          <div
-            className="widget-grid"
-            ref={canvas}
-            style={{ minHeight: tiling.minHeight }}
-            {...widgetDrag}
-          >
-            {Array.from(tiling.tiles, ([widget, tile]) =>
-              widget === 'timeline' ? timeline(date, false, boardId, tile) : notesPanel(false, tile),
-            )}
-            {tiling.dividers.map((divider) => (
-              <TileDivider
-                key={divider.path}
-                divider={divider}
-                onPreview={setTileResize}
-                onCommit={finishTileResize}
-              />
-            ))}
+      <div className="board-surface" ref={boardSurface}>
+        <header className="workspace-controls">
+          <h1 className="board-title">
+            <button
+              ref={boardTrigger}
+              className="board-trigger"
+              aria-controls="board-options"
+              aria-expanded={Boolean(boardsOpen)}
+              aria-label={board ? `Дошки. Поточна дошка ${board.title}` : 'Дошки'}
+              onClick={() => setBoardsOpen(boardsOpen ? undefined : 'manual')}
+            >
+              <LayoutGrid size={14} />
+              <span>{visibleBoard?.title ?? 'Робочий простір'}</span>
+            </button>
+          </h1>
+          <div className="workspace-actions">
+            <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
+            <button
+              className="icon-button top-settings"
+              onClick={() => {
+                setDialog('settings');
+                setPairCode('');
+              }}
+              aria-label="Налаштування"
+            >
+              <Settings2 size={19} />
+            </button>
+            <button
+              className="avatar"
+              onClick={() => setDialog('settings')}
+              aria-label="Акаунт"
+            >
+              {session.user.name.slice(0, 2).toUpperCase()}
+            </button>
           </div>
-        )}
-      </main>
+        </header>
+
+        <main className="workspace" inert={Boolean(boardPreviewId)}>
+          {visibleBoard && (
+            <div
+              className="widget-grid"
+              ref={canvas}
+              style={{ minHeight: tiling.minHeight }}
+              {...widgetDrag}
+              {...widgetMenuEvents}
+            >
+              {Array.from(tiling.tiles, ([widget, tile]) =>
+                widget === 'timeline' ? timeline(date, false, visibleBoardId, tile) : notesPanel(false, tile),
+              )}
+              {tiling.dividers.map((divider) => (
+                <TileDivider
+                  key={divider.path}
+                  divider={divider}
+                  onPreview={setTileResize}
+                  onCommit={finishTileResize}
+                />
+              ))}
+              {removedWidgets.length === Object.keys(widgetTitles).length && (
+                <div className="empty-widget-grid">
+                  <button type="button" className="button subtle" onClick={() => setDialog('settings')}>
+                    <Plus size={16} /> Додати віджет
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
 
       {collapsed.length > 0 && (
         <div
           className="widget-dock"
           role="group"
+          inert={Boolean(boardPreviewId)}
           aria-label="Згорнуті віджети"
           onPointerLeave={() => setPreview(undefined)}
+          {...widgetMenuEvents}
         >
           {collapsed.map((id) => (
             <button
@@ -852,10 +941,10 @@ function App() {
               data-widget={id}
               aria-label={`Розгорнути ${id === 'timeline' ? 'розклад' : 'замітки'}`}
               onPointerEnter={(event) => {
-                if (event.pointerType === 'mouse') setPreview(id);
+                if (event.pointerType === 'mouse' && !widgetMenu) setPreview(id);
               }}
               onFocus={(event) => {
-                if (event.currentTarget.matches(':focus-visible')) setPreview(id);
+                if (!widgetMenu && event.currentTarget.matches(':focus-visible')) setPreview(id);
               }}
               onBlur={() => setPreview(undefined)}
               onClick={() => setCollapsed(id, false)}
@@ -870,6 +959,42 @@ function App() {
             </div>
           )}
         </div>
+      )}
+
+      {widgetMenu && widgetMenu.boardId === boardId && !boardPreviewId && !dialog && (
+        <WidgetContextMenu
+          key={widgetMenu.key}
+          title={`Дії з віджетом «${widgetTitles[widgetMenu.widget]}»`}
+          x={widgetMenu.x}
+          y={widgetMenu.y}
+          anchor={widgetMenu.anchor}
+          onClose={() => setWidgetMenu((current) => current === widgetMenu ? undefined : current)}
+          actions={[...(collapsed.includes(widgetMenu.widget) ? [{
+            label: 'Розгорнути',
+            icon: PanelLeftOpen,
+            run: () => setCollapsed(widgetMenu.widget, false, undefined, widgetMenu.keyboard),
+          }] : [{
+            label: 'Згорнути',
+            icon: PanelLeftClose,
+            run: () => setCollapsed(widgetMenu.widget, true, undefined, widgetMenu.keyboard),
+          }, ...(tiling.tiles.size > 1 ? [
+            {
+              label: 'Поміняти місцями',
+              icon: ArrowLeftRight,
+              run: swapWidgets,
+            },
+            ...(canSplitSideBySide('timeline', 'notes', canvasSize.width) ? [{
+              label: verticalTiles ? 'Розмістити поруч' : 'Розмістити один під одним',
+              icon: verticalTiles ? Columns2 : Rows2,
+              run: changeTileAxis,
+            }] : []),
+          ] : [])]), {
+            label: 'Видалити з дошки',
+            icon: Trash2,
+            danger: true,
+            run: () => setWidgetRemoved(widgetMenu.widget, true, widgetMenu.keyboard),
+          }]}
+        />
       )}
 
       <nav
@@ -898,31 +1023,46 @@ function App() {
         }}
         onWheel={(event) => {
           if (!boardsOpen || !workspace || workspace.boards.length < 2) return;
-          const delta = event.deltaY || event.deltaX;
+          const unit = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? 180 : 1;
+          const delta = (event.deltaY || event.deltaX) * unit;
+          if (!delta || moveBoardScroll(delta) || isBoardSwitching()) return;
           const now = performance.now();
-          if (!delta || now - boardWheelTime.current < 160) return;
+          if (now - boardWheelTime.current < 160) return;
           boardWheelDelta.current += delta;
-          if (event.deltaMode === 0 && Math.abs(boardWheelDelta.current) < 32) return;
-          const direction = Math.sign(boardWheelDelta.current);
-          boardWheelDelta.current = 0;
-          boardWheelTime.current = now;
+          const distance = boardWheelDelta.current;
+          if (Math.abs(distance) < 6) return;
+          const direction = Math.sign(distance);
           const index = workspace.boards.findIndex(
             (item) => item.id === boardId,
           );
-          const next =
-            (index + direction + workspace.boards.length) % workspace.boards.length;
-          selectBoard(workspace.boards[next].id);
-          const option = event.currentTarget.querySelectorAll('.board-options button')[next];
-          option?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          const next = index + direction;
+          if (index < 0 || next < 0 || next >= workspace.boards.length) {
+            boardWheelDelta.current = 0;
+            return;
+          }
+          const id = workspace.boards[next].id;
+          const motion = direction > 0 ? 'next' : 'previous';
+          if (startBoardScroll(boardSurface.current, motion, distance, () => setBoardPreviewId(id), (selected) => {
+            setBoardPreviewId(undefined);
+            if (selected) commitBoard(id);
+          })) {
+            boardWheelDelta.current = 0;
+            return;
+          }
+          if (Math.abs(distance) < 32) return;
+          boardWheelDelta.current = 0;
+          boardWheelTime.current = now;
+          selectBoard(id, motion);
         }}
       >
         <div className="board-options" id="board-options" hidden={!boardsOpen}>
-          {workspace?.boards.map((item) => (
+          {workspace?.boards.map((item, index) => (
             <button
               key={item.id}
               aria-current={item.id === boardId || undefined}
               onClick={() => {
-                selectBoard(item.id);
+                const current = workspace.boards.findIndex((candidate) => candidate.id === boardId);
+                selectBoard(item.id, index > current ? 'next' : 'previous');
                 setBoardsOpen(undefined);
                 if (boardsOpen === 'manual') boardTrigger.current?.focus();
               }}
@@ -952,7 +1092,7 @@ function App() {
             task={task}
             date={date}
             boardId={task?.boardId ?? boardId}
-            google={Boolean(workspace?.googleConnected)}
+            remindersAvailable={canUsePush && pushActive}
             save={(draft) => {
               void act(() =>
                 api(
@@ -965,7 +1105,7 @@ function App() {
               });
             }}
             remove={() => {
-              if (task && confirm('Видалити це завдання?'))
+              if (task && confirm('Видалити завдання?'))
                 void act(() => api('/tasks/' + task.id, 'DELETE')).then(
                   (ok) => {
                     if (ok) setDialog(null);
@@ -1009,67 +1149,6 @@ function App() {
       {dialog === 'settings' && (
         <Modal title="Налаштування" close={() => setDialog(null)}>
           <div className="integration">
-            <span className="tile-icon blue">
-              <Check size={17} />
-            </span>
-            <div>
-              <strong>Google Tasks</strong>
-              <p>
-                {workspace?.googleConnected
-                  ? 'Підключено'
-                  : 'Синхронізація завдань із Google'}
-              </p>
-            </div>
-            {workspace?.googleConnected ? (
-              <button
-                className="button subtle"
-                onClick={() =>
-                  api<{ lists: { id: string; title: string }[] }>(
-                    '/google/lists',
-                  )
-                    .then((result) => setGoogleLists(result.lists))
-                    .catch(report)
-                }
-              >
-                Списки
-              </button>
-            ) : (
-              <a className="button subtle" href="/auth/tasks">
-                Підключити
-              </a>
-            )}
-          </div>
-          {googleLists && (
-            <form
-              className="form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const listId = new FormData(event.currentTarget).get('list');
-                if (listId)
-                  void act(() =>
-                    api('/google/connect', 'POST', { boardId, listId }),
-                  ).then((ok) => {
-                    if (ok) {
-                      setGoogleLists(undefined);
-                      setMessage('Список пов’язано з дошкою.');
-                    }
-                  });
-              }}
-            >
-              <label>
-                Список для дошки {board?.title}
-                <select name="list" required>
-                  {googleLists.map((list) => (
-                    <option key={list.id} value={list.id}>
-                      {list.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button className="button primary">Пов’язати</button>
-            </form>
-          )}
-          <div className="integration">
             <span className="tile-icon lavender">
               <FileText size={17} />
             </span>
@@ -1098,30 +1177,48 @@ function App() {
               Код <code>{pairCode}</code>
             </p>
           )}
-          <div className="integration">
-            <span className="tile-icon mint">
-              <Bell size={17} />
-            </span>
-            <div>
-              <strong>Сповіщення браузера</strong>
-              <p>Для завдань Assist</p>
+          {canUsePush && (
+            <div className="integration">
+              <span className="tile-icon mint">
+                <Bell size={17} />
+              </span>
+              <div>
+                <strong>Сповіщення браузера</strong>
+                <p>Для завдань Assist</p>
+              </div>
+              <button
+                className="button subtle"
+                disabled={pushActive}
+                onClick={enablePush}
+              >
+                {pushActive ? 'Увімкнено' : 'Увімкнути'}
+              </button>
             </div>
-            <button
-              className="button subtle"
-              disabled={pushActive || !session.pushKey}
-              onClick={enablePush}
-            >
-              {pushActive ? 'Увімкнено' : 'Увімкнути'}
-            </button>
-          </div>
-          <div className="integration">
+          )}
+          {removedWidgets.length > 0 && (
+            <div className="integration">
+              <span className="tile-icon lavender">
+                <LayoutGrid size={17} />
+              </span>
+              <div><strong>Додати віджет</strong></div>
+              <div className="tile-settings-actions">
+                {removedWidgets.map((id) => (
+                  <button type="button" className="button subtle" key={id}
+                    onClick={() => setWidgetRemoved(id, false, true)}>
+                    <Plus size={15} /> {widgetTitles[id]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {removedWidgets.length === 0 && <div className="integration">
             <span className="tile-icon lavender">
               <LayoutGrid size={17} />
             </span>
             <div>
-              <strong>Сітка дошки</strong>
+              <strong>Розміщення віджетів</strong>
               <p>
-                {typeof tileTree !== 'string' && tileTree.axis === 'y' ? 'Плитки одна над одною' : 'Плитки поруч'}
+                {verticalTiles ? 'Вертикальне' : 'Горизонтальне'}
               </p>
             </div>
             <div className="tile-settings-actions">
@@ -1132,7 +1229,7 @@ function App() {
                 Поміняти місцями
               </button>
             </div>
-          </div>
+          </div>}
           <div className="integration">
             <span className="tile-icon blue">
               <CircleHelp size={17} />

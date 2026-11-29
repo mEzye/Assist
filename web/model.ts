@@ -26,14 +26,13 @@ export type Workspace = {
   boards: Board[];
   tasks: Task[];
   notes: Note[];
-  googleConnected: boolean;
 };
 export type Session = {
   user: { name: string; email: string } | null;
-  demo: boolean;
+  googleEnabled: boolean;
   pushKey?: string;
 };
-export type TaskDraft = Omit<Task, 'id' | 'googleId'> & { google?: boolean };
+export type TaskDraft = Omit<Task, 'id' | 'googleId'>;
 
 export class ApiError extends Error {
   constructor(
@@ -49,18 +48,24 @@ export async function api<T>(
   method = 'GET',
   data?: unknown,
 ): Promise<T> {
-  const response = await fetch('/api' + path, {
-    method,
-    headers:
-      data === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: data === undefined ? undefined : JSON.stringify(data),
-  });
+  let response: Response;
+  try {
+    response = await fetch('/api' + path, {
+      method,
+      headers:
+        data === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    });
+  } catch {
+    throw new Error("Немає з'єднання із сервером.");
+  }
   const result = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new ApiError(
-      response.status,
-      result?.message || result?.error || 'Не вдалося виконати дію.',
-    );
+  if (!response.ok) {
+    const message = typeof result?.error === 'string' && result.statusCode === undefined
+      ? result.error
+      : response.status >= 500 ? 'Помилка сервера.' : 'Запит не виконано.';
+    throw new ApiError(response.status, message);
+  }
   return result as T;
 }
 

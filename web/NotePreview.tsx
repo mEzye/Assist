@@ -13,7 +13,7 @@ export default function NotePreview({ note, tasks, onTask, renderTimeline }: {
   renderTimeline: (date: string, boardId: string) => ReactNode;
 }) {
   return (
-    <article className="note-preview" aria-label="Вигляд Markdown">
+    <article className="note-preview" aria-label="Перегляд Markdown">
       <div className="markdown">
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
           pre({ children }) {
