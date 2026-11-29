@@ -18,6 +18,7 @@ import {
   TIMELINE_SCALE as SCALE,
 } from './model';
 import type { Task } from './model';
+import type { TileRect } from './tiles';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
 
 const HOURS = Array.from({ length: 24 }, (_, index) => index);
@@ -38,6 +39,7 @@ export function Timeline({
   onCollapse,
   focusMinute,
   compact = false,
+  tile,
 }: {
   date: string;
   setDate: (date: string) => void;
@@ -49,6 +51,7 @@ export function Timeline({
   onCollapse?: () => void;
   focusMinute?: { minute: number };
   compact?: boolean;
+  tile?: TileRect;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{
@@ -157,7 +160,7 @@ export function Timeline({
   }
 
   return (
-    <section className="panel timeline" data-widget="timeline" aria-label="Таймлайн">
+    <section className="panel timeline" data-widget="timeline" aria-label="Таймлайн" style={tile}>
       {onCollapse && (
         <WidgetCollapseStrip label="Згорнути розклад" onCollapse={onCollapse} />
       )}

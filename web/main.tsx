@@ -1,31 +1,33 @@
-import { isValidElement, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { FormEvent, ReactNode } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import {
   Bell,
   Check,
+  ChevronLeft,
+  ChevronRight,
   CircleHelp,
   Clock3,
   FileText,
   Layers3,
   LayoutGrid,
   LogOut,
-  PanelLeftClose,
   Plus,
   Settings2,
   SquarePen,
   X,
 } from 'lucide-react';
 import { Timeline } from './Timeline';
+import { animateNoteClose, noteExcerpt } from './notePresentation';
+import { useNoteAutosave } from './useNoteAutosave';
 import { ThemeToggle } from './ThemeToggle';
+import { TileDivider, useTileCanvas } from './TileDivider';
+import { isWidgetId, layoutTiles, placeTile, readTiles, resizeTiles } from './tiles';
+import type { TileRect, TileResize, WidgetId } from './tiles';
 import { useWidgetDrag } from './useWidgetDrag';
-import type { WidgetId } from './useWidgetDrag';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
 import {
-  ApiError,
   api,
   clockText,
   dateKey,
@@ -36,6 +38,7 @@ import './theme.css';
 import './style.css';
 
 const boardColors = ['#2865f6', '#8a61e5', '#178668', '#e48749'];
+const NoteSheet = lazy(() => import('./NoteSheet').then((module) => ({ default: module.NoteSheet })));
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const widgetTitles = { timeline: 'Розклад дня', notes: 'Замітки' };
 type DialogType = 'task' | 'board' | 'settings' | null;
@@ -237,8 +240,21 @@ function App() {
   const [boardId, setBoardId] = useState('');
   const [date, setDate] = useState(dateKey);
   const [selectedNote, setSelectedNote] = useState<Note>();
-  const [editingNote, setEditingNote] = useState(false);
-  const [conflictedNote, setConflictedNote] = useState<string>();
+  const [noteBusy, setNoteBusy] = useState(false);
+  const noteAutosave = useNoteAutosave((saved) => {
+    setWorkspace((current) => {
+      if (!current) return current;
+      const previous = current.notes.find((item) => item.id === saved.id);
+      const notes = previous
+        ? current.notes.map((item) => item.id === saved.id && (item.revision ?? 0) <= (saved.revision ?? 0) ? saved : item)
+        : [...current.notes, saved];
+      return { ...current, notes };
+    });
+  });
+  const noteSelection = useRef(0);
+  const noteRequest = useRef<number | undefined>(undefined);
+  const notesList = useRef<HTMLDivElement>(null);
+  const returnNoteFocus = useRef<string | undefined>(undefined);
   const [allNotes, setAllNotes] = useState(false);
   const [dialog, setDialog] = useState<DialogType>(null);
   const [task, setTask] = useState<Task | null>(null);
@@ -256,9 +272,13 @@ function App() {
   const [focusMinute, setFocusMinute] = useState<{ minute: number }>();
   const layoutWrites = useRef(new Map<string, { layout: BoardLayout; request: Promise<Board> }>());
   const layoutEpoch = useRef(0);
+  const [tileResize, setTileResize] = useState<TileResize>();
+  const { canvas, size: canvasSize } = useTileCanvas(boardId);
   const widgetDrag = useWidgetDrag(boardId, (widget, drop, clear) => {
     if (drop === 'dock') setCollapsed(widget, true, clear);
-    else swapWidgets(clear);
+    else changeBoardLayout((layout) => ({
+      ...layout, tiles: placeTile(readTiles(layout), widget, drop.target, drop.edge),
+    }), clear);
   });
 
   const report = useCallback(
@@ -271,6 +291,10 @@ function App() {
     const result = await api<Workspace>('/workspace');
     setWorkspace((current) => ({
       ...result,
+      notes: result.notes.map((note) => {
+        const previous = current?.notes.find((item) => item.id === note.id);
+        return previous && (previous.revision ?? 0) > (note.revision ?? 0) ? previous : note;
+      }),
       boards: result.boards.map((item) => {
         const pending = layoutWrites.current.get(item.id);
         if (pending) return { ...item, layout: pending.layout };
@@ -311,6 +335,16 @@ function App() {
     const timer = window.setTimeout(() => setMessage(''), 6500);
     return () => clearTimeout(timer);
   }, [message]);
+
+  useEffect(() => {
+    if (!selectedNote && returnNoteFocus.current) {
+      const id = returnNoteFocus.current;
+      returnNoteFocus.current = undefined;
+      const target = notesList.current?.querySelector<HTMLButtonElement>(`[data-note-id="${CSS.escape(id)}"]`)
+        ?? notesList.current?.querySelector('button');
+      target?.focus();
+    }
+  }, [selectedNote?.id]);
 
   useEffect(() => {
     if (!boardsOpen) return;
@@ -356,13 +390,21 @@ function App() {
   const notes =
     workspace?.notes.filter((item) => allNotes || item.boardId === boardId) ??
     [];
-  const collapsed = (board?.layout?.collapsed ?? []) as WidgetId[];
+  const syncedNote = workspace?.notes.find((item) => item.id === selectedNote?.id);
+  const activeDraft = selectedNote && noteAutosave.drafts.get(selectedNote.id);
+  const activeNote = activeDraft?.note ?? syncedNote ?? selectedNote;
+  const collapsed = Array.isArray(board?.layout?.collapsed)
+    ? board.layout.collapsed.filter(isWidgetId)
+    : [];
+  const tileTree = readTiles(board?.layout);
+  const tiling = layoutTiles(tileTree, collapsed, canvasSize, tileResize);
 
   function selectBoard(id: string) {
     if (id === boardId) return;
+    leaveNote();
     setBoardId(id);
-    setSelectedNote(undefined);
     setPreview(undefined);
+    setTileResize(undefined);
   }
   function editTask(value: Task | null) {
     setTask(value);
@@ -375,14 +417,16 @@ function App() {
     change: (layout: BoardLayout) => BoardLayout,
     clearDrag?: () => void,
     focusSelector?: string,
+    animate = true,
+    target = board,
   ) {
-    if (!board) {
+    if (!target) {
       clearDrag?.();
       return;
     }
-    const targetBoardId = board.id;
+    const targetBoardId = target.id;
     const previous = layoutWrites.current.get(targetBoardId);
-    const layout = change(previous?.layout ?? board.layout ?? {});
+    const layout = change(previous?.layout ?? target.layout ?? {});
     function update() {
       clearDrag?.();
       flushSync(() => {
@@ -402,8 +446,8 @@ function App() {
 
     let applied = Promise.resolve();
     if (
-      !dialog &&
-      !document.documentElement.hasAttribute('data-theme-transition') &&
+      animate && !dialog &&
+      !document.documentElement.matches('[data-theme-transition], [data-note-transition]') &&
       document.startViewTransition &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
@@ -449,46 +493,106 @@ function App() {
       };
     }, clearDrag, focusSelector);
   }
-  function swapWidgets(clearDrag?: () => void) {
-    changeBoardLayout((layout) => ({ ...layout, notesFirst: !layout.notesFirst }), clearDrag);
+  function swapWidgets() {
+    changeBoardLayout((layout) => ({
+      ...layout, tiles: placeTile(readTiles(layout), 'timeline', 'notes', 'center'),
+    }));
+  }
+  function changeTileAxis() {
+    changeBoardLayout((layout) => {
+      const tree = readTiles(layout);
+      return typeof tree === 'string' ? layout : {
+        ...layout, tiles: { ...tree, axis: tree.axis === 'x' ? 'y' : 'x', ratio: 0.5 },
+      };
+    });
+  }
+  function finishTileResize(resize: TileResize) {
+    changeBoardLayout((layout) => ({ ...layout, tiles: resizeTiles(readTiles(layout), resize) }),
+      () => setTileResize(undefined), undefined, false);
+  }
+  function showNote(note: Note) {
+    noteSelection.current += 1;
+    setSelectedNote(note);
+    setNoteBusy(false);
+  }
+  function leaveNote(restoreFocus = false, skipSave = false) {
+    if (!skipSave && selectedNote && !noteBusy) void noteAutosave.save(selectedNote.id);
+    const id = ++noteSelection.current;
+    function update() {
+      if (id !== noteSelection.current) return;
+      returnNoteFocus.current = restoreFocus ? selectedNote?.id : undefined;
+      setSelectedNote(undefined);
+      setNoteBusy(false);
+    }
+    if (restoreFocus && selectedNote) animateNoteClose(update);
+    else update();
+  }
+  function beginNoteRequest() {
+    const id = noteSelection.current;
+    if (noteRequest.current === id) return;
+    noteRequest.current = id;
+    setNoteBusy(true);
+    return id;
+  }
+  function endNoteRequest(id: number) {
+    if (noteRequest.current === id) noteRequest.current = undefined;
+    if (noteSelection.current === id) setNoteBusy(false);
   }
   async function newNote() {
+    const id = beginNoteRequest();
+    if (id === undefined) return;
     try {
       const note = await api<Note>('/notes', 'POST', {
         boardId,
         title: 'Нова замітка',
         body: '',
       });
-      setSelectedNote(note);
-      setEditingNote(true);
+      if (id === noteSelection.current) showNote(note);
       await refresh();
     } catch (error) {
       report(error);
+    } finally {
+      endNoteRequest(id);
+    }
+  }
+  async function writeNote(action: 'copy' | 'delete') {
+    const note = activeNote;
+    if (!note || activeDraft?.writing || (action === 'delete' && !confirm('Видалити цю замітку?'))) return;
+    const id = beginNoteRequest();
+    if (id === undefined) return;
+    try {
+      if (action === 'delete') {
+        if (!noteAutosave.pause(note.id)) return;
+        await api('/notes/' + note.id, 'DELETE');
+        noteAutosave.discard(note.id);
+        setWorkspace((current) => current && { ...current, notes: current.notes.filter((item) => item.id !== note.id) });
+        if (id === noteSelection.current) leaveNote(true, true);
+      } else {
+        const saved = await api<Note>('/notes', 'POST', {
+          body: note.body, boardId: note.boardId, title: note.title.slice(0, 492) + ' (копія)',
+        });
+        noteAutosave.discard(note.id);
+        if (id === noteSelection.current) showNote(saved);
+      }
+      await refresh();
+    } catch (error) {
+      report(error);
+      if (action === 'delete') void noteAutosave.save(note.id);
+    } finally {
+      endNoteRequest(id);
     }
   }
   function focusTask(linked: Task) {
+    const target = workspace?.boards.find((item) => item.id === linked.boardId);
+    if (!target) return;
     selectBoard(linked.boardId);
     if (linked.date) setDate(linked.date);
     if (linked.start !== null) setFocusMinute({ minute: linked.start });
-    if (
-      workspace?.boards.find((item) => item.id === linked.boardId)?.layout
-        ?.collapsed instanceof Array
-    ) {
-      const target = workspace.boards.find(
-        (item) => item.id === linked.boardId,
-      )!;
-      const hidden = target.layout?.collapsed as string[];
-      if (hidden.includes('timeline'))
-        void act(() =>
-          api('/boards/' + target.id, 'PATCH', {
-            layout: {
-              ...target.layout,
-              collapsed: hidden.filter((item) => item !== 'timeline'),
-            },
-          }),
-        );
-    }
-    setSelectedNote(undefined);
+    if (Array.isArray(target.layout?.collapsed) && target.layout.collapsed.includes('timeline'))
+      changeBoardLayout((layout) => ({
+        ...layout,
+        collapsed: Array.isArray(layout.collapsed) ? layout.collapsed.filter((item) => item !== 'timeline') : [],
+      }), undefined, undefined, false, target);
   }
   async function enablePush() {
     if (
@@ -519,9 +623,10 @@ function App() {
     }
   }
 
-  function timeline(day = date, compact = false, widgetBoardId = boardId) {
+  function timeline(day = date, compact = false, widgetBoardId = boardId, tile?: TileRect) {
     return (
       <Timeline
+        key="timeline"
         date={day}
         setDate={setDate}
         tasks={
@@ -537,12 +642,14 @@ function App() {
         }}
         onCollapse={compact ? undefined : () => setCollapsed('timeline', true)}
         compact={compact}
+        tile={tile}
       />
     );
   }
-  function notesPanel(compact = false) {
+  function notesPanel(compact = false, tile?: TileRect) {
+    const note = compact ? undefined : activeNote;
     return (
-      <section className="panel notes-panel" data-widget="notes" aria-label="Замітки">
+      <section key="notes" className="panel notes-panel" data-widget="notes" aria-label="Замітки" style={tile}>
         {!compact && (
           <WidgetCollapseStrip
             label="Згорнути замітки"
@@ -550,67 +657,88 @@ function App() {
           />
         )}
         <div className="panel-head">
-          <div className="panel-title">
-            <span className="tile-icon lavender">
-              <FileText size={18} />
-            </span>
-            <div>
-              <h2>Замітки</h2>
-              <p>{allNotes ? 'Усі дошки' : 'На цій дошці'}</p>
+          {note ? (
+            <button type="button" className="notes-back" onClick={() => leaveNote(true)} aria-label="До списку заміток">
+              <ChevronLeft size={17} /> Замітки
+            </button>
+          ) : (
+            <div className="panel-title">
+              <div>
+                <h2>Замітки</h2>
+                <p>{allNotes ? 'Усі дошки' : 'На цій дошці'}</p>
+              </div>
             </div>
-          </div>
-          {!compact && notes.length > 0 && (
+          )}
+          {note ? (
+            <span className="note-status" role="status">
+              {activeDraft?.error ? 'Не збережено' : activeDraft ? 'Збереження…' : 'Збережено'}
+            </span>
+          ) : !compact && notes.length > 0 ? (
             <div className="actions">
               <button
                 className="icon-button"
                 onClick={newNote}
                 aria-label="Створити замітку"
+                disabled={noteBusy}
               >
                 <Plus size={19} />
               </button>
             </div>
-          )}
+          ) : null}
         </div>
-        <div className="note-list">
-          {notes.map((note) => (
-            <button
-              className="note-row"
-              onClick={() => {
-                setSelectedNote({ ...note });
-                setEditingNote(false);
-                setPreview(undefined);
-              }}
+        <div className="notes-content">
+          {note ? (
+            <Suspense fallback={<p className="note-load" role="status">Відкривається…</p>}>
+            <NoteSheet
               key={note.id}
+              note={note}
+              tasks={workspace?.tasks ?? []}
+              saving={Boolean(activeDraft?.writing)}
+              error={activeDraft?.error}
+              busy={noteBusy}
+              onChange={(next) => noteAutosave.edit(syncedNote ?? note, next)}
+              onRetry={() => void noteAutosave.save(note.id)}
+              onCopy={() => void writeNote('copy')}
+              onDelete={() => void writeNote('delete')}
+              onTask={focusTask}
+              renderTimeline={(day, id) => timeline(day === 'today' ? dateKey() : day, true, id)}
+            />
+            </Suspense>
+          ) : (
+            <div className="note-list" ref={compact ? undefined : notesList}>
+              {notes.map((item) => {
+                const draft = noteAutosave.drafts.get(item.id)?.note;
+                const excerpt = noteExcerpt(draft ?? item);
+                return (
+                  <button type="button" className="note-row" data-note-id={item.id} key={item.id} onClick={() => showNote(item)}>
+                    <span className="note-file"><FileText size={16} /></span>
+                    <span className="note-row-text">
+                    <strong>{draft?.title || item.title}</strong>
+                      {excerpt && <small>{excerpt}</small>}
+                    </span>
+                    <ChevronRight size={15} className="note-row-arrow" />
+                  </button>
+                );
+              })}
+              {!notes.length && (compact ? (
+                <p className="note-empty">Тут ще немає заміток</p>
+              ) : (
+                <button type="button" className="note-empty" onClick={newNote} disabled={noteBusy}>
+                  <SquarePen size={18} /> Створити замітку
+                </button>
+              ))}
+            </div>
+          )}
+          {!compact && !note && (
+            <button
+              className="notes-footer"
+              onClick={() => setAllNotes(!allNotes)}
             >
-              <span className="note-file">
-                <FileText size={16} />
-              </span>
-              <span>
-                <strong>{note.title}</strong>
-                <small>
-                  {note.body
-                    .replace(/^[#*>\s-]+/, '')
-                    .split('\n')[0]
-                    ?.slice(0, 70) || 'Markdown'}
-                </small>
-              </span>
-            </button>
-          ))}
-          {!notes.length && (
-            <button className="note-empty" onClick={newNote}>
-              <SquarePen size={18} /> Створити замітку
+              <Layers3 size={15} />
+              {allNotes ? 'Замітки цієї дошки' : 'Усі замітки'}
             </button>
           )}
         </div>
-        {!compact && (
-          <button
-            className="notes-footer"
-            onClick={() => setAllNotes(!allNotes)}
-          >
-            <Layers3 size={15} />
-            {allNotes ? 'Замітки цієї дошки' : 'Усі замітки'}
-          </button>
-        )}
       </section>
     );
   }
@@ -690,17 +818,22 @@ function App() {
       <main className="workspace">
         {board && (
           <div
-            className={
-              'widget-grid' +
-              (collapsed.includes('notes') || collapsed.includes('timeline')
-                ? ' single'
-                : '') +
-              (board.layout?.notesFirst ? ' notes-first' : '')
-            }
+            className="widget-grid"
+            ref={canvas}
+            style={{ minHeight: tiling.minHeight }}
             {...widgetDrag}
           >
-            {!collapsed.includes('timeline') && timeline()}
-            {!collapsed.includes('notes') && notesPanel()}
+            {Array.from(tiling.tiles, ([widget, tile]) =>
+              widget === 'timeline' ? timeline(date, false, boardId, tile) : notesPanel(false, tile),
+            )}
+            {tiling.dividers.map((divider) => (
+              <TileDivider
+                key={divider.path}
+                divider={divider}
+                onPreview={setTileResize}
+                onCommit={finishTileResize}
+              />
+            ))}
           </div>
         )}
       </main>
@@ -808,242 +941,6 @@ function App() {
           </button>
         </div>
       </nav>
-
-      {selectedNote && (
-        <aside className="note-drawer panel" aria-label="Редактор замітки">
-          <div className="panel-head">
-            <span className="panel-title">
-              <span className="tile-icon lavender">
-                <FileText size={17} />
-              </span>
-              <strong>Замітка</strong>
-            </span>
-            <button
-              className="icon-button"
-              onClick={() => setSelectedNote(undefined)}
-              aria-label="Закрити замітку"
-            >
-              <PanelLeftClose size={20} />
-            </button>
-          </div>
-          <div className="note-drawer-content">
-            {editingNote ? (
-              <form
-                className="form note-form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void act(async () => {
-                    try {
-                      const saved = await api<Note>(
-                        '/notes/' + selectedNote.id,
-                        'PATCH',
-                        {
-                          title: selectedNote.title,
-                          body: selectedNote.body,
-                          revision: selectedNote.revision,
-                        },
-                      );
-                      setSelectedNote(saved);
-                      setConflictedNote(undefined);
-                    } catch (error) {
-                      if (error instanceof ApiError && error.status === 409) {
-                        setConflictedNote(selectedNote.id);
-                        throw new Error(
-                          'Замітку вже змінено. Можна зберегти твою версію як копію.',
-                        );
-                      }
-                      throw error;
-                    }
-                  }).then((ok) => {
-                    if (ok) setEditingNote(false);
-                  });
-                }}
-              >
-                <label>
-                  Назва
-                  <input
-                    value={selectedNote.title}
-                    required
-                    onChange={(event) =>
-                      setSelectedNote({
-                        ...selectedNote,
-                        title: event.target.value,
-                      })
-                    }
-                  />
-                </label>
-                <div className="note-inserts">
-                  <span>Вставити</span>
-                  <button
-                    type="button"
-                    className="button subtle"
-                    onClick={() =>
-                      setSelectedNote({
-                        ...selectedNote,
-                        body:
-                          selectedNote.body +
-                          '\n\n```assist\n{"type":"timeline","date":"today"}\n```\n',
-                      })
-                    }
-                  >
-                    <Clock3 size={15} /> Розклад
-                  </button>
-                  <select
-                    aria-label="Вставити завдання"
-                    value=""
-                    onChange={(event) => {
-                      if (event.target.value)
-                        setSelectedNote({
-                          ...selectedNote,
-                          body:
-                            selectedNote.body +
-                            '\n\n```assist\n' +
-                            JSON.stringify({
-                              type: 'task',
-                              id: event.target.value,
-                            }) +
-                            '\n```\n',
-                        });
-                    }}
-                  >
-                    <option value="">Завдання</option>
-                    {workspace?.tasks.map((item) => (
-                      <option value={item.id} key={item.id}>
-                        {item.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <label>
-                  Markdown
-                  <textarea
-                    value={selectedNote.body}
-                    onChange={(event) =>
-                      setSelectedNote({
-                        ...selectedNote,
-                        body: event.target.value,
-                      })
-                    }
-                    placeholder="Почни писати…"
-                  />
-                </label>
-                {conflictedNote === selectedNote.id && (
-                  <div className="form-error">
-                    Замітку оновлено в іншому вікні або в Obsidian.{' '}
-                    <button
-                      type="button"
-                      className="button subtle"
-                      onClick={() => {
-                        void act(async () => {
-                          const copy = await api<Note>('/notes', 'POST', {
-                            boardId: selectedNote.boardId,
-                            title: selectedNote.title + ' (копія)',
-                            body: selectedNote.body,
-                          });
-                          setSelectedNote(copy);
-                          setConflictedNote(undefined);
-                          setEditingNote(false);
-                        });
-                      }}
-                    >
-                      Зберегти копію
-                    </button>
-                  </div>
-                )}
-                <div className="modal-actions">
-                  <button
-                    type="button"
-                    className="button danger"
-                    onClick={() => {
-                      if (confirm('Видалити цю замітку?'))
-                        void act(() =>
-                          api('/notes/' + selectedNote.id, 'DELETE'),
-                        ).then((ok) => {
-                          if (ok) setSelectedNote(undefined);
-                        });
-                    }}
-                  >
-                    Видалити
-                  </button>
-                  <button className="button primary">Зберегти</button>
-                </div>
-              </form>
-            ) : (
-              <>
-                <div className="note-heading">
-                  <h2>{selectedNote.title}</h2>
-                  <button
-                    className="icon-button"
-                    onClick={() => setEditingNote(true)}
-                    aria-label="Редагувати замітку"
-                  >
-                    <SquarePen size={18} />
-                  </button>
-                </div>
-                <div className="markdown">
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    components={{
-                      pre({ children }) {
-                        if (
-                          isValidElement<{
-                            className?: string;
-                            children?: string;
-                          }>(children) &&
-                          children.props.className === 'language-assist'
-                        ) {
-                          try {
-                            const block = JSON.parse(
-                              String(children.props.children),
-                            );
-                            if (block.type === 'task') {
-                              const linked = workspace?.tasks.find(
-                                (item) => item.id === block.id,
-                              );
-                              return linked ? (
-                                <button
-                                  className="button subtle"
-                                  onClick={() => focusTask(linked)}
-                                >
-                                  {linked.done ? (
-                                    <Check size={15} />
-                                  ) : (
-                                    <Clock3 size={15} />
-                                  )}
-                                  {linked.title}
-                                </button>
-                              ) : (
-                                <span className="muted">
-                                  Завдання недоступне
-                                </span>
-                              );
-                            }
-                            if (
-                              block.type === 'timeline' &&
-                              (block.date === 'today' ||
-                                /^\d{4}-\d{2}-\d{2}$/.test(block.date))
-                            )
-                              return timeline(
-                                block.date === 'today' ? dateKey() : block.date,
-                                true,
-                                selectedNote.boardId,
-                              );
-                          } catch {
-                            /* Keep invalid blocks as readable Markdown. */
-                          }
-                        }
-                        return <pre>{children}</pre>;
-                      },
-                    }}
-                  >
-                    {selectedNote.body || '*Порожня замітка*'}
-                  </ReactMarkdown>
-                </div>
-              </>
-            )}
-          </div>
-        </aside>
-      )}
 
       {dialog === 'task' && (
         <Modal
@@ -1224,16 +1121,17 @@ function App() {
             <div>
               <strong>Сітка дошки</strong>
               <p>
-                {board?.layout?.notesFirst ? 'Замітки зліва' : 'Розклад зліва'}
+                {typeof tileTree !== 'string' && tileTree.axis === 'y' ? 'Плитки одна над одною' : 'Плитки поруч'}
               </p>
             </div>
-            <button
-              className="button subtle"
-              disabled={!board}
-              onClick={() => swapWidgets()}
-            >
-              Поміняти місцями
-            </button>
+            <div className="tile-settings-actions">
+              <button className="button subtle" disabled={!board} onClick={changeTileAxis}>
+                Змінити напрям
+              </button>
+              <button className="button subtle" disabled={!board} onClick={swapWidgets}>
+                Поміняти місцями
+              </button>
+            </div>
           </div>
           <div className="integration">
             <span className="tile-icon blue">

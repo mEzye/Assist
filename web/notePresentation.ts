@@ -1,0 +1,35 @@
+import { flushSync } from 'react-dom';
+import type { Note } from './model';
+
+export function animateNoteClose(update: () => void) {
+  const root = document.documentElement;
+  if (
+    !document.startViewTransition ||
+    root.matches('[data-theme-transition], [data-note-transition]') ||
+    matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    update();
+    return;
+  }
+
+  root.dataset.noteTransition = 'close';
+  const transition = document.startViewTransition(() => flushSync(update));
+  function finish() {
+    delete root.dataset.noteTransition;
+  }
+  void transition.ready.catch(() => {});
+  void transition.finished.then(finish, finish);
+}
+
+export function readingBody(note: Note) {
+  const firstHeading = note.body.match(/^#[ \t]+([^\r\n]+)(?:\r?\n|$)/);
+  return firstHeading?.[1].trim() === note.title.trim()
+    ? note.body.slice(firstHeading[0].length).trimStart()
+    : note.body;
+}
+
+export function noteExcerpt(note: Note) {
+  return readingBody(note).split(/\r?\n/)
+    .map((line) => line.replace(/^[#*>\s-]+/, '').trim())
+    .find(Boolean)?.slice(0, 100) ?? '';
+}

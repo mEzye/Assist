@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import type { PointerEvent } from 'react';
+import { canSplitSideBySide, isWidgetId } from './tiles';
+import type { TileEdge, WidgetId } from './tiles';
 
-export type WidgetId = 'timeline' | 'notes';
-type WidgetDrop = 'dock' | 'swap';
+type WidgetDrop = 'dock' | { target: WidgetId; edge: TileEdge };
 type GridPointer = PointerEvent<HTMLDivElement>;
 type Point = { x: number; y: number; time: number };
 type Tap = Point & { widget: WidgetId; pointerType: string };
@@ -57,6 +58,15 @@ function includesPoint(bounds: DOMRect, x: number, y: number) {
   );
 }
 
+function dropEdge(bounds: DOMRect, x: number, y: number, sides: boolean): TileEdge {
+  const horizontal = (x - bounds.left) / bounds.width;
+  const vertical = (y - bounds.top) / bounds.height;
+  const edges: [TileEdge, number][] = [['top', vertical], ['bottom', 1 - vertical]];
+  if (sides) edges.push(['left', horizontal], ['right', 1 - horizontal]);
+  const [edge, distance] = edges.reduce((nearest, item) => item[1] < nearest[1] ? item : nearest);
+  return distance <= 0.25 ? edge : 'center';
+}
+
 function clearDrag(drag: Drag, returnToSlot = false) {
   if (!drag.moved) return;
   const animateReturn = returnToSlot && !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -65,7 +75,6 @@ function clearDrag(drag: Drag, returnToSlot = false) {
   drag.panel.style.removeProperty('--drag-y');
   drag.panel.removeAttribute('data-dragging');
   drag.target?.removeAttribute('data-drop-target');
-  drag.grid.removeAttribute('data-drop');
   if (animateReturn)
     drag.panel.animate([{ translate: offset }, { translate: '0px 0px' }], {
       duration: 160,
@@ -109,14 +118,23 @@ export function useWidgetDrag(
   function locate(active: Drag, event: GridPointer) {
     const x = event.clientX;
     const y = event.clientY;
-    const target = active.target?.getBoundingClientRect();
-    const drop = target && includesPoint(target, x, y) ? 'swap' : 'return';
+    let target: HTMLElement | null = null;
+    let drop: Exclude<WidgetDrop, 'dock'> | undefined;
+    for (const panel of active.grid.querySelectorAll<HTMLElement>(':scope > [data-widget]')) {
+      const targetId = panel.dataset.widget;
+      if (panel === active.panel || !isWidgetId(targetId)) continue;
+      const bounds = panel.getBoundingClientRect();
+      if (!includesPoint(bounds, x, y)) continue;
+      const sides = canSplitSideBySide(active.widget, targetId, active.grid.clientWidth);
+      drop = { target: targetId, edge: dropEdge(bounds, x, y, sides) };
+      target = panel;
+      break;
+    }
     active.panel.style.setProperty('--drag-x', `${x - active.x}px`);
     active.panel.style.setProperty('--drag-y', `${y - active.y}px`);
-    if (active.grid.dataset.drop !== drop) {
-      active.grid.dataset.drop = drop;
-      active.target?.toggleAttribute('data-drop-target', drop === 'swap');
-    }
+    if (active.target !== target) active.target?.removeAttribute('data-drop-target');
+    if (target && drop && target.dataset.dropTarget !== drop.edge) target.dataset.dropTarget = drop.edge;
+    active.target = target;
     return drop;
   }
 
@@ -128,13 +146,13 @@ export function useWidgetDrag(
       const panel = handle.parentElement;
       const grid = event.currentTarget;
       const widget = panel?.dataset.widget;
-      if (panel?.parentElement !== grid || (widget !== 'timeline' && widget !== 'notes')) return;
+      if (panel?.parentElement !== grid || !isWidgetId(widget)) return;
       gesture.current = {
         grid,
         panel,
         handle,
         widget,
-        target: grid.querySelector(`[data-widget="${widget === 'timeline' ? 'notes' : 'timeline'}"]`),
+        target: null,
         pointer: event.pointerId,
         x: event.clientX,
         y: event.clientY,
@@ -171,7 +189,7 @@ export function useWidgetDrag(
       lastTap.current = null;
       const slot = locate(active, event);
       const drop = isLeftThrow(active.samples, release) ? 'dock' : slot;
-      if (drop === 'return') {
+      if (!drop) {
         clearDrag(active, true);
       } else {
         settling.current = true;
