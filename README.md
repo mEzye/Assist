@@ -1,12 +1,12 @@
 # Assist
 
-Дошки для щоденних справ, таймлайн і Markdown-замітки. Сайт і фонові завдання працюють на одному сервері.
+Boards for everyday tasks, a day timeline and Markdown notes. The web app and background jobs run on a single server.
 
-![Дошки, таймлайн і замітки в Assist](assets/demo.gif)
+![Boards, timeline and notes in Assist](assets/demo.gif)
 
-## Локальний запуск
+## Running locally
 
-Потрібен Node.js 22 або новіший.
+Requires Node.js 22 or newer.
 
 ```sh
 npm ci
@@ -14,24 +14,24 @@ npm run build
 npm run server
 ```
 
-Відкрий `http://localhost:3000` і створи акаунт за поштою та паролем. Пошта слугує іменем для входу. Браузер зберігає сесію на 30 днів і може зберегти пароль у своєму менеджері. Акаунти, дошки й сесії локального сервера зберігаються у `.data/`. Можна вказати іншу папку через `ASSIST_DATA_DIR`.
+Open `http://localhost:3000` and create an account with an email and password. The email is used as the login. The browser keeps the session for 30 days and can save the password in its password manager. Accounts, boards and sessions of the local server are stored in `.data/`. Set `ASSIST_DATA_DIR` to use a different folder.
 
-Для входу через Google зареєструй URI `http://localhost:3000/auth/google/callback`, запиши OAuth ID і секрет у `.env` та запусти `node --env-file=.env --import tsx server/index.ts`. Задай `APP_URL=http://localhost:3000` у цьому файлі.
+For Google sign-in, register the redirect URI `http://localhost:3000/auth/google/callback`, put the OAuth client ID and secret in `.env`, set `APP_URL=http://localhost:3000` in the same file and start the server with `node --env-file=.env --import tsx server/index.ts`.
 
-Для змін фронтенду запускай API з `PORT=3001` і `APP_URL=http://localhost:3000`, а Vite — через `npm run dev` в окремому терміналі.
+For frontend development, run the API with `PORT=3001` and `APP_URL=http://localhost:3000`, and start Vite with `npm run dev` in a separate terminal.
 
-## Постійний сервер
+## Self-hosting
 
-1. Скопіюй `.env.example` у `.env` і задай HTTPS-адресу, випадковий `APP_SECRET` та пароль PostgreSQL. Використовуй зашифрований диск і резервні копії для даних сервера.
-2. Для входу через Google створи OAuth-клієнт вебзастосунку в Google Cloud і зареєструй перенаправлення на `/auth/google/callback` на своєму домені.
-3. Якщо потрібні нагадування в браузері, згенеруй ключі Web Push через `npx web-push generate-vapid-keys` і заповни змінні `VAPID_*`.
-4. Запусти `docker compose up -d --build`. Налаштуй HTTPS-проксі до порту 3000. Запускай один екземпляр застосунку. Фонові завдання запускаються разом із ним.
+1. Copy `.env.example` to `.env` and set the HTTPS URL, a random `APP_SECRET` and the PostgreSQL password. Keep server data on an encrypted disk and back it up.
+2. For Google sign-in, create a web application OAuth client in Google Cloud and register a redirect to `/auth/google/callback` on your domain.
+3. For browser reminders, generate Web Push keys with `npx web-push generate-vapid-keys` and fill in the `VAPID_*` variables.
+4. Run `docker compose up -d --build` and put an HTTPS reverse proxy in front of port 3000. Run a single instance of the app: background jobs start together with it.
 
 ## Obsidian
 
-Виконай `npm run build:obsidian`. Скопіюй файли з `dist/obsidian` у папку `.obsidian/plugins/assist-sync` свого vault та увімкни плагін. У налаштуваннях Assist створи код прив’язки для вибраної дошки. У плагіні введи HTTPS-адресу Assist, код і шлях до папки заміток у vault. Резервна копія папки допоможе перевірити першу синхронізацію на твоїх файлах.
+Run `npm run build:obsidian`, copy the files from `dist/obsidian` into `.obsidian/plugins/assist-sync` in your vault and enable the plugin. In Assist settings, create a link code for the board you want to sync. In the plugin, enter the Assist HTTPS URL, the code and the path to the notes folder in the vault. Back up that folder before the first sync.
 
-## Перевірки
+## Checks
 
 ```sh
 npm run typecheck
