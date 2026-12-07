@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
 import {
   Bell,
   ArrowLeftRight,
@@ -269,18 +269,36 @@ function App() {
   const boardSwitcher = useRef<HTMLElement>(null);
   const boardWheelTime = useRef(-Infinity);
   const boardWheelDelta = useRef(0);
+  // The indicator pill is positioned with CSS variables (no React state per frame); a scrub drives it by progress.
+  function boardTab(index: number) {
+    return boardSwitcher.current?.querySelectorAll<HTMLElement>('.board-scroll > button')[index];
+  }
+  function placeIndicator(x: number, width: number, scrubbing = false) {
+    const scroller = boardSwitcher.current?.querySelector<HTMLElement>('.board-scroll');
+    if (!scroller) return;
+    scroller.toggleAttribute('data-scrub', scrubbing);
+    scroller.style.setProperty('--indicator-x', `${x}px`);
+    scroller.style.setProperty('--indicator-w', `${width}px`);
+  }
+  function restIndicator() {
+    const tab = boardTab(workspace?.boards.findIndex((item) => item.id === boardId) ?? -1);
+    if (tab) placeIndicator(tab.offsetLeft, tab.offsetWidth);
+  }
   useLayoutEffect(() => {
     if (!boardsOpen) return;
-    const options = boardSwitcher.current?.querySelector<HTMLElement>('.board-options');
-    const selected = options?.querySelector('button[aria-current="true"]');
-    if (!options || !selected) return;
+    const options = boardSwitcher.current?.querySelector<HTMLElement>('.board-scroll');
+    if (!options) return;
+    options.toggleAttribute('data-overflow', options.scrollWidth > options.clientWidth);
+    restIndicator();
+    const selected = options.querySelector('button[aria-current="true"]');
+    if (!selected) return;
 
     const start = options.getBoundingClientRect().left + options.clientLeft;
     const end = start + options.clientWidth;
     const tab = selected.getBoundingClientRect();
     if (tab.left < start) options.scrollLeft += tab.left - start;
     else if (tab.right > end) options.scrollLeft += tab.right - end;
-  }, [boardsOpen, boardId]);
+  }, [boardsOpen, boardId, workspace?.boards]);
   const [pairCode, setPairCode] = useState('');
   const [pushActive, setPushActive] = useState(false);
   const canUsePush = Boolean(session?.pushKey &&
@@ -916,38 +934,50 @@ function App() {
             </div>
           )}
         </main>
+        <div className="board-glass" aria-hidden="true">
+          <span data-glass="plate-out" />
+          <span data-glass="grain-out" />
+          <span data-glass="plate-in" />
+          <span data-glass="grain-in" />
+        </div>
       </div>
 
       {collapsed.length > 0 && (
-        <div
-          className="widget-dock"
-          role="group"
-          inert={Boolean(boardPreviewId)}
-          aria-label="Згорнуті віджети"
-          onPointerLeave={() => setPreview(undefined)}
-          {...widgetMenuEvents}
-        >
-          {collapsed.map((id) => (
-            <button
-              key={id}
-              className="dock-item"
-              data-widget={id}
-              aria-label={`Розгорнути ${id === 'timeline' ? 'розклад' : 'замітки'}`}
-              onPointerEnter={(event) => {
-                if (event.pointerType === 'mouse' && !widgetMenu) setPreview(id);
-              }}
-              onFocus={(event) => {
-                if (!widgetMenu && event.currentTarget.matches(':focus-visible')) setPreview(id);
-              }}
-              onBlur={() => setPreview(undefined)}
-              onClick={() => setCollapsed(id, false)}
-            >
-              {id === 'timeline' ? <Clock3 size={17} /> : <FileText size={17} />}
-              <span>{widgetTitles[id]}</span>
-            </button>
-          ))}
+        <div className="widget-dock-zone" onPointerLeave={() => setPreview(undefined)}>
+          <div
+            className="widget-dock"
+            role="group"
+            inert={Boolean(boardPreviewId)}
+            aria-label="Згорнуті віджети"
+            {...widgetMenuEvents}
+          >
+            {collapsed.map((id) => (
+              <button
+                key={id}
+                className="dock-item"
+                data-widget={id}
+                aria-label={`Розгорнути ${id === 'timeline' ? 'розклад' : 'замітки'}`}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === 'mouse' && !widgetMenu) setPreview(id);
+                }}
+                onFocus={(event) => {
+                  if (!widgetMenu && event.currentTarget.matches(':focus-visible')) setPreview(id);
+                }}
+                onBlur={() => setPreview(undefined)}
+                onClick={() => setCollapsed(id, false)}
+              >
+                {id === 'timeline' ? <Clock3 size={17} /> : <FileText size={17} />}
+                <span>{widgetTitles[id]}</span>
+              </button>
+            ))}
+          </div>
           {preview && (
-            <div key={preview} className="widget-preview" inert>
+            <div
+              key={preview}
+              className="widget-preview"
+              style={{ '--item-index': collapsed.indexOf(preview) } as CSSProperties}
+              inert
+            >
               {preview === 'timeline' ? timeline(date, true) : notesPanel(true)}
             </div>
           )}
@@ -1035,10 +1065,20 @@ function App() {
           }
           const id = workspace.boards[next].id;
           const motion = direction > 0 ? 'next' : 'previous';
+          const from = boardTab(index);
+          const to = boardTab(next);
+          const track = from && to
+            ? (progress: number) => placeIndicator(
+                from.offsetLeft + (to.offsetLeft - from.offsetLeft) * progress,
+                from.offsetWidth + (to.offsetWidth - from.offsetWidth) * progress,
+                true,
+              )
+            : undefined;
           if (startBoardScroll(boardSurface.current, motion, distance, () => setBoardPreviewId(id), (selected) => {
             setBoardPreviewId(undefined);
             if (selected) commitBoard(id);
-          })) {
+            else restIndicator();
+          }, track)) {
             boardWheelDelta.current = 0;
             return;
           }
@@ -1049,21 +1089,25 @@ function App() {
         }}
       >
         <div className="board-options" id="board-options" hidden={!boardsOpen}>
-          {workspace?.boards.map((item, index) => (
-            <button
-              key={item.id}
-              aria-current={item.id === boardId || undefined}
-              onClick={() => {
-                const current = workspace.boards.findIndex((candidate) => candidate.id === boardId);
-                selectBoard(item.id, index > current ? 'next' : 'previous');
-                setBoardsOpen(undefined);
-                if (boardsOpen === 'manual') boardTrigger.current?.focus();
-              }}
-            >
-              <span style={{ background: item.color }} /> {item.title}
-            </button>
-          ))}
+          <div className="board-scroll">
+            <span className="board-indicator" aria-hidden="true" />
+            {workspace?.boards.map((item, index) => (
+              <button
+                key={item.id}
+                aria-current={item.id === boardId || undefined}
+                onClick={() => {
+                  const current = workspace.boards.findIndex((candidate) => candidate.id === boardId);
+                  selectBoard(item.id, index > current ? 'next' : 'previous');
+                  setBoardsOpen(undefined);
+                  if (boardsOpen === 'manual') boardTrigger.current?.focus();
+                }}
+              >
+                <span style={{ background: item.color, '--dot': item.color } as CSSProperties} /> {item.title}
+              </button>
+            ))}
+          </div>
           <button
+            className="board-add"
             aria-label="Нова дошка"
             onClick={() => {
               setBoardsOpen(undefined);

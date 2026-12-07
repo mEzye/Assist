@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;550;600;650;700;750;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400..800;1,400..800&display=swap');
 
 :root {
   font-family:
@@ -10,10 +10,14 @@
   color: var(--ink);
   background: var(--canvas);
   font-synthesis: none;
-  --radius: 22px;
+  --radius: 20px;
+  /* Side inset for content in a widget: clears the rounded corner so edge buttons sit concentric with it. */
+  --widget-inset: 16px;
   --motion-quick: 140ms;
   --motion-panel: 190ms;
   --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --transition-colors: background var(--motion-quick) var(--motion-ease), color var(--motion-quick) var(--motion-ease);
+  --glass-ring: inset 0 1px 0 var(--glass-highlight), 0 0 0 1px var(--glass-outline);
   view-transition-name: none;
 }
 * {
@@ -61,7 +65,6 @@ p {
 }
 button,
 .button,
-.panel,
 .tile-icon,
 .avatar,
 .board-switcher,
@@ -114,31 +117,28 @@ button,
 .avatar {
   width: 34px;
   height: 34px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  border-radius: 11px;
+  background: var(--control-fill-strong);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 750;
 }
 .icon-button {
   justify-content: center;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  color: var(--control-ink);
+  color: var(--muted);
   width: 37px;
   height: 37px;
-  border-radius: 10px;
+  border-radius: 11px;
   flex: none;
+  transition: var(--transition-colors);
 }
 .icon-button:hover,
 .button.subtle:hover {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--control-fill);
+  color: var(--ink);
 }
 .top-settings,
 .theme-toggle {
-  border-color: transparent;
-  background: transparent;
   width: 34px;
   height: 34px;
 }
@@ -154,31 +154,34 @@ button,
 h1 {
   font-size: clamp(36px, 5vw, 59px);
   line-height: 1.04;
-  font-weight: 770;
-  letter-spacing: -0.075em;
+  font-weight: 720;
+  letter-spacing: -0.035em;
 }
 .button {
   justify-content: center;
   gap: 8px;
   min-height: 40px;
   padding: 9px 14px;
-  border-radius: 11px;
+  border-radius: 12px;
   font-size: 14px;
   font-weight: 650;
   white-space: nowrap;
+  transition: var(--transition-colors), transform var(--motion-quick) var(--motion-ease);
 }
 .button.primary {
-  background: var(--primary);
-  color: var(--on-solid);
-  border: 1px solid var(--primary);
-  box-shadow: 0 2px 5px var(--shadow);
+  background: var(--cta);
+  color: var(--cta-ink);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 10px 24px -12px var(--glass-shadow);
 }
 .button.primary:hover {
-  background: var(--primary-hover);
+  background: var(--cta-hover);
+}
+.button.primary:active {
+  transform: scale(0.985);
 }
 .button.subtle {
-  background: var(--subtle);
-  color: var(--subtle-ink);
+  background: var(--control-fill);
+  color: var(--muted);
 }
 .button.danger {
   color: var(--danger);
@@ -190,7 +193,7 @@ h1 {
   width: 38px;
   height: 38px;
   flex: none;
-  border-radius: 11px;
+  border-radius: 12px;
 }
 .blue {
   background: var(--accent-soft);
@@ -213,8 +216,7 @@ h1 {
   position: absolute;
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
-  box-shadow: none;
+  border-radius: var(--radius);
   container-type: inline-size;
 }
 .widget-grid > [data-widget='timeline'] {
@@ -227,16 +229,16 @@ h1 {
   z-index: 3;
   translate: var(--drag-x) var(--drag-y);
   opacity: 0.86;
-  box-shadow: 0 12px 32px var(--shadow-raised);
+  box-shadow: 0 24px 48px -16px var(--shadow-raised);
 }
 .widget-grid > [data-drop-target]::after {
   content: '';
   position: absolute;
   z-index: 3;
   inset: 0;
-  border: 2px solid var(--accent-line);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--accent-line) 24%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--accent-line) 70%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent-line) 14%, transparent);
   pointer-events: none;
 }
 .widget-grid > [data-drop-target='left']::after { right: 50%; }
@@ -248,10 +250,8 @@ h1 {
   z-index: 2;
   display: grid;
   place-items: center;
-  border-radius: 6px;
   touch-action: none;
   cursor: row-resize;
-  transition: background-color var(--motion-quick) var(--motion-ease);
 }
 .tile-divider[data-axis='x'] { cursor: col-resize; }
 .tile-divider::before {
@@ -260,14 +260,28 @@ h1 {
   height: 2px;
   border-radius: 2px;
   background: var(--dock-grip);
+  transition: background-color var(--motion-quick) var(--motion-ease);
 }
 .tile-divider[data-axis='x']::before { width: 2px; height: 36px; }
-.tile-divider:hover,
-.tile-divider:active,
-.tile-divider:focus-visible {
-  background: var(--accent-soft);
-  outline-offset: 0;
+/* Visual only: a pill kept out of the widgets' corner zones; the hit area stays the full gap. */
+.tile-divider::after {
+  content: '';
+  position: absolute;
+  inset: 3px var(--radius);
+  border-radius: 999px;
+  background: var(--control-fill);
+  opacity: 0;
+  transition: opacity var(--motion-quick) var(--motion-ease);
 }
+.tile-divider[data-axis='x']::after { inset: var(--radius) 3px; }
+.tile-divider:hover::after,
+.tile-divider:active::after,
+.tile-divider:focus-visible::after { opacity: 1; }
+.tile-divider:hover::before,
+.tile-divider:active::before,
+.tile-divider:focus-visible::before { background: var(--muted); }
+.tile-divider:focus-visible { outline: none; }
+.tile-divider:focus-visible::after { background: var(--control-fill-strong); box-shadow: 0 0 0 2px var(--focus); }
 .tile-settings-actions {
   display: flex;
   flex-wrap: wrap;
@@ -288,6 +302,10 @@ h1 {
 .board-surface::view-transition {
   pointer-events: none;
 }
+:root {
+  --glass-grain-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='.33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --glass-noise-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
 :root[data-board-transition] {
   --board-out-scale: 0.89;
   --board-in-scale: 1.065;
@@ -305,19 +323,99 @@ h1 {
 :root[data-board-transition] .board-trigger > span {
   view-transition-name: assist-board-title;
 }
+/* Two glass plates (outgoing and incoming board), present only in the new-state capture so the live page never shows them. */
+.board-glass {
+  display: none;
+}
+:root[data-board-plate] .board-glass {
+  display: contents;
+}
+.board-glass > * {
+  position: absolute;
+  inset: var(--work-top) max(var(--edge), env(safe-area-inset-right)) max(var(--board-edge-height), env(safe-area-inset-bottom)) max(var(--edge), env(safe-area-inset-left));
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+.board-glass > [data-glass^='plate'] {
+  border: 1px solid var(--plate-edge);
+  box-shadow: inset 0 1px 0 var(--plate-highlight), 0 0 0 1px var(--plate-outline), 0 24px 48px -20px var(--glass-shadow);
+}
+/* Opaque mid-grey grain, soft-light blended so it adds texture without shifting brightness. */
+.board-glass > [data-glass^='grain'] {
+  background: var(--glass-grain-image);
+  opacity: 0.35;
+}
+.board-glass > [data-glass='plate-out'] { view-transition-name: assist-plate-out; }
+.board-glass > [data-glass='grain-out'] { view-transition-name: assist-grain-out; }
+.board-glass > [data-glass='plate-in'] { view-transition-name: assist-plate-in; }
+.board-glass > [data-glass='grain-in'] { view-transition-name: assist-grain-in; }
 :root[data-board-transition] .widget-grid > [data-widget] {
   view-transition-name: none;
 }
 .board-surface::view-transition-group(assist-board),
-.board-surface::view-transition-group(assist-board-title) {
+.board-surface::view-transition-group(assist-board-title),
+.board-surface::view-transition-group(assist-plate-out),
+.board-surface::view-transition-group(assist-grain-out),
+.board-surface::view-transition-group(assist-plate-in),
+.board-surface::view-transition-group(assist-grain-in) {
   animation: none;
 }
+/* The board group is not a stacking context (no transform, no isolation), so its old/new images interleave
+   with the plate groups: the closer (larger) board is on top, each with its grain and frame directly above it.
+   next: old board, old grain + frame, new board, new grain + frame. previous: the reverse.
+   The opaque canvas under the snapshots (below the header) lets the grain blend with real colours. */
+.board-surface::view-transition-group(assist-board) {
+  transform: none;
+  will-change: auto;
+  background: linear-gradient(var(--canvas) 0 0) 0 var(--work-top) / 100% calc(100% - var(--work-top)) no-repeat;
+}
 .board-surface::view-transition-image-pair(assist-board),
+.board-surface::view-transition-image-pair(assist-grain-out),
+.board-surface::view-transition-image-pair(assist-grain-in) {
+  isolation: auto;
+}
+.board-surface::view-transition-old(assist-board) { z-index: 1; }
+.board-surface::view-transition-group(assist-grain-out) { z-index: 2; }
+.board-surface::view-transition-group(assist-plate-out) { z-index: 3; }
+.board-surface::view-transition-new(assist-board) { z-index: 4; }
+.board-surface::view-transition-group(assist-grain-in) { z-index: 5; }
+.board-surface::view-transition-group(assist-plate-in) { z-index: 6; }
+:root[data-board-transition='previous'] .board-surface::view-transition-new(assist-board) { z-index: 1; }
+:root[data-board-transition='previous'] .board-surface::view-transition-group(assist-grain-in) { z-index: 2; }
+:root[data-board-transition='previous'] .board-surface::view-transition-group(assist-plate-in) { z-index: 3; }
+:root[data-board-transition='previous'] .board-surface::view-transition-old(assist-board) { z-index: 4; }
+:root[data-board-transition='previous'] .board-surface::view-transition-group(assist-grain-out) { z-index: 5; }
+:root[data-board-transition='previous'] .board-surface::view-transition-group(assist-plate-out) { z-index: 6; }
+.board-surface::view-transition-group(assist-grain-out),
+.board-surface::view-transition-group(assist-grain-in) {
+  mix-blend-mode: soft-light;
+}
+.board-surface::view-transition-old(assist-plate-out),
+.board-surface::view-transition-old(assist-grain-out),
+.board-surface::view-transition-old(assist-plate-in),
+.board-surface::view-transition-old(assist-grain-in) {
+  display: none;
+}
+/* Plates scale around the workspace centre, like the boards, while the box is the grid rect. */
+.board-surface::view-transition-new(assist-plate-out),
+.board-surface::view-transition-new(assist-grain-out),
+.board-surface::view-transition-new(assist-plate-in),
+.board-surface::view-transition-new(assist-grain-in) {
+  transform-origin: 50% calc(50% + (max(var(--board-edge-height), env(safe-area-inset-bottom)) - var(--work-top)) / 2);
+}
+.board-surface::view-transition-new(assist-plate-out),
+.board-surface::view-transition-new(assist-grain-out) {
+  animation: board-plate-move-out 225ms cubic-bezier(0.28, 0.05, 0.44, 1) both, board-plate-fade-out 225ms linear both;
+}
+.board-surface::view-transition-new(assist-plate-in),
+.board-surface::view-transition-new(assist-grain-in) {
+  animation: board-plate-move-in 265ms cubic-bezier(0.16, 0.75, 0.28, 1) both, board-plate-fade-in 265ms linear both;
+}
 .board-surface::view-transition-image-pair(assist-board-title) {
   isolation: isolate;
 }
 .board-surface::view-transition-group(assist-board-title) {
-  z-index: 1;
+  z-index: 7;
   overflow: visible;
 }
 .board-surface::view-transition-old(assist-board-title),
@@ -336,10 +434,6 @@ h1 {
 .board-surface::view-transition-old(assist-board-title) {
   animation: board-recede 225ms cubic-bezier(0.28, 0.05, 0.44, 1) both;
 }
-:root[data-board-transition='previous'] .board-surface::view-transition-old(assist-board),
-:root[data-board-transition='previous'] .board-surface::view-transition-old(assist-board-title) {
-  z-index: 1;
-}
 .board-surface::view-transition-new(assist-board),
 .board-surface::view-transition-new(assist-board-title) {
   animation: board-focus 265ms cubic-bezier(0.16, 0.75, 0.28, 1) both;
@@ -347,10 +441,15 @@ h1 {
 :root[data-board-scrub] .board-surface::view-transition-old(assist-board),
 :root[data-board-scrub] .board-surface::view-transition-new(assist-board),
 :root[data-board-scrub] .board-surface::view-transition-old(assist-board-title),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-board-title) {
+:root[data-board-scrub] .board-surface::view-transition-new(assist-board-title),
+:root[data-board-scrub] .board-surface::view-transition-new(assist-plate-out),
+:root[data-board-scrub] .board-surface::view-transition-new(assist-grain-out),
+:root[data-board-scrub] .board-surface::view-transition-new(assist-plate-in),
+:root[data-board-scrub] .board-surface::view-transition-new(assist-grain-in) {
   animation-play-state: paused;
   animation-timing-function: linear;
 }
+/* Frosted glass: the blur lives in a filter list so every scrub progress interpolates. */
 @keyframes board-recede {
   from {
     opacity: 1;
@@ -362,6 +461,24 @@ h1 {
     filter: blur(var(--board-blur));
     transform: scale(var(--board-out-scale));
   }
+}
+@keyframes board-plate-move-out {
+  from { transform: none; }
+  to { transform: scale(var(--board-out-scale)); }
+}
+@keyframes board-plate-move-in {
+  from { transform: scale(var(--board-in-scale)); }
+  to { transform: none; }
+}
+@keyframes board-plate-fade-out {
+  0% { opacity: 0; }
+  35% { opacity: 0.75; }
+  100% { opacity: 0; }
+}
+@keyframes board-plate-fade-in {
+  0% { opacity: 0; }
+  60% { opacity: 0.85; }
+  100% { opacity: 0; }
 }
 @keyframes board-focus {
   from {
@@ -375,10 +492,26 @@ h1 {
     transform: none;
   }
 }
+/* The view transition overlay paints above the live page, so an expanding widget would cover the dock.
+   Capturing the dock as its own group lets it stack above the widget groups. It shows its new state at once:
+   no morph and no old image, which would be stretched between the expanded and collapsed dock. */
+:root:not([data-theme-transition], [data-note-transition], [data-board-transition]) .widget-dock-zone {
+  view-transition-name: assist-dock;
+}
 ::view-transition-group(assist-timeline),
 ::view-transition-group(assist-notes) {
   animation-duration: var(--motion-panel);
   animation-timing-function: var(--motion-ease);
+}
+::view-transition-group(assist-dock) {
+  z-index: 1;
+  animation: none;
+}
+::view-transition-old(assist-dock) {
+  display: none;
+}
+::view-transition-new(assist-dock) {
+  animation: none;
 }
 ::view-transition-new(assist-timeline):only-child,
 ::view-transition-new(assist-notes):only-child {
@@ -405,12 +538,12 @@ h1 {
 }
 .widget-grid > .panel > .panel-head {
   flex: none;
-  min-height: 49px;
-  padding: 6px 12px;
+  min-height: 53px;
+  padding: 10px var(--widget-inset) 6px;
 }
 .widget-grid .panel-title h2 {
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 700;
 }
 .widget-grid .panel-title p {
   font-size: 12px;
@@ -423,7 +556,7 @@ h1 {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  box-shadow: 0 5px 16px var(--shadow-soft);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--panel-shadow);
   min-width: 0;
   overflow: hidden;
 }
@@ -444,7 +577,7 @@ h1 {
 .panel-title strong {
   font-size: 16px;
   font-weight: 720;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.03em;
 }
 .panel-title p {
   font-size: 13px;
@@ -476,12 +609,14 @@ h1 {
 .collapse-widget::before {
   content: '';
   position: absolute;
-  inset: 1px 0 auto;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--accent-line);
+  inset: 2px 0 auto;
+  width: 56px;
+  height: 4px;
+  margin-inline: auto;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
   opacity: 0;
-  transform: scaleX(0.96);
+  transform: scaleX(0.9);
   transition: opacity var(--motion-quick) var(--motion-ease),
     transform var(--motion-quick) var(--motion-ease);
 }
@@ -499,19 +634,22 @@ h1 {
   padding: 5px 9px;
 }
 .now-button.following {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
+  color: var(--ink);
+  background: var(--control-fill-strong);
 }
 .timeline-add {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
+  color: var(--ink);
+  background: var(--control-fill);
+}
+.timeline-add:hover {
+  background: var(--control-fill-strong);
 }
 .all-day {
   min-height: 36px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 5px 12px;
+  padding: 5px var(--widget-inset);
   border-bottom: 1px solid var(--line);
 }
 .section-label {
@@ -532,7 +670,7 @@ h1 {
   align-items: center;
   background: var(--subtle);
   padding: 4px 6px 4px 7px;
-  border-radius: 8px;
+  border-radius: 10px;
   font-size: 13px;
   font-weight: 550;
 }
@@ -552,8 +690,8 @@ h1 {
   width: 17px;
   height: 17px;
   border: 1px solid var(--checkbox-border);
-  background: var(--paper);
-  border-radius: 4px;
+  background: var(--glass-well);
+  border-radius: 5px;
   display: grid;
   place-items: center;
   padding: 0;
@@ -723,11 +861,15 @@ h1 {
   align-items: start;
   scrollbar-width: thin;
 }
+/* One row height (a task chip is 25px) so the label, chips and the empty text share a centre line. */
 .widget-grid > .timeline > .all-day > .section-label {
-  padding-block: 4px;
+  line-height: 25px;
+}
+.widget-grid > .timeline > .all-day > .day-items {
+  min-height: 25px;
 }
 .backlog {
-  padding: 10px 16px;
+  padding: 10px var(--widget-inset);
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -761,7 +903,7 @@ h1 {
   gap: 10px;
   text-align: left;
   padding: 8px;
-  border-radius: 10px;
+  border-radius: 12px;
   min-width: 0;
 }
 .note-row:hover,
@@ -806,7 +948,7 @@ h1 {
   place-items: center;
   background: var(--purple-bg);
   color: var(--purple);
-  border-radius: 8px;
+  border-radius: 10px;
   flex: none;
 }
 .note-empty {
@@ -816,7 +958,7 @@ h1 {
   gap: 8px;
   color: var(--muted);
   font-size: 14px;
-  border-radius: 8px;
+  border-radius: 12px;
   min-height: 36px;
 }
 .notes-footer {
@@ -824,15 +966,16 @@ h1 {
   align-items: center;
   gap: 8px;
   width: 100%;
-  color: var(--subtle-ink);
+  color: var(--muted);
   font-weight: 650;
   font-size: 13px;
-  padding: 9px 12px;
+  padding: 9px var(--widget-inset);
   border-top: 1px solid var(--line);
   text-align: left;
 }
 .notes-footer:hover {
   background: var(--surface-hover);
+  color: var(--ink);
 }
 .board-switcher {
   position: fixed;
@@ -852,13 +995,15 @@ h1 {
   align-items: center;
   min-height: 34px;
   max-width: 100%;
-  padding: 5px 6px;
-  border-radius: 8px;
+  padding: 5px 8px;
+  border-radius: 11px;
+  color: var(--muted);
+  transition: var(--transition-colors);
 }
 .board-trigger:hover,
 .board-trigger[aria-expanded='true'] {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--control-fill);
+  color: var(--ink);
 }
 .board-trigger svg {
   flex: none;
@@ -868,115 +1013,247 @@ h1 {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Floating glass. Plain round corners: backdrop-filter and box-shadow ignore corner-shape. */
+.board-options,
+.widget-preview,
+.widget-context-menu,
+.toast {
+  corner-shape: round;
+  background: var(--float-fill);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-ring), 0 24px 48px -20px var(--glass-shadow);
+}
+/* Home-indicator hint for the bottom switcher; hover-capable pointers only. */
+@media (hover: hover) and (pointer: fine) {
+  .board-switcher::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 6px;
+    width: 36px;
+    height: 4px;
+    translate: -50% 0;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ink) 18%, transparent);
+    pointer-events: none;
+    transition: opacity var(--motion-quick) var(--motion-ease);
+  }
+  .board-switcher:has(.board-options:not([hidden]))::before {
+    opacity: 0;
+  }
+}
+/* Capsule: 5px padding + 32px pill items keep the inner and outer curves concentric. */
 .board-options {
   position: absolute;
-  bottom: env(safe-area-inset-bottom);
+  /* Gap above the viewport bottom keeps the ring and shadow on screen. */
+  bottom: calc(env(safe-area-inset-bottom) + 10px);
   left: 50%;
-  transform: translate(-50%);
+  translate: -50% 0;
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 7px;
-  max-width: 95vw;
-  overflow: auto;
-  background: var(--paper);
-  box-shadow: 0 6px 24px var(--shadow);
-  border: 1px solid var(--line);
-  border-radius: 13px;
+  gap: 2px;
+  padding: 5px;
+  max-width: calc(100vw - 2 * var(--edge, 16px));
+  border-radius: 999px;
   overscroll-behavior: contain;
-  --enter-y: 8px;
-  animation: surface-in var(--motion-panel) var(--motion-ease) both;
+  transform-origin: bottom center;
+  animation: board-options-in var(--motion-panel) var(--motion-ease) both;
+}
+@keyframes board-options-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
 }
 .board-options[hidden] {
   display: none;
 }
+.board-scroll {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.board-scroll::-webkit-scrollbar {
+  display: none;
+}
+.board-scroll[data-overflow] {
+  mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+}
 .board-options button {
+  position: relative;
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 7px;
-  white-space: nowrap;
-  padding: 8px 9px;
-  border-radius: 7px;
+  gap: 8px;
+  height: 32px;
+  padding-inline: 12px;
+  border-radius: 999px;
+  corner-shape: round;
+  color: var(--muted);
   font-size: 13px;
-  font-weight: 620;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: var(--transition-colors);
+}
+.board-options button:not([aria-current]):hover {
+  background: var(--control-fill);
 }
 .board-options button:hover,
 .board-options button[aria-current='true'] {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  color: var(--ink);
+}
+/* One pill slides behind the tabs: positioned by --indicator-x/w, driven by the board scroll progress. */
+.board-indicator {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: var(--indicator-w, 0);
+  translate: var(--indicator-x, 0) 0;
+  border-radius: 999px;
+  background: var(--control-fill-strong);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  /* Same duration and easing as the board-focus transition, so both arrive together. */
+  transition: translate 265ms cubic-bezier(0.16, 0.75, 0.28, 1), width 265ms cubic-bezier(0.16, 0.75, 0.28, 1);
+}
+.board-scroll[data-scrub] .board-indicator {
+  transition: none;
+}
+.board-options button:focus-visible {
+  outline-offset: -2px;
 }
 .board-options button span {
-  width: 7px;
-  height: 7px;
+  flex: none;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
 }
-.widget-dock {
+.board-options button[aria-current='true'] span {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dot) 35%, transparent);
+}
+.board-options .board-add {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+  margin-left: 8px;
+}
+.board-add::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  width: 1px;
+  height: 16px;
+  translate: 0 -50%;
+  background: var(--line);
+}
+.widget-dock-zone {
+  --dock-open-width: 156px;
+  --dock-gap: 8px;
+  --dock-pad: 6px;
+  --dock-item-height: 40px;
   position: fixed;
   left: 0;
   top: 36%;
   z-index: 6;
+}
+.widget-dock {
+  position: relative;
   display: grid;
   width: 8px;
+  /* Collapsed: a grip attached to the screen edge. */
+  corner-shape: round;
   background: var(--dock-grip);
-  border-radius: 0 12px 12px 0;
-  box-shadow: 0 5px 17px var(--shadow);
+  border: 1px solid var(--glass-edge);
+  border-left-width: 0;
+  border-radius: 0 8px 8px 0;
+  box-shadow: var(--glass-ring);
+  transition: width var(--motion-quick) var(--motion-ease), padding var(--motion-quick) var(--motion-ease), background var(--motion-quick) var(--motion-ease), border-radius var(--motion-quick) var(--motion-ease);
   --enter-x: -7px;
   animation: surface-in var(--motion-quick) var(--motion-ease) both;
 }
-.widget-dock:hover,
+.widget-dock-zone:hover .widget-dock,
 .widget-dock:focus-within {
-  width: 136px;
-  background: var(--paper);
-  border: 1px solid var(--line);
+  width: var(--dock-open-width);
+  /* Equal padding on all sides: item radius = dock radius - padding (20 - 6 = 14). */
+  padding: var(--dock-pad);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  /* Squircle like its items, so the hovered item sits concentric in it. backdrop-filter and box-shadow
+     ignore corner-shape, so the dock uses a near-opaque fill and a drop-shadow that follows the shape. */
+  corner-shape: squircle;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  box-shadow: none;
+  filter: drop-shadow(0 16px 22px var(--glass-shadow));
 }
 .dock-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 39px;
+  min-height: var(--dock-item-height);
   text-align: left;
-  padding: 8px;
-  color: var(--subtle-ink);
+  padding: 8px 0;
+  /* The fill has no backdrop-filter, so it can take the app's squircle corners. */
+  border-radius: calc(var(--radius) - 6px);
+  corner-shape: squircle;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
   min-width: 0;
   overflow: hidden;
-  padding-inline: 0;
 }
 .dock-item > svg {
   flex: none;
   visibility: hidden;
 }
-.widget-dock:hover .dock-item,
+.widget-dock-zone:hover .dock-item,
 .widget-dock:focus-within .dock-item {
-  padding-inline: 8px;
+  padding-inline: 12px;
 }
-.widget-dock:hover .dock-item > svg,
+.widget-dock-zone:hover .dock-item > svg,
 .widget-dock:focus-within .dock-item > svg {
   visibility: visible;
 }
 .dock-item:hover,
 .dock-item:focus-visible {
-  background: var(--accent-soft);
+  background: var(--control-fill-strong);
+  color: var(--ink);
+}
+/* Keyboard focus only; the outline follows the item's own shape. */
+.dock-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 .dock-item span {
   display: none;
   white-space: nowrap;
 }
-.widget-dock:hover .dock-item span,
+.widget-dock-zone:hover .dock-item span,
 .widget-dock:focus-within .dock-item span {
   display: inline;
   --enter-x: -4px;
   animation: surface-in var(--motion-quick) var(--motion-ease) both;
 }
 .widget-preview {
+  --header-half: 37px;
   position: absolute;
-  left: 100%;
-  top: 0;
-  width: min(440px, calc(100vw - 146px));
+  left: calc(var(--dock-open-width) + var(--dock-gap));
+  /* The preview header's centre line sits on the hovered item's centre. It is computed from the item's index,
+     not measured: on the first hover the dock is still collapsed, so a measured offset would be too high. */
+  top: calc(1px + var(--dock-pad) + (var(--item-index, 0) + 0.5) * var(--dock-item-height) - var(--header-half));
+  width: min(440px, calc(100vw - 176px));
   max-height: 55dvh;
   overflow: clip;
   pointer-events: none;
+  border-radius: var(--radius);
   --enter-x: -8px;
   animation: surface-in var(--motion-quick) var(--motion-ease) both;
+}
+.widget-preview .panel {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 .widget-context-menu {
   position: fixed;
@@ -987,12 +1264,10 @@ h1 {
   min-width: min(184px, calc(100vw - 16px));
   max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 16px);
-  padding: 5px;
+  padding: 6px;
   overflow: auto;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 9px 26px var(--shadow-raised);
+  border-radius: 16px;
+  box-shadow: var(--glass-ring), 0 24px 48px -16px var(--glass-shadow);
   animation: widget-menu-in var(--motion-quick) var(--motion-ease) both;
 }
 .widget-context-menu button {
@@ -1000,10 +1275,11 @@ h1 {
   align-items: center;
   gap: 9px;
   min-height: 34px;
-  padding: 6px 9px;
-  border-radius: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
   text-align: left;
   font-size: 13px;
+  font-weight: 560;
 }
 .widget-context-menu button svg {
   flex: none;
@@ -1011,9 +1287,13 @@ h1 {
 }
 .widget-context-menu button:hover,
 .widget-context-menu button:focus-visible {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--control-fill);
+  color: var(--ink);
   outline: none;
+}
+.widget-context-menu button:hover svg,
+.widget-context-menu button:focus-visible svg {
+  color: inherit;
 }
 .widget-context-menu .widget-menu-danger,
 .widget-context-menu .widget-menu-danger svg {
@@ -1036,27 +1316,40 @@ h1 {
   z-index: 20;
   background: var(--scrim);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   justify-items: center;
   padding: 14px;
-  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.modal,
+.entry .login {
+  corner-shape: round;
+  border: 1px solid var(--glass-edge);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+  box-shadow: var(--glass-ring), 0 40px 90px -30px var(--glass-shadow);
 }
 .modal {
   max-width: 100%;
   width: 485px;
-  padding: 17px 20px;
+  padding: 22px 24px;
   max-height: 90dvh;
   overflow: auto;
+  border-radius: 28px;
+  background: var(--float-fill);
 }
 .modal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .modal h2 {
   font-size: 21px;
+  font-weight: 720;
   letter-spacing: -0.035em;
 }
 .form {
@@ -1065,24 +1358,37 @@ h1 {
 }
 .form label {
   display: grid;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 610;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--muted);
 }
-input,
+input:not([type='checkbox']),
 select,
 textarea {
   width: 100%;
-  background: var(--field);
-  color: var(--ink);
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
-  padding: 9px 10px;
   min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--field-border);
+  border-radius: 12px;
+  corner-shape: squircle;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 18%);
+  transition: border-color var(--motion-quick) var(--motion-ease), box-shadow var(--motion-quick) var(--motion-ease);
+}
+input:not([type='checkbox']):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 18%), 0 0 0 4px color-mix(in srgb, var(--accent-line) 22%, transparent);
 }
 textarea {
   resize: vertical;
   min-height: 180px;
+  padding: 10px 12px;
 }
 .form-row {
   display: grid;
@@ -1097,13 +1403,13 @@ textarea {
 }
 .check-label input {
   width: auto;
-  accent-color: var(--primary);
+  accent-color: var(--cta);
 }
 .modal-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 7px;
-  margin-top: 5px;
+  gap: 8px;
+  margin-top: 8px;
 }
 .form-error {
   color: var(--danger);
@@ -1143,14 +1449,15 @@ textarea {
   gap: 5px;
   padding: 6px;
   margin-inline-start: -5px;
-  border-radius: 7px;
+  border-radius: 10px;
+  color: var(--muted);
   font-size: 14px;
   font-weight: 650;
   white-space: nowrap;
 }
 .notes-back:hover {
-  background: var(--surface-hover);
-  color: var(--accent-ink);
+  background: var(--control-fill);
+  color: var(--ink);
 }
 .note-status {
   color: var(--muted);
@@ -1226,7 +1533,6 @@ textarea {
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  border-inline-start: 3px solid var(--purple-bg);
 }
 .note-title-input {
   font-size: clamp(19px, 6cqi, 28px);
@@ -1279,7 +1585,7 @@ textarea {
   padding: 0;
   margin: 0 3px 0 0;
   vertical-align: -3px;
-  accent-color: var(--primary);
+  accent-color: var(--cta);
   cursor: pointer;
 }
 .note-actions {
@@ -1292,7 +1598,8 @@ textarea {
   gap: 2px;
   overflow-x: auto;
   scrollbar-width: thin;
-  padding: 4px 6px;
+  /* Bottom inset + button radius (11px) ~ the widget radius, so the buttons sit concentric with the corner. */
+  padding: 3px var(--widget-inset) 9px;
 }
 .note-toolbar button {
   flex: none;
@@ -1301,14 +1608,17 @@ textarea {
   width: 34px;
   height: 34px;
   padding: 0;
-  border-radius: 8px;
-  color: var(--control-ink);
+  border-radius: 11px;
+  color: var(--muted);
 }
 .note-toolbar button:hover,
 .note-toolbar button[aria-pressed='true'],
 .note-toolbar button[aria-expanded='true'] {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--control-fill);
+  color: var(--ink);
+}
+.note-toolbar button[aria-pressed='true'] {
+  background: var(--control-fill-strong);
 }
 .note-toolbar button:focus-visible { outline-offset: -2px; }
 @media (pointer: coarse) {
@@ -1319,7 +1629,7 @@ textarea {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 6px;
+  padding: 6px var(--widget-inset);
   border-bottom: 1px solid var(--line);
   --enter-y: 4px;
   animation: surface-in var(--motion-quick) var(--motion-ease) both;
@@ -1335,9 +1645,9 @@ textarea {
   font-size: 12px;
 }
 .note-conflict {
-  padding: 8px;
+  padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 14px;
   background: var(--danger-bg);
   color: var(--danger);
   font-size: 13px;
@@ -1380,7 +1690,7 @@ textarea {
   margin: 0 6px 0 0;
   padding: 0;
   vertical-align: -2px;
-  accent-color: var(--primary);
+  accent-color: var(--cta);
 }
 .markdown img { max-width: 100%; height: auto; }
 .markdown table { display: block; max-width: 100%; overflow-x: auto; }
@@ -1408,11 +1718,8 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 9px 12px;
-  box-shadow: 0 7px 20px var(--shadow);
+  border-radius: 16px;
+  padding: 10px 14px;
   font-size: 14px;
 }
 .entry {
@@ -1420,18 +1727,11 @@ textarea {
   margin: auto;
   padding: 30px 22px;
   min-height: 100vh;
-}
-.entry-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+  /* The mark is decoration: clip it to the screen so it never adds scrollbars (the card itself still grows .entry). */
+  overflow: clip;
 }
 :root:has(.entry) {
   background: var(--entry-canvas);
-}
-/* The mark is decoration: clip it to the screen so it never adds scrollbars (the card itself still grows .entry). */
-.entry {
-  overflow: clip;
 }
 /* Stage: the large logo mark sits behind the glass card; its crisp parts outside the card make the blur visible. */
 .entry-stage {
@@ -1443,6 +1743,8 @@ textarea {
   margin: clamp(24px, min(16vh, 100dvh - 600px), 160px) auto 0;
 }
 .entry-header {
+  display: flex;
+  align-items: center;
   position: relative;
   z-index: 1;
   justify-content: flex-end;
@@ -1473,18 +1775,10 @@ textarea {
   justify-items: start;
   gap: 14px;
 }
-/* Plain round corners: backdrop-filter, box-shadow and ::after ignore corner-shape, so a squircle border would show a second edge. */
+/* Plain round corners (see .modal): ::after ignores corner-shape too, so a squircle border would show a second edge. */
 .entry .login {
-  corner-shape: round;
   border-radius: 32px;
-  border: 1px solid var(--glass-edge);
   background: var(--glass-fill);
-  -webkit-backdrop-filter: blur(28px) saturate(160%);
-  backdrop-filter: blur(28px) saturate(160%);
-  box-shadow:
-    inset 0 1px 0 var(--glass-highlight),
-    0 0 0 1px var(--glass-outline),
-    0 40px 90px -30px var(--glass-shadow);
 }
 /* Static noise tile, rasterized once by the browser and repeated. */
 .entry .login::after {
@@ -1492,7 +1786,7 @@ textarea {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background: var(--glass-noise-image);
   opacity: var(--glass-noise);
   pointer-events: none;
 }
@@ -1523,44 +1817,17 @@ textarea {
 .login .form {
   gap: 14px;
 }
-.login .form label {
-  gap: 7px;
-  font-size: 13px;
-  font-weight: 560;
-  color: var(--muted);
-}
 .login input {
   height: 46px;
   padding: 0 14px;
   border-radius: 14px;
-  corner-shape: squircle;
-  background: var(--glass-well);
-  border: 1px solid var(--glass-well-edge);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 18%);
   font-size: 16px;
-  transition: border-color var(--motion-quick) var(--motion-ease), box-shadow var(--motion-quick) var(--motion-ease);
-}
-.login input:focus-visible {
-  outline: none;
-  border-color: var(--accent-line);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 18%), 0 0 0 4px color-mix(in srgb, var(--accent-line) 22%, transparent);
 }
 .login .button.primary {
   min-height: 46px;
   margin-top: 6px;
   border-radius: 14px;
   font-size: 15px;
-  background: var(--cta);
-  color: var(--cta-ink);
-  border: 0;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 10px 24px -12px var(--glass-shadow);
-  transition: background var(--motion-quick) var(--motion-ease), transform var(--motion-quick) var(--motion-ease);
-}
-.login .button.primary:hover {
-  background: var(--cta-hover);
-}
-.login .button.primary:active {
-  transform: scale(0.985);
 }
 .login-switch {
   justify-self: center;
@@ -1588,11 +1855,14 @@ textarea {
   }
 }
 @media (max-width: 540px) {
+  .app {
+    --widget-inset: 13px;
+  }
   .panel-head {
-    padding-inline: 10px;
+    padding-inline: var(--widget-inset);
   }
   .all-day {
-    padding-inline: 10px;
+    padding-inline: var(--widget-inset);
     gap: 7px;
   }
   .section-label {
@@ -1650,15 +1920,22 @@ textarea {
   .board-options {
     pointer-events: auto;
   }
+  /* Touch: the dock is always the floating glass capsule, the same shape as the expanded desktop dock. */
   .widget-dock,
-  .widget-dock:hover,
+  .widget-dock-zone:hover .widget-dock,
   .widget-dock:focus-within {
-    width: 44px;
-    background: var(--paper);
+    width: 56px;
+    padding: 6px;
+    border-radius: 0 var(--radius) var(--radius) 0;
+    corner-shape: squircle;
+    background: color-mix(in srgb, var(--paper) 94%, transparent);
+    box-shadow: none;
+    filter: drop-shadow(0 16px 22px var(--glass-shadow));
   }
   .widget-dock .dock-item {
     justify-content: center;
     min-height: 44px;
+    padding-inline: 0;
   }
   .widget-dock .dock-item > svg {
     visibility: visible;
