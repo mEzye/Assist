@@ -1,51 +1,51 @@
-# Assist — план проєкту
+# Assist: project plan
 
-Assist — персональний вебпростір, де можна одночасно бачити план дня, ідеї, події, навчальні матеріали, файли й інструменти. Перша версія зосереджена на організації дня та Markdown-замітках. Вебінтерфейс працює з бекендом, який постійно доступний для синхронізації й нагадувань.
+Assist is a personal web workspace that shows the day plan, ideas, events, study materials, files and tools in one place. The first version focuses on organizing the day and on Markdown notes. The web UI talks to an always-on backend that handles sync and reminders.
 
-## Дошки й віджети
+## Boards and widgets
 
-- Дошки — окремі робочі простори для різних цілей. Замітки прив’язані до дошок, і є загальний перегляд усіх заміток.
-- Віджети вирівнюються по адаптивній сітці. Подвійний клік по заголовку згортає віджет до лівого краю. Біля краю з’являються нерухомі смужки із заголовками. Наведення показує попередній перегляд, клік відновлює віджет. Список можна прокручувати.
-- Перемикач дошок з’являється біля нижнього краю. Клік вибирає дошку, а прокрутка одразу перемикає її. Для телефона й клавіатури потрібен доступ без наведення.
-- Чистий інтерфейс із заокругленнями у стилі Apple, без капсульних елементів. Для дій передбачити систему клавіатурних команд, залишивши типові комбінації непризначеними.
-- Сітка та анімації мають працювати плавно на різних екранах і враховувати системне налаштування зменшеного руху. CSS Grid — основа для першої версії. Yoga можна розглянути, якщо виникне потреба.
+- Boards are separate workspaces for different purposes. Notes belong to boards, and there is a combined view of all notes.
+- Widgets snap to a responsive grid. Double-clicking a widget title collapses it to the left edge, where fixed strips with titles appear. Hovering shows a preview, clicking restores the widget. The list is scrollable.
+- The board switcher appears near the bottom edge. Clicking selects a board, scrolling switches boards immediately. Phones and keyboards need access without hover.
+- A clean interface with Apple-style rounded corners and no pill-shaped elements. Actions get a system of keyboard shortcuts, leaving common combinations unassigned.
+- The grid and animations must stay smooth on different screens and respect the system reduced-motion setting. CSS Grid is the basis for the first version; Yoga can be considered if needed.
 
-## Планування дня
+## Day planning
 
-- Завдання на весь день показуються зверху. Завдання без дати доступні в окремому списку.
-- Інтервали часу відображаються смужками. Завдання, що накладаються, автоматично займають окремі доріжки. Час можна змінити перетягуванням або редагуванням.
-- Точкове завдання або нагадування показується синьою лінією з кружечком. Після виконання воно стає зеленим, а на кружечку з’являється галочка.
-- Таймлайн плавно стежить за поточним часом і тримає його біля середини віджета. Ручна прокрутка, перетягування або редагування призупиняє автоматичне стеження. Позначка поточного часу продовжує оновлюватися. Кнопка «Зараз» або перезавантаження повертає стеження.
-- Час і дати відображаються в часовому поясі користувача. Окремо перевірити перехід між днями й літнім часом.
+- All-day tasks are shown at the top. Undated tasks are available in a separate list.
+- Time ranges are shown as bars. Overlapping tasks are placed in separate lanes automatically. Times can be changed by dragging or editing.
+- A point-in-time task or reminder is shown as a blue line with a dot. When done, it turns green and the dot gets a check mark.
+- The timeline smoothly follows the current time and keeps it near the middle of the widget. Manual scrolling, dragging or editing pauses auto-follow while the current-time marker keeps updating. The "Now" button or a reload resumes it.
+- Times and dates are shown in the user's time zone. Day boundaries and daylight saving transitions need separate testing.
 
-## Markdown і Obsidian
+## Markdown and Obsidian
 
-- Замітка відкривається зліва в панелі. Джерело даних — Markdown-файл, придатний для звичайного редагування.
-- Системні вставки, зокрема блоки `assist`, дозволяють одному файлу містити кілька інтерактивних віджетів. Посилання на завдання відкриває його на потрібному дні таймлайну. Згодом воно може відкривати календар або командну дошку.
-- Плагін Obsidian встановлюється вручну в першій версії. Він синхронізує одну вибрану папку сховища разом із вкладеними папками. Підключення відбувається за одноразовим кодом, прив’язаним до дошки.
-- Синхронізація двостороння для створення, редагування, перейменування й видалення. Стабільний ідентифікатор зберігається у frontmatter. Нові файли потрапляють на дошку за замовчуванням. Після відновлення з’єднання зміни наздоганяються, а при конфлікті зберігаються обидві версії.
+- A note opens in a panel on the left. The source of truth is a Markdown file that can be edited normally.
+- System embeds, such as `assist` blocks, let one file hold several interactive widgets. A task link opens the task on its day in the timeline. Later it may open a calendar or a team board.
+- In the first version the Obsidian plugin is installed manually. It syncs one selected vault folder with its subfolders. It is connected with a one-time code tied to a board.
+- Sync is two-way for create, edit, rename and delete. A stable ID is stored in the frontmatter. New files go to the default board. After a reconnect, changes catch up, and on conflict both versions are kept.
 
-## Акаунти й нагадування
+## Accounts and reminders
 
-- Основний вхід і відновлення доступу в першій версії — через Google. Кожен користувач має ізольований простір. Для розгортання потрібні HTTPS і шифрування сховища, а токени інтеграцій зберігаються в зашифрованому вигляді.
-- Завдання зберігаються лише в Assist. Інтеграцію з Google Tasks прибрано: її API передає дату без часу доби й не віддає повторення, тож точний час на таймлайні синхронізувати неможливо.
-- Assist надсилає Web Push після дозволу браузера, зокрема коли вкладка закрита. Бекенд переносить або скасовує нагадування після змін і повторює доставку після тимчасових помилок.
+- In the first version, Google is the main sign-in and account recovery method. Each user has an isolated space. Deployment requires HTTPS and encrypted storage, and integration tokens are stored encrypted.
+- Tasks are stored only in Assist. The Google Tasks integration was dropped: its API passes dates without a time of day and doesn't expose recurrence, so exact times on the timeline can't be synced.
+- Assist sends Web Push once the browser grants permission, including when the tab is closed. The backend reschedules or cancels reminders after changes and retries delivery after temporary errors.
 
-## Реалізація й перевірка
+## Implementation and testing
 
-1. Зібрати вебінтерфейс на React і TypeScript та бекенд на Node.js, Fastify і PostgreSQL. Окремо передбачити фонову обробку нагадувань у постійно запущеному застосунку.
-2. Реалізувати дошки, сітку віджетів, таймлайн і Markdown-замітки. Відкрити базові інтерфейси та реєстр для підключення нових віджетів.
-3. Підключити Google OAuth, Web Push і синхронізацію Obsidian. Для розгортання потрібні постійний хост, Docker Compose, HTTPS, Google OAuth і VAPID.
-4. Перевірити потоки на телефоні й комп’ютері, клавіатуру й дотик, накладання інтервалів, дати й часові пояси, ізоляцію користувачів і збереження даних після перезапуску. На живих інтеграціях перевірити Web Push із закритою вкладкою та відновлення Obsidian після офлайн-змін, перейменувань і конфліктів.
+1. Build the web UI with React and TypeScript and the backend with Node.js, Fastify and PostgreSQL. Provide background processing of reminders inside the always-running app.
+2. Implement boards, the widget grid, the timeline and Markdown notes. Expose base interfaces and a registry for adding new widgets.
+3. Add Google OAuth, Web Push and Obsidian sync. Deployment requires a permanent host, Docker Compose, HTTPS, Google OAuth and VAPID.
+4. Test flows on phone and desktop, keyboard and touch, overlapping ranges, dates and time zones, user isolation and data persistence across restarts. On live integrations, test Web Push with the tab closed and Obsidian recovery after offline edits, renames and conflicts.
 
-## Подальший розвиток
+## Future work
 
-- Ручний конструктор віджетів із кількома рівнями складності, довільним виглядом і можливістю взаємодії між віджетами.
-- Ширший календар, ідеї, події, навчання, файли й інші інструменти. Вільне розміщення смужок таймлайну як варіант розвитку.
-- Командні дошки, планування для команд, корпоративні акаунти та права доступу.
-- Інші способи входу, додатковий ключ або другий фактор і сценарії відновлення.
-- Підключення LLM через CLI або токен.
+- A manual widget builder with several complexity levels, custom appearance and interaction between widgets.
+- A wider calendar, ideas, events, study, files and other tools. Free placement of timeline bars as a possible direction.
+- Team boards, team planning, organization accounts and permissions.
+- Other sign-in methods, an extra key or second factor, and recovery flows.
+- LLM integration through a CLI or a token.
 
-## Домовленості про розробку
+## Development conventions
 
-Для основної роботи з кодом використовувати Terra із середнім рівнем міркування, підвищуючи його, якщо якість регулярно підводить. Стилізацію веде основний агент або передає Terra точні дизайн-вимоги. [Luna Skill](./luna-agent/SKILL.md) збережено поруч із планом.
+Use Terra with medium reasoning effort for most coding work, and raise it if quality keeps falling short. Styling is done by the main agent, or the main agent gives Terra exact design requirements. The [Luna Skill](./luna-agent/SKILL.md) is kept next to this plan.
