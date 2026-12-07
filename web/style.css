@@ -99,17 +99,6 @@ button,
 .workspace-controls button {
   pointer-events: auto;
 }
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 22px;
-  font-weight: 760;
-  letter-spacing: -0.9px;
-}
-.brand img {
-  display: block;
-}
 .workspace-actions,
 .actions,
 .panel-title,
@@ -1437,27 +1426,154 @@ textarea {
   justify-content: space-between;
   align-items: center;
 }
+:root:has(.entry) {
+  background: var(--entry-canvas);
+}
+/* The mark is decoration: clip it to the screen so it never adds scrollbars (the card itself still grows .entry). */
+.entry {
+  overflow: clip;
+}
+/* Stage: the large logo mark sits behind the glass card; its crisp parts outside the card make the blur visible. */
+.entry-stage {
+  position: relative;
+  isolation: isolate;
+  width: min(420px, 100%);
+  /* Top-anchored so the card doesn't jump between login and registration; the gap shrinks on short screens
+     so even the taller registration form (~490px + header) fits without scrolling. */
+  margin: clamp(24px, min(16vh, 100dvh - 600px), 160px) auto 0;
+}
+.entry-header {
+  position: relative;
+  z-index: 1;
+  justify-content: flex-end;
+}
+.entry-mark {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  /* Scales with the viewport so phones get the same composition as desktop (dot stays on screen). */
+  --mark-size: min(760px, 108vw);
+  top: calc(var(--mark-size) * -0.197);
+  width: var(--mark-size);
+  aspect-ratio: 40 / 36;
+  background: url('./assets/entry-mark-light.svg') center / contain no-repeat;
+  translate: -50% 0;
+  pointer-events: none;
+  /* Daylight only: a soft, static halo (rasterized once). At night it would read as generic neon. */
+  filter: drop-shadow(0 6px 24px var(--mark-glow));
+}
+:root[data-theme='dark'] .entry-mark {
+  background-image: url('./assets/entry-mark-dark.svg');
+  filter: none;
+}
 .login {
-  width: min(430px, 100%);
-  margin: clamp(24px, 8vh, 90px) auto 0;
-  padding: 30px;
+  position: relative;
+  padding: 34px 30px 26px;
   display: grid;
   justify-items: start;
-  gap: 13px;
+  gap: 14px;
+}
+/* Plain round corners: backdrop-filter, box-shadow and ::after ignore corner-shape, so a squircle border would show a second edge. */
+.entry .login {
+  corner-shape: round;
+  border-radius: 32px;
+  border: 1px solid var(--glass-edge);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 0 0 1px var(--glass-outline),
+    0 40px 90px -30px var(--glass-shadow);
+}
+/* Static noise tile, rasterized once by the browser and repeated. */
+.entry .login::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: var(--glass-noise);
+  pointer-events: none;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .entry .login {
+    background: var(--paper);
+  }
+}
+@media (max-width: 540px) {
+  .entry-stage {
+    margin-top: clamp(24px, min(14vh, 100dvh - 590px), 120px);
+  }
+  .entry .login {
+    padding: 28px 22px 20px;
+    border-radius: 28px;
+  }
 }
 .login h1 {
-  font-size: clamp(28px, 7vw, 38px);
+  font-size: clamp(30px, 7vw, 36px);
+  font-weight: 720;
+  letter-spacing: -0.035em;
+  margin-bottom: 6px;
 }
 .login-form,
 .login-alternative {
   width: 100%;
 }
-.login-switch {
-  min-height: 34px;
-  padding: 4px;
-  color: var(--accent-ink);
+.login .form {
+  gap: 14px;
+}
+.login .form label {
+  gap: 7px;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 560;
+  color: var(--muted);
+}
+.login input {
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  corner-shape: squircle;
+  background: var(--glass-well);
+  border: 1px solid var(--glass-well-edge);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 18%);
+  font-size: 16px;
+  transition: border-color var(--motion-quick) var(--motion-ease), box-shadow var(--motion-quick) var(--motion-ease);
+}
+.login input:focus-visible {
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 18%), 0 0 0 4px color-mix(in srgb, var(--accent-line) 22%, transparent);
+}
+.login .button.primary {
+  min-height: 46px;
+  margin-top: 6px;
+  border-radius: 14px;
+  font-size: 15px;
+  background: var(--cta);
+  color: var(--cta-ink);
+  border: 0;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 10px 24px -12px var(--glass-shadow);
+  transition: background var(--motion-quick) var(--motion-ease), transform var(--motion-quick) var(--motion-ease);
+}
+.login .button.primary:hover {
+  background: var(--cta-hover);
+}
+.login .button.primary:active {
+  transform: scale(0.985);
+}
+.login-switch {
+  justify-self: center;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  transition: color var(--motion-quick) var(--motion-ease);
+}
+.login-switch:hover {
+  color: var(--ink);
 }
 .login p {
   line-height: 1.5;

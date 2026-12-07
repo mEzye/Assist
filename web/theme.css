@@ -49,6 +49,19 @@
   --shadow-soft: #263a6208;
   --shadow: #273a6820;
   --shadow-raised: #1c2f5730;
+  --entry-canvas: #eef1f7;
+  --glass-fill: rgb(255 255 255 / 52%);
+  --glass-edge: rgb(255 255 255 / 70%);
+  --glass-outline: rgb(18 28 56 / 9%);
+  --glass-highlight: rgb(255 255 255 / 90%);
+  --glass-shadow: rgb(20 32 70 / 18%);
+  --glass-noise: 0.05;
+  --glass-well: rgb(255 255 255 / 62%);
+  --glass-well-edge: rgb(18 28 56 / 10%);
+  --mark-glow: rgb(34 95 255 / 22%);
+  --cta: #0b1020;
+  --cta-hover: #1b2238;
+  --cta-ink: #fff;
 }
 
 :root[data-theme='dark'] {
@@ -101,6 +114,18 @@
   --shadow-soft: #00000028;
   --shadow: #0000005c;
   --shadow-raised: #00000080;
+  --entry-canvas: #04060b;
+  --glass-fill: rgb(14 19 32 / 52%);
+  --glass-edge: rgb(255 255 255 / 9%);
+  --glass-outline: rgb(0 0 0 / 50%);
+  --glass-highlight: rgb(255 255 255 / 9%);
+  --glass-shadow: rgb(0 0 0 / 70%);
+  --glass-noise: 0.06;
+  --glass-well: rgb(2 4 10 / 45%);
+  --glass-well-edge: rgb(255 255 255 / 7%);
+  --cta: #f3f5fa;
+  --cta-hover: #ffffff;
+  --cta-ink: #05070c;
 }
 
 @property --assist-theme-radius {

@@ -67,15 +67,6 @@ function widgetIdsIn(value: unknown): WidgetId[] {
   return Array.isArray(value) ? [...new Set(value.filter(isWidgetId))] : [];
 }
 
-function Brand() {
-  return (
-    <div className="brand">
-      <img src="/assist.svg" width="35" height="35" alt="" />
-      <span>Assist</span>
-    </div>
-  );
-}
-
 function Modal({
   title,
   close,
@@ -844,12 +835,14 @@ function App() {
     return (
       <main className="entry">
         <header className="entry-header">
-          <Brand />
           <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
         </header>
-        <div className="login panel">
-          <AuthForm googleEnabled={Boolean(session?.googleEnabled)} onLogin={setSession} />
-          {message && <p role="alert">{message}</p>}
+        <div className="entry-stage">
+          <div className="entry-mark" aria-hidden="true" />
+          <div className="login panel">
+            <AuthForm googleEnabled={Boolean(session?.googleEnabled)} onLogin={setSession} />
+            {message && <p role="alert">{message}</p>}
+          </div>
         </div>
       </main>
     );
