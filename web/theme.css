@@ -7,7 +7,6 @@
   --line: #e2e7f0;
   --control-ink: #50607b;
   --subtle: #eff2f8;
-  --surface-hover: #f1f4fa;
   --accent-soft: #e9efff;
   --accent-ink: #2454ce;
   --accent-line: #7194e9;
@@ -60,9 +59,11 @@
   --cta: #0b1020;
   --cta-hover: #1b2238;
   --cta-ink: #fff;
+  --tint-highlight: #fff;
+  --tint-outline: rgb(36 84 206 / 16%);
+  --tint-fill: linear-gradient(180deg, #f4f7ff, rgb(228 236 255 / 85%));
+  --tint-fill-hover: linear-gradient(180deg, #fff, rgb(214 226 255 / 95%));
   --float-fill: rgb(255 255 255 / 80%);
-  --control-fill: rgb(18 28 56 / 5%);
-  --control-fill-strong: rgb(18 28 56 / 10%);
   --panel-shadow: 0 1px 2px rgb(20 32 70 / 6%), 0 22px 44px -28px var(--glass-shadow);
 }
 
@@ -75,7 +76,6 @@
   --line: #1b2335;
   --control-ink: #b1bed2;
   --subtle: #151d2e;
-  --surface-hover: #131b2b;
   --accent-soft: #1d2b49;
   --accent-ink: #b5c9ff;
   --accent-line: #8eacff;
@@ -127,9 +127,11 @@
   --cta: #f3f5fa;
   --cta-hover: #ffffff;
   --cta-ink: #05070c;
+  --tint-highlight: rgb(200 215 255 / 22%);
+  --tint-outline: rgb(142 172 255 / 16%);
+  --tint-fill: linear-gradient(180deg, rgb(142 172 255 / 16%), rgb(142 172 255 / 6%));
+  --tint-fill-hover: linear-gradient(180deg, rgb(142 172 255 / 25%), rgb(142 172 255 / 12%));
   --float-fill: rgb(12 17 29 / 78%);
-  --control-fill: rgb(255 255 255 / 6%);
-  --control-fill-strong: rgb(255 255 255 / 11%);
   --panel-shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 22px 44px -26px var(--glass-shadow);
 }
 

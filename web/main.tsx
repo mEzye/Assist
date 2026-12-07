@@ -52,6 +52,7 @@ const NoteSheet = lazy(() => import('./NoteSheet').then((module) => ({ default: 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const widgetTitles = { timeline: 'Розклад дня', notes: 'Замітки' };
 type DialogType = 'task' | 'board' | 'settings' | null;
+type SettingsSource = 'settings' | 'avatar' | 'other';
 type BoardLayout = NonNullable<Board['layout']>;
 type WidgetMenu = {
   key: number;
@@ -90,13 +91,108 @@ function Modal({
       >
         <div className="modal-head">
           <h2>{title}</h2>
-          <button className="icon-button" aria-label="Закрити" onClick={close}>
+          <button className="icon-button quiet" aria-label="Закрити" onClick={close}>
             <X size={19} />
           </button>
         </div>
         {children}
       </section>
     </div>
+  );
+}
+
+const popoverGap = 8;
+const popoverGutter = 16;
+
+// A dialog anchored under the button that opened it, aligned to the button's edge nearest the viewport
+// edge and clamped to the viewport. It scales in from the button; there is no scrim. A click outside,
+// Esc or a click on a trigger (the anchor, or `toggle`) dismisses it after the close animation.
+function Popover({
+  title,
+  anchor,
+  toggle,
+  close,
+  onClosing,
+  children,
+}: {
+  title: string;
+  anchor: HTMLElement;
+  toggle?: HTMLElement | null;
+  close: () => void;
+  onClosing: () => void;
+  children: ReactNode;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const [place, setPlace] = useState<CSSProperties>();
+  const [closing, setClosing] = useState(false);
+  const dismiss = useCallback(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) close();
+    else {
+      setClosing(true);
+      onClosing();
+    }
+  }, [close, onClosing]);
+
+  useLayoutEffect(() => {
+    function position() {
+      const node = panel.current;
+      if (!node) return;
+      const rect = anchor.getBoundingClientRect();
+      const width = node.offsetWidth;
+      const preferred = rect.left + rect.width / 2 > innerWidth / 2 ? rect.right - width : rect.left;
+      const left = Math.max(popoverGutter, Math.min(preferred, innerWidth - popoverGutter - width));
+      const top = rect.bottom + popoverGap;
+      setPlace({
+        left,
+        top,
+        maxHeight: innerHeight - top - popoverGutter,
+        transformOrigin: `${rect.left + rect.width / 2 - left}px ${(rect.top + rect.bottom) / 2 - top}px`,
+      });
+    }
+    position();
+    addEventListener('resize', position);
+    return () => removeEventListener('resize', position);
+  }, [anchor]);
+
+  useEffect(() => {
+    const node = panel.current;
+    node?.focus({ preventScroll: true });
+    const triggers = toggle ? [anchor, toggle] : [anchor];
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!node?.contains(target) && !triggers.some((trigger) => trigger.contains(target))) dismiss();
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') dismiss();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    for (const trigger of triggers) trigger.addEventListener('click', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+      for (const trigger of triggers) trigger.removeEventListener('click', dismiss);
+      const active = document.activeElement;
+      if (!active || active === document.body || node?.contains(active)) anchor.focus({ preventScroll: true });
+    };
+  }, [anchor, toggle, dismiss]);
+
+  return (
+    <section
+      ref={panel}
+      className="modal panel popover"
+      role="dialog"
+      aria-label={title}
+      tabIndex={-1}
+      data-closing={closing || undefined}
+      style={place ?? { visibility: 'hidden' }}
+      onAnimationEnd={(event) => closing && event.target === event.currentTarget && close()}
+    >
+      <div className="modal-head">
+        <h2>{title}</h2>
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -258,6 +354,12 @@ function App() {
   const returnNoteFocus = useRef<string | undefined>(undefined);
   const [allNotes, setAllNotes] = useState(false);
   const [dialog, setDialog] = useState<DialogType>(null);
+  const [settingsAnchor, setSettingsAnchor] = useState<{ element: HTMLElement; key: number; from: SettingsSource }>();
+  const [settingsClosing, setSettingsClosing] = useState(false);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const settingsOpen = dialog === 'settings' && !settingsClosing ? settingsAnchor?.from : undefined;
+  // The gear also reads as open (an x) when the popover was opened from the empty-board button.
+  const gearOpen = settingsOpen !== undefined && settingsOpen !== 'avatar';
   const [task, setTask] = useState<Task | null>(null);
   const [message, setMessage] = useState('');
   const [preview, setPreview] = useState<WidgetId>();
@@ -543,6 +645,14 @@ function App() {
         collapsed: hide ? [...new Set([...hidden, kind])] : hidden.filter((item) => item !== kind),
       };
     }, clearDrag, focusSelector);
+  }
+  // The anchor's own click is handled by the open popover (it dismisses itself).
+  function openSettings(event: MouseEvent<HTMLElement>, from: SettingsSource) {
+    const element = event.currentTarget;
+    if (dialog === 'settings' && (settingsAnchor?.element === element || (settingsAnchor?.from === 'other' && from === 'settings'))) return;
+    setSettingsAnchor({ element, key: (settingsAnchor?.key ?? 0) + 1, from });
+    setSettingsClosing(false);
+    setDialog('settings');
   }
   function setWidgetRemoved(kind: WidgetId, remove: boolean, moveFocus: boolean) {
     if (!remove) flushSync(() => setDialog(null));
@@ -885,21 +995,32 @@ function App() {
           <div className="workspace-actions">
             <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
             <button
+              ref={settingsButton}
               className="icon-button top-settings"
-              onClick={() => {
-                setDialog('settings');
+              data-open={gearOpen || undefined}
+              onClick={(event) => {
+                openSettings(event, 'settings');
                 setPairCode('');
               }}
-              aria-label="Налаштування"
+              aria-label={gearOpen ? 'Закрити' : 'Налаштування'}
+              aria-expanded={gearOpen}
             >
-              <Settings2 size={19} />
+              <span className="swap-icon">
+                <Settings2 size={19} />
+                <X size={19} />
+              </span>
             </button>
             <button
               className="avatar"
-              onClick={() => setDialog('settings')}
-              aria-label="Акаунт"
+              data-open={settingsOpen === 'avatar' || undefined}
+              onClick={(event) => openSettings(event, 'avatar')}
+              aria-label={settingsOpen === 'avatar' ? 'Закрити' : 'Акаунт'}
+              aria-expanded={settingsOpen === 'avatar'}
             >
-              {session.user.name.slice(0, 2).toUpperCase()}
+              <span className="swap-icon">
+                <span>{session.user.name.slice(0, 2).toUpperCase()}</span>
+                <X size={17} />
+              </span>
             </button>
           </div>
         </header>
@@ -926,7 +1047,7 @@ function App() {
               ))}
               {removedWidgets.length === Object.keys(widgetTitles).length && (
                 <div className="empty-widget-grid">
-                  <button type="button" className="button subtle" onClick={() => setDialog('settings')}>
+                  <button type="button" className="button subtle" onClick={(event) => openSettings(event, 'other')}>
                     <Plus size={16} /> Додати віджет
                   </button>
                 </div>
@@ -1183,8 +1304,15 @@ function App() {
           </form>
         </Modal>
       )}
-      {dialog === 'settings' && (
-        <Modal title="Налаштування" close={() => setDialog(null)}>
+      {dialog === 'settings' && settingsAnchor && (
+        <Popover
+          key={settingsAnchor.key}
+          title="Налаштування"
+          anchor={settingsAnchor.element}
+          toggle={settingsAnchor.from === 'other' ? settingsButton.current : undefined}
+          onClosing={() => setSettingsClosing(true)}
+          close={() => setDialog(null)}
+        >
           <div className="integration">
             <span className="tile-icon lavender">
               <FileText size={17} />
@@ -1194,7 +1322,7 @@ function App() {
               <p>Синхронізація папки заміток</p>
             </div>
             <button
-              className="button subtle"
+              className="button primary"
               disabled={!board}
               onClick={() => {
                 void api<{ code: string }>('/obsidian/pair', 'POST', {
@@ -1289,13 +1417,13 @@ function App() {
               <LogOut size={15} /> Вийти
             </button>
           </div>
-        </Modal>
+        </Popover>
       )}
       {message && (
         <div className="toast" role="status">
           {message}
           <button
-            className="icon-button"
+            className="icon-button quiet"
             aria-label="Закрити повідомлення"
             onClick={() => setMessage('')}
           >

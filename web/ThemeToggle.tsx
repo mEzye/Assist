@@ -1,9 +1,12 @@
+import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Moon, Sun } from 'lucide-react';
 import type { MouseEvent } from 'react';
+import { ThemeIcon } from './ThemeIcon';
 
 export function ThemeToggle({ dark, onChange }: { dark: boolean; onChange: (dark: boolean) => void }) {
   const root = document.documentElement;
+  const [phase, setPhase] = useState(false);
+  useEffect(() => setPhase(false), [dark]);
   const label = dark ? 'Увімкнути світлу тему' : 'Увімкнути темну тему';
 
   function toggle(event: MouseEvent<HTMLButtonElement>) {
@@ -57,8 +60,9 @@ export function ThemeToggle({ dark, onChange }: { dark: boolean; onChange: (dark
       aria-label={label}
       title={label}
       onClick={toggle}
+      onPointerEnter={() => !dark && setPhase(true)}
     >
-      {dark ? <Sun size={17} /> : <Moon size={17} />}
+      <ThemeIcon dark={dark} phase={phase} onPhaseEnd={() => setPhase(false)} />
     </button>
   );
 }

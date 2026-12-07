@@ -235,10 +235,7 @@ export function Timeline({
               <ChevronRight size={17} />
             </button>
             <button
-              className={
-                'button subtle now-button' +
-                (follow && isToday ? ' following' : '')
-              }
+              className="button primary now-button"
               aria-label="Повернутися до поточного часу"
               aria-pressed={follow && isToday}
               onClick={() => {
@@ -250,7 +247,7 @@ export function Timeline({
               <LocateFixed size={15} /> Зараз
             </button>
             <button
-              className="icon-button timeline-add"
+              className="icon-button"
               aria-label="Нове завдання"
               onClick={() => {
                 setFollow(false);

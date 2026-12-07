@@ -1,0 +1,70 @@
+/* Sun <-> moon morph: the state lives in data-icon, so the first render never animates.
+   Only transform-like properties animate (no `r`): the core and the shadow are scaled about their own
+   centres, and the shadow's travel sits on a wrapper group so the two do not multiply. */
+.theme-icon * {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  transition-property: transform, opacity, scale, rotate;
+  transition-duration: var(--theme-dur, 520ms);
+  transition-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+}
+.theme-icon .theme-bite-move {
+  transform-origin: 0 0;
+}
+.theme-icon .theme-bite {
+  transform-origin: 7px 17px;
+}
+.theme-ray {
+  /* --i is set inline; the ray angle uses the rotate property, the retract uses scale. */
+  transition-property: scale, opacity, rotate;
+  transition-duration: 260ms, 220ms, 0s;
+  transition-timing-function: cubic-bezier(0.3, 1.35, 0.5, 1), ease, linear;
+}
+.theme-icon[data-icon='sun'] .theme-spin { transform: rotate(0deg); }
+.theme-icon[data-icon='moon'] .theme-spin { transform: rotate(180deg); }
+.theme-icon[data-icon='sun'] .theme-core { scale: 1; }
+.theme-icon[data-icon='moon'] .theme-core { scale: calc(8 / 4.5); }
+.theme-icon[data-icon='sun'] .theme-bite-move { transform: translate(14px, -14px); }
+.theme-icon[data-icon='moon'] .theme-bite-move { transform: none; }
+.theme-icon[data-icon='sun'] .theme-ray {
+  scale: 1;
+  opacity: 1;
+  transition-delay: calc(240ms + var(--i) * 25ms), calc(240ms + var(--i) * 25ms), 0s;
+}
+.theme-icon[data-icon='moon'] .theme-ray {
+  scale: 0.2;
+  opacity: 0;
+  transition-delay: calc(var(--i) * 18ms), calc(var(--i) * 18ms), 0s;
+}
+.theme-icon .theme-rays {
+  transition-property: rotate;
+  transition-duration: var(--motion-panel);
+}
+.theme-toggle:hover .theme-icon[data-icon='sun'] .theme-rays {
+  rotate: 22deg;
+}
+/* Moon hover: one lunar cycle. The shadow travels along the crescent's diagonal, top-right to bottom-left on
+   screen (26 units; the icon is rotated 180deg, so the local translate is (+x, -y)), crosses the disc, leaves it
+   (full moon), re-enters from beyond the top-right and settles in its resting spot. It runs to
+   the end even if the pointer leaves (ThemeIcon clears data-phase on animationend). */
+.theme-icon[data-icon='moon'][data-phase] .theme-bite-move {
+  animation: moon-phase 1400ms linear;
+}
+/* The shadow also swells to cover the whole disc at mid-crossing (a true new moon) and shrinks back as it returns. */
+.theme-icon[data-icon='moon'][data-phase] .theme-bite {
+  animation: moon-size 1400ms ease-in-out;
+}
+@keyframes moon-size {
+  0%, 100% { scale: 1; }
+  28.5% { scale: calc(9.5 / 6.5); }
+  50.01% { scale: calc(7.8 / 6.5); }
+}
+@keyframes moon-phase {
+  0% { transform: translate(0, 0); animation-timing-function: cubic-bezier(0.45, 0, 0.9, 0.6); }
+  50% { transform: translate(18.4px, -18.4px); }
+  50.01% { transform: translate(-18.4px, 18.4px); animation-timing-function: cubic-bezier(0.1, 0.4, 0.55, 1); }
+  100% { transform: translate(0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-icon * { transition: none !important; animation: none !important; }
+}
