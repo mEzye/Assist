@@ -403,6 +403,23 @@ function App() {
     if (tab.left < start) options.scrollLeft += tab.left - start;
     else if (tab.right > end) options.scrollLeft += tab.right - end;
   }, [boardsOpen, boardId, workspace?.boards]);
+  // Every open replays the pill: it appears on the first tab, then slides to the active one.
+  const switcherOpen = Boolean(boardsOpen);
+  useLayoutEffect(() => {
+    if (!switcherOpen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const first = boardTab(0);
+    if (!first) return;
+    // On the first board there is nowhere to slide, so the pill starts as a circle and stretches to the tab's width.
+    const activeIsFirst = workspace?.boards[0]?.id === boardId;
+    placeIndicator(
+      first.offsetLeft,
+      activeIsFirst ? Math.min(first.offsetHeight, first.offsetWidth) : first.offsetWidth,
+      true,
+    );
+    void first.offsetWidth; // commit the scrubbed start state so the rAF below animates from it
+    const frame = requestAnimationFrame(restIndicator);
+    return () => cancelAnimationFrame(frame);
+  }, [switcherOpen]);
   const [pairCode, setPairCode] = useState('');
   const [pushActive, setPushActive] = useState(false);
   const canUsePush = Boolean(session?.pushKey &&
