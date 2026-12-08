@@ -64,11 +64,21 @@ export function limitPasswordRequest(ip: string, subject: string) {
     if (entry && entry.expires > now && entry.count >= limit)
       return { retryAfter: Math.ceil((entry.expires - now) / 1000) } as const;
   }
+  const counted: { key: string; entry: { count: number; expires: number } }[] = [];
   for (const [key] of keys) {
-    const entry = attempts.get(key);
+    let entry = attempts.get(key);
     if (entry && entry.expires > now) entry.count += 1;
-    else attempts.set(key, { count: 1, expires: now + windowMs });
+    else attempts.set(key, entry = { count: 1, expires: now + windowMs });
+    counted.push({ key, entry });
   }
   active += 1;
-  return { release: () => { active -= 1; } } as const;
+  return {
+    release: () => { active -= 1; },
+    // A successful attempt resets the subject's counter and is rolled back from the IP counter.
+    succeed: () => {
+      const [ip, subject] = counted;
+      if (attempts.get(ip.key) === ip.entry && --ip.entry.count <= 0) attempts.delete(ip.key);
+      if (attempts.get(subject.key) === subject.entry) attempts.delete(subject.key);
+    },
+  } as const;
 }

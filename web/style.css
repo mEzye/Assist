@@ -1767,6 +1767,23 @@ textarea {
   /* The mark is decoration: clip it to the screen so it never adds scrollbars (the card itself still grows .entry). */
   overflow: clip;
 }
+/* Fade-in by a canvas-coloured cover rather than opacity on the screen itself: opacity on an ancestor of the glass
+   card would make it a Backdrop Root and break the blur while it plays. */
+.entry::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  background: var(--entry-canvas);
+  pointer-events: none;
+  animation: entry-cover 300ms ease-out forwards;
+}
+@keyframes entry-cover {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
 :root:has(.entry) {
   background: var(--entry-canvas);
 }

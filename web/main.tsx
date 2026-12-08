@@ -44,6 +44,7 @@ import {
 } from './model';
 import type { Board, Note, Session, Task, TaskDraft, Workspace } from './model';
 import { googleAuthMessages, type GoogleAuthResult } from '../shared/googleAuth';
+import { Loader } from './Loader';
 import './theme.css';
 import './style.css';
 
@@ -331,6 +332,7 @@ function TaskForm({
 function App() {
   const [darkTheme, setDarkTheme] = useState(() => document.documentElement.dataset.theme === 'dark');
   const [session, setSession] = useState<Session>();
+  const [booted, setBooted] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace>();
   const [boardId, setBoardId] = useState('');
   const [boardPreviewId, setBoardPreviewId] = useState<string>();
@@ -467,8 +469,13 @@ function App() {
     setMessage(googleAuthMessages[result]);
   }, []);
   useEffect(() => {
-    if (!session?.user) return;
-    refresh().catch(report);
+    if (!session?.user) {
+      setBooted(false);
+      return;
+    }
+    refresh()
+      .catch(report)
+      .finally(() => setBooted(true));
     api('/preferences', 'PATCH', { timeZone: zone }).catch(() => {});
     const poll = window.setInterval(() => {
       if (!document.hidden) refresh().catch(report);
@@ -959,8 +966,12 @@ function App() {
     );
   }
 
-  if (!session?.user)
-    return (
+  const loading = Boolean(session?.user) && !booted;
+
+  // Session still unknown: a blank canvas (no login form) for the instant /session takes.
+  let screen: ReactNode = null;
+  if (session && !session.user)
+    screen = (
       <main className="entry">
         <header className="entry-header">
           <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
@@ -974,8 +985,8 @@ function App() {
         </div>
       </main>
     );
-
-  return (
+  else if (session?.user)
+    screen = (
     <div className="app">
       <div className="board-surface" ref={boardSurface}>
         <header className="workspace-controls">
@@ -1432,6 +1443,13 @@ function App() {
         </div>
       )}
     </div>
+    );
+
+  return (
+    <>
+      {screen}
+      <Loader active={loading} />
+    </>
   );
 }
 

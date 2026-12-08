@@ -145,6 +145,7 @@ for (const mode of ['register', 'login'] as const) {
         return reply.code(409).send({ error: 'Акаунт із цією поштою вже існує.' });
       if (mode === 'login' && !await verifyPassword(input.password, user?.passwordHash))
         return reply.code(401).send({ error: 'Неправильна пошта або пароль.' });
+      attempt.succeed();
       await login(req, reply, user);
       return reply.code(mode === 'register' ? 201 : 200).send(sessionInfo(user));
     } finally {

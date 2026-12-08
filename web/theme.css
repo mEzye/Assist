@@ -44,6 +44,8 @@
   --scrim: #17223842;
   --shadow-raised: #1c2f5730;
   --entry-canvas: #eef1f7;
+  --loader-dot: #2f5fe0;
+  --loader-dot-hi: #7fa2ff;
   --glass-fill: rgb(255 255 255 / 52%);
   --glass-edge: rgb(255 255 255 / 70%);
   --glass-outline: rgb(18 28 56 / 9%);
@@ -112,6 +114,8 @@
   --scrim: #080c16a6;
   --shadow-raised: #00000080;
   --entry-canvas: #04060b;
+  --loader-dot: #8eacff;
+  --loader-dot-hi: #eef3ff;
   --glass-fill: rgb(14 19 32 / 52%);
   --glass-edge: rgb(255 255 255 / 9%);
   --glass-outline: rgb(0 0 0 / 50%);
