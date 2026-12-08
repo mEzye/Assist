@@ -19,7 +19,7 @@ import {
   saveUser,
   comparePut,
   compareRemove,
-  closeDatabase,
+  closeStore,
 } from './store.js';
 import {
   appOrigin,
@@ -39,7 +39,7 @@ const app = Fastify({
   bodyLimit: 1024 * 1024,
 });
 await app.register(cookie);
-app.addHook('onClose', closeDatabase);
+app.addHook('onClose', closeStore);
 const appUrl = appOrigin.origin;
 const secure = process.env.NODE_ENV === 'production' || appOrigin.protocol === 'https:';
 const loopbackNames = ['localhost', '127.0.0.1', '[::1]'];
@@ -442,11 +442,30 @@ await app.listen({
   host: process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'),
   port: Number(process.env.PORT || 3000),
 });
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => {
-    void app.close().catch((error) => {
+// Shutdown: close the server, then checkpoint and close the database. A second signal forces the exit.
+let shuttingDown = false;
+function shutdown(signal: string) {
+  if (shuttingDown) process.exit(1);
+  shuttingDown = true;
+  app.log.info(`${signal}: shutting down`);
+  app
+    .close()
+    .catch((error) => {
       app.log.error(error);
       process.exitCode = 1;
-    });
-  });
+    })
+    .then(() => closeStore())
+    .catch((error) => {
+      app.log.error(error);
+      process.exitCode = 1;
+    })
+    .finally(() => process.exit());
 }
+const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])];
+for (const signal of signals) process.on(signal, () => shutdown(signal));
+function crash(error: unknown) {
+  app.log.error(error);
+  void Promise.race([closeStore(), new Promise((done) => setTimeout(done, 3000).unref())]).finally(() => process.exit(1));
+}
+process.on('uncaughtException', crash);
+process.on('unhandledRejection', crash);

@@ -49,15 +49,48 @@ export function open<T = any>(value: string): T {
 type Database = { query(sql: string, values?: any[]): Promise<{ rows: any[] }> };
 const pool = databaseUrl ? new pg.Pool({ connectionString: databaseUrl }) : undefined;
 const local = databaseUrl ? undefined : new PGlite(resolve(localData, 'postgres'));
-export const db: Database = pool ?? local!;
+// Local PGlite only: remember whether anything was written since the last CHECKPOINT.
+let dirty = false;
+const writes = (sql: string) => !/^\s*(select|show|explain)\b/i.test(sql);
+export const db: Database = pool ?? {
+  query(sql, values) {
+    if (writes(sql)) dirty = true;
+    return local!.query(sql, values);
+  },
+};
 
-export async function closeDatabase() {
-  if (local) await local.close();
-  else await pool?.end();
+// A periodic CHECKPOINT keeps a recent valid checkpoint record on disk, so after a hard kill
+// Postgres recovers from the WAL instead of failing to find a checkpoint.
+async function checkpoint(force = false) {
+  if (!local || local.closed || (!dirty && !force)) return;
+  dirty = false;
+  try {
+    await local.query('CHECKPOINT');
+  } catch (error) {
+    dirty = true;
+    console.error('CHECKPOINT failed', error);
+  }
+}
+let checkpointTimer: NodeJS.Timeout | undefined;
+
+let closing: Promise<void> | undefined;
+/** Checkpoints and closes the database. Safe to call more than once. */
+export function closeStore() {
+  closing ??= (async () => {
+    clearInterval(checkpointTimer);
+    if (local) {
+      await checkpoint(true);
+      await local.close();
+    } else await pool?.end();
+  })();
+  return closing;
 }
 
 async function transaction<T>(work: (db: Database) => Promise<T>) {
-  if (local) return local.transaction(work);
+  if (local) {
+    dirty = true;
+    return local.transaction(work);
+  }
   const client = await pool!.connect();
   try {
     await client.query('BEGIN');
@@ -91,6 +124,11 @@ export async function init() {
   await db.query(
     `CREATE TABLE IF NOT EXISTS devices (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, board_id TEXT NOT NULL)`,
   );
+  if (local) {
+    await checkpoint(true);
+    checkpointTimer = setInterval(() => void checkpoint(), 30_000);
+    checkpointTimer.unref();
+  }
 }
 export async function userById(uid: string) {
   const r = await db.query('SELECT * FROM users WHERE id=$1', [uid]);
