@@ -105,6 +105,21 @@ async function transaction<T>(work: (db: Database) => Promise<T>) {
   }
 }
 export const id = () => randomUUID();
+// Older databases made records.id the sole primary key, so ids were global across users.
+// Swap it for (user_id, kind, id) in place; a no-op once the key already has three columns.
+export async function migrateRecordsKey() {
+  await transaction(async (tx) => {
+    await tx.query('LOCK TABLE records IN ACCESS EXCLUSIVE MODE');
+    const pk = await tx.query(
+      `SELECT conname FROM pg_constraint WHERE conrelid='records'::regclass AND contype='p' AND array_length(conkey,1)<>3`,
+    );
+    for (const row of pk.rows) {
+      await tx.query(
+        `ALTER TABLE records DROP CONSTRAINT "${String(row.conname).replace(/"/g, '""')}", ADD PRIMARY KEY (user_id, kind, id)`,
+      );
+    }
+  });
+}
 export async function init() {
   await db.query(
     `CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, subject TEXT UNIQUE NOT NULL, data TEXT NOT NULL)`,
@@ -113,8 +128,9 @@ export async function init() {
     `CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires BIGINT NOT NULL)`,
   );
   await db.query(
-    `CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS records (id TEXT NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (user_id, kind, id))`,
   );
+  await migrateRecordsKey();
   await db.query(
     `CREATE INDEX IF NOT EXISTS records_owner ON records (user_id, kind)`,
   );
