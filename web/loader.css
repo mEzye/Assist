@@ -1,0 +1,25 @@
+.loader {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: var(--canvas);
+  transition: opacity 150ms ease-out 200ms;
+}
+
+.loader[data-phase='out'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loader-canvas {
+  width: 200px;
+  height: 200px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader {
+    transition: opacity 140ms linear;
+  }
+}

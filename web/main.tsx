@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
 import {
   Bell,
   ArrowLeftRight,
@@ -44,6 +44,7 @@ import {
 } from './model';
 import type { Board, Note, Session, Task, TaskDraft, Workspace } from './model';
 import { googleAuthMessages, type GoogleAuthResult } from '../shared/googleAuth';
+import { Loader } from './Loader';
 import './theme.css';
 import './style.css';
 
@@ -52,6 +53,7 @@ const NoteSheet = lazy(() => import('./NoteSheet').then((module) => ({ default: 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const widgetTitles = { timeline: 'Розклад дня', notes: 'Замітки' };
 type DialogType = 'task' | 'board' | 'settings' | null;
+type SettingsSource = 'settings' | 'avatar' | 'other';
 type BoardLayout = NonNullable<Board['layout']>;
 type WidgetMenu = {
   key: number;
@@ -65,15 +67,6 @@ type WidgetMenu = {
 
 function widgetIdsIn(value: unknown): WidgetId[] {
   return Array.isArray(value) ? [...new Set(value.filter(isWidgetId))] : [];
-}
-
-function Brand() {
-  return (
-    <div className="brand">
-      <img src="/assist.svg" width="35" height="35" alt="" />
-      <span>Assist</span>
-    </div>
-  );
 }
 
 function Modal({
@@ -99,13 +92,108 @@ function Modal({
       >
         <div className="modal-head">
           <h2>{title}</h2>
-          <button className="icon-button" aria-label="Закрити" onClick={close}>
+          <button className="icon-button quiet" aria-label="Закрити" onClick={close}>
             <X size={19} />
           </button>
         </div>
         {children}
       </section>
     </div>
+  );
+}
+
+const popoverGap = 8;
+const popoverGutter = 16;
+
+// A dialog anchored under the button that opened it, aligned to the button's edge nearest the viewport
+// edge and clamped to the viewport. It scales in from the button; there is no scrim. A click outside,
+// Esc or a click on a trigger (the anchor, or `toggle`) dismisses it after the close animation.
+function Popover({
+  title,
+  anchor,
+  toggle,
+  close,
+  onClosing,
+  children,
+}: {
+  title: string;
+  anchor: HTMLElement;
+  toggle?: HTMLElement | null;
+  close: () => void;
+  onClosing: () => void;
+  children: ReactNode;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const [place, setPlace] = useState<CSSProperties>();
+  const [closing, setClosing] = useState(false);
+  const dismiss = useCallback(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) close();
+    else {
+      setClosing(true);
+      onClosing();
+    }
+  }, [close, onClosing]);
+
+  useLayoutEffect(() => {
+    function position() {
+      const node = panel.current;
+      if (!node) return;
+      const rect = anchor.getBoundingClientRect();
+      const width = node.offsetWidth;
+      const preferred = rect.left + rect.width / 2 > innerWidth / 2 ? rect.right - width : rect.left;
+      const left = Math.max(popoverGutter, Math.min(preferred, innerWidth - popoverGutter - width));
+      const top = rect.bottom + popoverGap;
+      setPlace({
+        left,
+        top,
+        maxHeight: innerHeight - top - popoverGutter,
+        transformOrigin: `${rect.left + rect.width / 2 - left}px ${(rect.top + rect.bottom) / 2 - top}px`,
+      });
+    }
+    position();
+    addEventListener('resize', position);
+    return () => removeEventListener('resize', position);
+  }, [anchor]);
+
+  useEffect(() => {
+    const node = panel.current;
+    node?.focus({ preventScroll: true });
+    const triggers = toggle ? [anchor, toggle] : [anchor];
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!node?.contains(target) && !triggers.some((trigger) => trigger.contains(target))) dismiss();
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') dismiss();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    for (const trigger of triggers) trigger.addEventListener('click', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+      for (const trigger of triggers) trigger.removeEventListener('click', dismiss);
+      const active = document.activeElement;
+      if (!active || active === document.body || node?.contains(active)) anchor.focus({ preventScroll: true });
+    };
+  }, [anchor, toggle, dismiss]);
+
+  return (
+    <section
+      ref={panel}
+      className="modal panel popover"
+      role="dialog"
+      aria-label={title}
+      tabIndex={-1}
+      data-closing={closing || undefined}
+      style={place ?? { visibility: 'hidden' }}
+      onAnimationEnd={(event) => closing && event.target === event.currentTarget && close()}
+    >
+      <div className="modal-head">
+        <h2>{title}</h2>
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -244,6 +332,7 @@ function TaskForm({
 function App() {
   const [darkTheme, setDarkTheme] = useState(() => document.documentElement.dataset.theme === 'dark');
   const [session, setSession] = useState<Session>();
+  const [booted, setBooted] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace>();
   const [boardId, setBoardId] = useState('');
   const [boardPreviewId, setBoardPreviewId] = useState<string>();
@@ -267,6 +356,12 @@ function App() {
   const returnNoteFocus = useRef<string | undefined>(undefined);
   const [allNotes, setAllNotes] = useState(false);
   const [dialog, setDialog] = useState<DialogType>(null);
+  const [settingsAnchor, setSettingsAnchor] = useState<{ element: HTMLElement; key: number; from: SettingsSource }>();
+  const [settingsClosing, setSettingsClosing] = useState(false);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const settingsOpen = dialog === 'settings' && !settingsClosing ? settingsAnchor?.from : undefined;
+  // The gear also reads as open (an x) when the popover was opened from the empty-board button.
+  const gearOpen = settingsOpen !== undefined && settingsOpen !== 'avatar';
   const [task, setTask] = useState<Task | null>(null);
   const [message, setMessage] = useState('');
   const [preview, setPreview] = useState<WidgetId>();
@@ -278,18 +373,36 @@ function App() {
   const boardSwitcher = useRef<HTMLElement>(null);
   const boardWheelTime = useRef(-Infinity);
   const boardWheelDelta = useRef(0);
+  // The indicator pill is positioned with CSS variables (no React state per frame); a scrub drives it by progress.
+  function boardTab(index: number) {
+    return boardSwitcher.current?.querySelectorAll<HTMLElement>('.board-scroll > button')[index];
+  }
+  function placeIndicator(x: number, width: number, scrubbing = false) {
+    const scroller = boardSwitcher.current?.querySelector<HTMLElement>('.board-scroll');
+    if (!scroller) return;
+    scroller.toggleAttribute('data-scrub', scrubbing);
+    scroller.style.setProperty('--indicator-x', `${x}px`);
+    scroller.style.setProperty('--indicator-w', `${width}px`);
+  }
+  function restIndicator() {
+    const tab = boardTab(workspace?.boards.findIndex((item) => item.id === boardId) ?? -1);
+    if (tab) placeIndicator(tab.offsetLeft, tab.offsetWidth);
+  }
   useLayoutEffect(() => {
     if (!boardsOpen) return;
-    const options = boardSwitcher.current?.querySelector<HTMLElement>('.board-options');
-    const selected = options?.querySelector('button[aria-current="true"]');
-    if (!options || !selected) return;
+    const options = boardSwitcher.current?.querySelector<HTMLElement>('.board-scroll');
+    if (!options) return;
+    options.toggleAttribute('data-overflow', options.scrollWidth > options.clientWidth);
+    restIndicator();
+    const selected = options.querySelector('button[aria-current="true"]');
+    if (!selected) return;
 
     const start = options.getBoundingClientRect().left + options.clientLeft;
     const end = start + options.clientWidth;
     const tab = selected.getBoundingClientRect();
     if (tab.left < start) options.scrollLeft += tab.left - start;
     else if (tab.right > end) options.scrollLeft += tab.right - end;
-  }, [boardsOpen, boardId]);
+  }, [boardsOpen, boardId, workspace?.boards]);
   const [pairCode, setPairCode] = useState('');
   const [pushActive, setPushActive] = useState(false);
   const canUsePush = Boolean(session?.pushKey &&
@@ -356,8 +469,13 @@ function App() {
     setMessage(googleAuthMessages[result]);
   }, []);
   useEffect(() => {
-    if (!session?.user) return;
-    refresh().catch(report);
+    if (!session?.user) {
+      setBooted(false);
+      return;
+    }
+    refresh()
+      .catch(report)
+      .finally(() => setBooted(true));
     api('/preferences', 'PATCH', { timeZone: zone }).catch(() => {});
     const poll = window.setInterval(() => {
       if (!document.hidden) refresh().catch(report);
@@ -534,6 +652,14 @@ function App() {
         collapsed: hide ? [...new Set([...hidden, kind])] : hidden.filter((item) => item !== kind),
       };
     }, clearDrag, focusSelector);
+  }
+  // The anchor's own click is handled by the open popover (it dismisses itself).
+  function openSettings(event: MouseEvent<HTMLElement>, from: SettingsSource) {
+    const element = event.currentTarget;
+    if (dialog === 'settings' && (settingsAnchor?.element === element || (settingsAnchor?.from === 'other' && from === 'settings'))) return;
+    setSettingsAnchor({ element, key: (settingsAnchor?.key ?? 0) + 1, from });
+    setSettingsClosing(false);
+    setDialog('settings');
   }
   function setWidgetRemoved(kind: WidgetId, remove: boolean, moveFocus: boolean) {
     if (!remove) flushSync(() => setDialog(null));
@@ -840,21 +966,27 @@ function App() {
     );
   }
 
-  if (!session?.user)
-    return (
+  const loading = Boolean(session?.user) && !booted;
+
+  // Session still unknown: a blank canvas (no login form) for the instant /session takes.
+  let screen: ReactNode = null;
+  if (session && !session.user)
+    screen = (
       <main className="entry">
         <header className="entry-header">
-          <Brand />
           <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
         </header>
-        <div className="login panel">
-          <AuthForm googleEnabled={Boolean(session?.googleEnabled)} onLogin={setSession} />
-          {message && <p role="alert">{message}</p>}
+        <div className="entry-stage">
+          <div className="entry-mark" aria-hidden="true" />
+          <div className="login panel">
+            <AuthForm googleEnabled={Boolean(session?.googleEnabled)} onLogin={setSession} />
+            {message && <p role="alert">{message}</p>}
+          </div>
         </div>
       </main>
     );
-
-  return (
+  else if (session?.user)
+    screen = (
     <div className="app">
       <div className="board-surface" ref={boardSurface}>
         <header className="workspace-controls">
@@ -874,21 +1006,32 @@ function App() {
           <div className="workspace-actions">
             <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
             <button
+              ref={settingsButton}
               className="icon-button top-settings"
-              onClick={() => {
-                setDialog('settings');
+              data-open={gearOpen || undefined}
+              onClick={(event) => {
+                openSettings(event, 'settings');
                 setPairCode('');
               }}
-              aria-label="Налаштування"
+              aria-label={gearOpen ? 'Закрити' : 'Налаштування'}
+              aria-expanded={gearOpen}
             >
-              <Settings2 size={19} />
+              <span className="swap-icon">
+                <Settings2 size={19} />
+                <X size={19} />
+              </span>
             </button>
             <button
               className="avatar"
-              onClick={() => setDialog('settings')}
-              aria-label="Акаунт"
+              data-open={settingsOpen === 'avatar' || undefined}
+              onClick={(event) => openSettings(event, 'avatar')}
+              aria-label={settingsOpen === 'avatar' ? 'Закрити' : 'Акаунт'}
+              aria-expanded={settingsOpen === 'avatar'}
             >
-              {session.user.name.slice(0, 2).toUpperCase()}
+              <span className="swap-icon">
+                <span>{session.user.name.slice(0, 2).toUpperCase()}</span>
+                <X size={17} />
+              </span>
             </button>
           </div>
         </header>
@@ -915,7 +1058,7 @@ function App() {
               ))}
               {removedWidgets.length === Object.keys(widgetTitles).length && (
                 <div className="empty-widget-grid">
-                  <button type="button" className="button subtle" onClick={() => setDialog('settings')}>
+                  <button type="button" className="button subtle" onClick={(event) => openSettings(event, 'other')}>
                     <Plus size={16} /> Додати віджет
                   </button>
                 </div>
@@ -923,38 +1066,50 @@ function App() {
             </div>
           )}
         </main>
+        <div className="board-glass" aria-hidden="true">
+          <span data-glass="plate-out" />
+          <span data-glass="grain-out" />
+          <span data-glass="plate-in" />
+          <span data-glass="grain-in" />
+        </div>
       </div>
 
       {collapsed.length > 0 && (
-        <div
-          className="widget-dock"
-          role="group"
-          inert={Boolean(boardPreviewId)}
-          aria-label="Згорнуті віджети"
-          onPointerLeave={() => setPreview(undefined)}
-          {...widgetMenuEvents}
-        >
-          {collapsed.map((id) => (
-            <button
-              key={id}
-              className="dock-item"
-              data-widget={id}
-              aria-label={`Розгорнути ${id === 'timeline' ? 'розклад' : 'замітки'}`}
-              onPointerEnter={(event) => {
-                if (event.pointerType === 'mouse' && !widgetMenu) setPreview(id);
-              }}
-              onFocus={(event) => {
-                if (!widgetMenu && event.currentTarget.matches(':focus-visible')) setPreview(id);
-              }}
-              onBlur={() => setPreview(undefined)}
-              onClick={() => setCollapsed(id, false)}
-            >
-              {id === 'timeline' ? <Clock3 size={17} /> : <FileText size={17} />}
-              <span>{widgetTitles[id]}</span>
-            </button>
-          ))}
+        <div className="widget-dock-zone" onPointerLeave={() => setPreview(undefined)}>
+          <div
+            className="widget-dock"
+            role="group"
+            inert={Boolean(boardPreviewId)}
+            aria-label="Згорнуті віджети"
+            {...widgetMenuEvents}
+          >
+            {collapsed.map((id) => (
+              <button
+                key={id}
+                className="dock-item"
+                data-widget={id}
+                aria-label={`Розгорнути ${id === 'timeline' ? 'розклад' : 'замітки'}`}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === 'mouse' && !widgetMenu) setPreview(id);
+                }}
+                onFocus={(event) => {
+                  if (!widgetMenu && event.currentTarget.matches(':focus-visible')) setPreview(id);
+                }}
+                onBlur={() => setPreview(undefined)}
+                onClick={() => setCollapsed(id, false)}
+              >
+                {id === 'timeline' ? <Clock3 size={17} /> : <FileText size={17} />}
+                <span>{widgetTitles[id]}</span>
+              </button>
+            ))}
+          </div>
           {preview && (
-            <div key={preview} className="widget-preview" inert>
+            <div
+              key={preview}
+              className="widget-preview"
+              style={{ '--item-index': collapsed.indexOf(preview) } as CSSProperties}
+              inert
+            >
               {preview === 'timeline' ? timeline(date, true) : notesPanel(true)}
             </div>
           )}
@@ -1042,10 +1197,20 @@ function App() {
           }
           const id = workspace.boards[next].id;
           const motion = direction > 0 ? 'next' : 'previous';
+          const from = boardTab(index);
+          const to = boardTab(next);
+          const track = from && to
+            ? (progress: number) => placeIndicator(
+                from.offsetLeft + (to.offsetLeft - from.offsetLeft) * progress,
+                from.offsetWidth + (to.offsetWidth - from.offsetWidth) * progress,
+                true,
+              )
+            : undefined;
           if (startBoardScroll(boardSurface.current, motion, distance, () => setBoardPreviewId(id), (selected) => {
             setBoardPreviewId(undefined);
             if (selected) commitBoard(id);
-          })) {
+            else restIndicator();
+          }, track)) {
             boardWheelDelta.current = 0;
             return;
           }
@@ -1056,21 +1221,25 @@ function App() {
         }}
       >
         <div className="board-options" id="board-options" hidden={!boardsOpen}>
-          {workspace?.boards.map((item, index) => (
-            <button
-              key={item.id}
-              aria-current={item.id === boardId || undefined}
-              onClick={() => {
-                const current = workspace.boards.findIndex((candidate) => candidate.id === boardId);
-                selectBoard(item.id, index > current ? 'next' : 'previous');
-                setBoardsOpen(undefined);
-                if (boardsOpen === 'manual') boardTrigger.current?.focus();
-              }}
-            >
-              <span style={{ background: item.color }} /> {item.title}
-            </button>
-          ))}
+          <div className="board-scroll">
+            <span className="board-indicator" aria-hidden="true" />
+            {workspace?.boards.map((item, index) => (
+              <button
+                key={item.id}
+                aria-current={item.id === boardId || undefined}
+                onClick={() => {
+                  const current = workspace.boards.findIndex((candidate) => candidate.id === boardId);
+                  selectBoard(item.id, index > current ? 'next' : 'previous');
+                  setBoardsOpen(undefined);
+                  if (boardsOpen === 'manual') boardTrigger.current?.focus();
+                }}
+              >
+                <span style={{ background: item.color, '--dot': item.color } as CSSProperties} /> {item.title}
+              </button>
+            ))}
+          </div>
           <button
+            className="board-add"
             aria-label="Нова дошка"
             onClick={() => {
               setBoardsOpen(undefined);
@@ -1146,8 +1315,15 @@ function App() {
           </form>
         </Modal>
       )}
-      {dialog === 'settings' && (
-        <Modal title="Налаштування" close={() => setDialog(null)}>
+      {dialog === 'settings' && settingsAnchor && (
+        <Popover
+          key={settingsAnchor.key}
+          title="Налаштування"
+          anchor={settingsAnchor.element}
+          toggle={settingsAnchor.from === 'other' ? settingsButton.current : undefined}
+          onClosing={() => setSettingsClosing(true)}
+          close={() => setDialog(null)}
+        >
           <div className="integration">
             <span className="tile-icon lavender">
               <FileText size={17} />
@@ -1157,7 +1333,7 @@ function App() {
               <p>Синхронізація папки заміток</p>
             </div>
             <button
-              className="button subtle"
+              className="button primary"
               disabled={!board}
               onClick={() => {
                 void api<{ code: string }>('/obsidian/pair', 'POST', {
@@ -1252,13 +1428,13 @@ function App() {
               <LogOut size={15} /> Вийти
             </button>
           </div>
-        </Modal>
+        </Popover>
       )}
       {message && (
         <div className="toast" role="status">
           {message}
           <button
-            className="icon-button"
+            className="icon-button quiet"
             aria-label="Закрити повідомлення"
             onClick={() => setMessage('')}
           >
@@ -1267,6 +1443,13 @@ function App() {
         </div>
       )}
     </div>
+    );
+
+  return (
+    <>
+      {screen}
+      <Loader active={loading} />
+    </>
   );
 }
 

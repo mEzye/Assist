@@ -8,6 +8,7 @@ type BoardSurface = HTMLElement & {
 let activeTransition: ViewTransition | undefined;
 let activeScroll: { move: (pixels: number) => void; cancel: () => void } | undefined;
 const boardScrollDistance = 180;
+const maxStep = 0.09;
 
 export function isBoardSwitching() {
   return activeTransition !== undefined;
@@ -18,6 +19,7 @@ function clearTransition() {
   activeTransition = undefined;
   delete root.dataset.boardTransition;
   delete root.dataset.boardScrub;
+  delete root.dataset.boardPlate;
   root.style.removeProperty('--board-blur');
 }
 
@@ -30,9 +32,12 @@ function startTransition(surface: BoardSurface | null, direction: BoardDirection
   ) return;
 
   root.dataset.boardTransition = direction;
-  root.style.setProperty('--board-blur', `${6 + Math.random() * 2}px`);
+  root.style.setProperty('--board-blur', `${9 + Math.random() * 2}px`);
   const transition = surface.startViewTransition(() => {
-    if (activeTransition === transition) flushSync(update);
+    if (activeTransition !== transition) return;
+    // Plate and grain exist only in the new capture, so the live page never shows them.
+    root.dataset.boardPlate = '';
+    flushSync(update);
   });
   activeTransition = transition;
   return transition;
@@ -74,12 +79,14 @@ export function startBoardScroll(
   pixels: number,
   preview: () => void,
   settle: (selected: boolean) => void,
+  track?: (progress: number) => void,
 ) {
   const started = startTransition(surface, direction, preview);
   if (!started) return false;
   const transition = started;
 
   let progress = 0;
+  let goal = 0;
   let timer = 0;
   let frame = 0;
   let animations: Animation[] = [];
@@ -100,6 +107,7 @@ export function startBoardScroll(
 
   function show(value: number) {
     progress = value;
+    track?.(value);
     for (const animation of animations) {
       animation.currentTime = value * Number(animation.effect?.getTiming().duration);
     }
@@ -107,7 +115,8 @@ export function startBoardScroll(
 
   function snap() {
     const start = progress;
-    const target = start >= 0.5 ? 1 : 0;
+    const target = goal >= 0.5 ? 1 : 0;
+    goal = target;
     const duration = 90 + 150 * Math.abs(target - start);
     const started = performance.now();
 
@@ -122,15 +131,22 @@ export function startBoardScroll(
     else frame = requestAnimationFrame(advance);
   }
 
+  // The shown progress chases the requested one at a capped speed, so a fast wheel
+  // still plays the animation instead of jumping straight to the end and snapping.
+  function chase() {
+    const diff = goal - progress;
+    show(Math.abs(diff) <= maxStep ? goal : progress + Math.sign(diff) * maxStep);
+    if (progress === 1) finish(true);
+    else if (progress !== goal) frame = requestAnimationFrame(chase);
+  }
+
   function move(delta: number) {
     window.clearTimeout(timer);
     cancelAnimationFrame(frame);
-    const next = Math.min(1, Math.max(0, progress + sign * delta / boardScrollDistance));
-    show(next);
-    if (animations.length) {
-      if (next === 1) finish(true);
-      else timer = window.setTimeout(snap, 150);
-    }
+    goal = Math.min(1, Math.max(0, goal + sign * delta / boardScrollDistance));
+    if (!animations.length) return;
+    chase();
+    if (goal < 1) timer = window.setTimeout(snap, 150);
   }
 
   move(pixels);
@@ -138,10 +154,10 @@ export function startBoardScroll(
     if (activeScroll !== scroll) return;
     animations = document.getAnimations().filter((animation) =>
       animation instanceof CSSAnimation &&
-      (animation.animationName === 'board-recede' || animation.animationName === 'board-focus'));
+      (animation.animationName === 'board-recede' || animation.animationName === 'board-focus' || animation.animationName.startsWith('board-plate-')));
     if (animations.length) move(0);
-    else finish(progress >= 0.5);
-  }, () => finish(progress >= 0.5));
+    else finish(goal >= 0.5);
+  }, () => finish(goal >= 0.5));
   void transition.finished.then(() => finish(false), () => finish(false));
   return true;
 }
