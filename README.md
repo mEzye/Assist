@@ -1,6 +1,7 @@
 # Assist
 
 Boards for everyday tasks, a day timeline and Markdown notes. The web app and background jobs run on a single server.
+(Demo UI style is outdated at this moment)
 
 ![Boards, timeline and notes in Assist](assets/demo.gif)
 
