@@ -11,7 +11,8 @@
     "server": "tsx server/index.ts",
     "build": "vite build --outDir dist/client",
     "typecheck": "tsc --noEmit",
-    "build:obsidian": "mkdir -p dist/obsidian && cp obsidian/main.js obsidian/manifest.json dist/obsidian/"
+    "build:obsidian": "mkdir -p dist/obsidian && cp obsidian/main.js obsidian/manifest.json dist/obsidian/",
+    "test": "vitest run"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
@@ -40,6 +41,7 @@
     "@types/react-dom": "^19.0.0",
     "@types/web-push": "^3.6.4",
     "typescript": "^5.8.0",
-    "vite": "^6.1.0"
+    "vite": "^6.1.0",
+    "vitest": "^5.1.2"
   }
 }
