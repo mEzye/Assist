@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { clampTileRatio } from './tiles';
 import type { Divider, TileResize } from './tiles';
+import { useT } from './i18n';
 
 export function useTileCanvas(boardId: string | undefined) {
   const canvas = useRef<HTMLDivElement>(null);
@@ -35,6 +36,7 @@ export function TileDivider({ divider, onPreview, onCommit }: {
   onPreview: (resize?: TileResize) => void;
   onCommit: (resize: TileResize) => void;
 }) {
+  const t = useT();
   const drag = useRef<{ pointer: number; start: number; divider: Divider } | null>(null);
   const across = divider.axis === 'x';
 
@@ -55,7 +57,7 @@ export function TileDivider({ divider, onPreview, onCommit }: {
   return (
     <div
       role="separator"
-      aria-label="Змінити розміри віджетів"
+      aria-label={t('tile.resize')}
       aria-orientation={across ? 'vertical' : 'horizontal'}
       aria-valuemin={Math.round(divider.min * 100)}
       aria-valuemax={Math.round(divider.max * 100)}

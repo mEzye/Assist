@@ -1,5 +1,6 @@
 import * as webpush from 'web-push';
 import { comparePut, db, list, remove, userById } from './store.js';
+import { isLang, message } from './messages.js';
 
 async function reminders() {
   const users = await db.query('SELECT id FROM users');
@@ -50,7 +51,7 @@ async function reminders() {
           await webpush.sendNotification(
             item.subscription,
             JSON.stringify({
-              title: 'Нагадування',
+              title: message(isLang(user.lang) ? user.lang : 'en', 'reminder'),
               body: task.title,
               tag: task.id + ':' + due,
             }),

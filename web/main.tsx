@@ -27,6 +27,8 @@ import { Timeline } from './Timeline';
 import { animateNoteClose, noteExcerpt } from './notePresentation';
 import { useNoteAutosave } from './useNoteAutosave';
 import { ThemeToggle } from './ThemeToggle';
+import { LangToggle } from './LangToggle';
+import { useLang, useT, type StringKey } from './i18n';
 import { AuthForm } from './AuthForm';
 import { animateBoardSwitch, isBoardSwitching, moveBoardScroll, startBoardScroll } from './boardTransition';
 import type { BoardDirection } from './boardTransition';
@@ -51,7 +53,8 @@ import './style.css';
 const boardColors = ['#2865f6', '#8a61e5', '#178668', '#e48749'];
 const NoteSheet = lazy(() => import('./NoteSheet').then((module) => ({ default: module.NoteSheet })));
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const widgetTitles = { timeline: 'Розклад дня', notes: 'Замітки' };
+const widgetTitles = { timeline: 'widget.timeline', notes: 'widget.notes' } as const;
+const googleAuthKeys = { expired: 'google.expired', cancelled: 'google.cancelled', failed: 'google.failed' } as const;
 type DialogType = 'task' | 'board' | 'settings' | null;
 type SettingsSource = 'settings' | 'avatar' | 'other';
 type BoardLayout = NonNullable<Board['layout']>;
@@ -78,6 +81,7 @@ function Modal({
   close: () => void;
   children: ReactNode;
 }) {
+  const t = useT();
   return (
     <div className="overlay" onClick={close}>
       <section
@@ -92,7 +96,7 @@ function Modal({
       >
         <div className="modal-head">
           <h2>{title}</h2>
-          <button className="icon-button quiet" aria-label="Закрити" onClick={close}>
+          <button className="icon-button quiet" aria-label={t('common.close')} onClick={close}>
             <X size={19} />
           </button>
         </div>
@@ -212,10 +216,11 @@ function TaskForm({
   save: (draft: TaskDraft) => void;
   remove: () => void;
 }) {
+  const t = useT();
   const [kind, setKind] = useState(
     task?.start == null ? 'day' : task.end === null ? 'point' : 'range',
   );
-  const [error, setError] = useState('');
+  const [error, setError] = useState<StringKey | ''>('');
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
@@ -224,11 +229,11 @@ function TaskForm({
       kind === 'day' ? null : timeValue(String(values.get('start')));
     const end = kind === 'range' ? timeValue(String(values.get('end'))) : null;
     if (!day && start !== null)
-      return setError('Для завдання з часом потрібна дата.');
+      return setError('task.errorDateRequired');
     if (start !== null && end !== null && end <= start)
-      return setError('Час завершення має бути пізнішим за час початку.');
+      return setError('task.errorEndBeforeStart');
     const title = String(values.get('title')).trim();
-    if (!title) return setError("Назва завдання обов'язкова.");
+    if (!title) return setError('task.errorTitleRequired');
     save({
       boardId,
       title,
@@ -244,7 +249,7 @@ function TaskForm({
   return (
     <form className="form" onSubmit={submit}>
       <label>
-        Назва завдання
+        {t('task.name')}
         <input
           name="title"
           defaultValue={task?.title}
@@ -255,7 +260,7 @@ function TaskForm({
       </label>
       <div className="form-row">
         <label>
-          Дата
+          {t('task.date')}
           <input
             name="date"
             type="date"
@@ -263,21 +268,21 @@ function TaskForm({
           />
         </label>
         <label>
-          Час
+          {t('task.time')}
           <select
             value={kind}
             onChange={(event) => setKind(event.target.value)}
           >
-            <option value="day">{task?.googleId ? 'Без часу' : 'На весь день'}</option>
-            <option value="range">Початок і кінець</option>
-            <option value="point">У певний час</option>
+            <option value="day">{task?.googleId ? t('task.noTime') : t('task.allDay')}</option>
+            <option value="range">{t('task.range')}</option>
+            <option value="point">{t('task.point')}</option>
           </select>
         </label>
       </div>
       {kind !== 'day' && (
         <div className="form-row">
           <label>
-            {kind === 'point' ? 'Час' : 'Початок'}
+            {kind === 'point' ? t('task.time') : t('task.start')}
             <input
               name="start"
               type="time"
@@ -287,7 +292,7 @@ function TaskForm({
           </label>
           {kind === 'range' && (
             <label>
-              Кінець
+              {t('task.end')}
               <input
                 name="end"
                 type="time"
@@ -305,24 +310,24 @@ function TaskForm({
             type="checkbox"
             defaultChecked={task?.remind ?? kind === 'point'}
           />{' '}
-          Браузерне нагадування
+          {t('task.reminder')}
         </label>
       )}
       {task && (
         <label className="check-label">
           <input type="checkbox" name="done" defaultChecked={task.done} />{' '}
-          Виконано
+          {t('task.done')}
         </label>
       )}
-      {error && <p className="form-error">{error}</p>}
+      {error && <p className="form-error">{t(error)}</p>}
       <div className="modal-actions">
         {task && (
           <button type="button" className="button danger" onClick={remove}>
-            Видалити
+            {t('common.delete')}
           </button>
         )}
         <button className="button primary" type="submit">
-          {task ? 'Зберегти' : 'Додати завдання'}
+          {task ? t('common.save') : t('task.add')}
         </button>
       </div>
     </form>
@@ -330,6 +335,8 @@ function TaskForm({
 }
 
 function App() {
+  const lang = useLang();
+  const t = useT();
   const [darkTheme, setDarkTheme] = useState(() => document.documentElement.dataset.theme === 'dark');
   const [session, setSession] = useState<Session>();
   const [booted, setBooted] = useState(false);
@@ -483,8 +490,12 @@ function App() {
     if (!result || !Object.hasOwn(googleAuthMessages, result)) return;
     url.searchParams.delete('google-auth');
     history.replaceState(history.state, '', url);
-    setMessage(googleAuthMessages[result]);
-  }, []);
+    setMessage(t(googleAuthKeys[result]));
+  }, [t]);
+  const signedIn = Boolean(session?.user);
+  useEffect(() => {
+    if (signedIn) api('/preferences', 'PATCH', { timeZone: zone, lang }).catch(() => {});
+  }, [signedIn, lang]);
   useEffect(() => {
     if (!session?.user) {
       setBooted(false);
@@ -493,7 +504,6 @@ function App() {
     refresh()
       .catch(report)
       .finally(() => setBooted(true));
-    api('/preferences', 'PATCH', { timeZone: zone }).catch(() => {});
     const poll = window.setInterval(() => {
       if (!document.hidden) refresh().catch(report);
     }, 30000);
@@ -777,7 +787,7 @@ function App() {
     try {
       const note = await api<Note>('/notes', 'POST', {
         boardId,
-        title: 'Нова замітка',
+        title: t('notes.newTitle'),
         body: '',
       });
       if (id === noteSelection.current) showNote(note);
@@ -790,7 +800,7 @@ function App() {
   }
   async function writeNote(action: 'copy' | 'delete') {
     const note = activeNote;
-    if (!note || activeDraft?.writing || (action === 'delete' && !confirm('Видалити замітку?'))) return;
+    if (!note || activeDraft?.writing || (action === 'delete' && !confirm(t('notes.confirmDelete')))) return;
     const id = beginNoteRequest();
     if (id === undefined) return;
     try {
@@ -802,7 +812,7 @@ function App() {
         if (id === noteSelection.current) leaveNote(true, true);
       } else {
         const saved = await api<Note>('/notes', 'POST', {
-          body: note.body, boardId: note.boardId, title: note.title.slice(0, 492) + ' (копія)',
+          body: note.body, boardId: note.boardId, title: note.title.slice(0, 492) + t('notes.copySuffix'),
         });
         noteAutosave.discard(note.id);
         if (id === noteSelection.current) showNote(saved);
@@ -833,10 +843,10 @@ function App() {
   }
   async function enablePush() {
     if (!canUsePush || !session?.pushKey)
-      return report('Сповіщення недоступні.');
+      return report(t('notifications.unavailable'));
     try {
       if ((await Notification.requestPermission()) !== 'granted')
-        return report('Дозвіл на сповіщення не надано.');
+        return report(t('notifications.notGranted'));
       await navigator.serviceWorker.register('/sw.js');
       const registration = await navigator.serviceWorker.ready;
       const key = session.pushKey.replace(/-/g, '+').replace(/_/g, '/');
@@ -889,36 +899,36 @@ function App() {
   function notesPanel(compact = false, tile?: TileRect) {
     const note = compact || boardPreviewId ? undefined : activeNote;
     return (
-      <section key="notes" className="panel notes-panel" data-widget="notes" aria-label="Замітки" style={tile}>
+      <section key="notes" className="panel notes-panel" data-widget="notes" aria-label={t('widget.notes')} style={tile}>
         {!compact && (
           <WidgetCollapseStrip
-            label="Згорнути замітки"
+            label={t('widget.collapseNotes')}
             onCollapse={() => setCollapsed('notes', true)}
           />
         )}
         <div className="panel-head">
           {note ? (
-            <button type="button" className="notes-back" onClick={() => leaveNote(true)} aria-label="До списку заміток">
-              <ChevronLeft size={17} /> Замітки
+            <button type="button" className="notes-back" onClick={() => leaveNote(true)} aria-label={t('notes.backToList')}>
+              <ChevronLeft size={17} /> {t('widget.notes')}
             </button>
           ) : (
             <div className="panel-title">
               <div>
-                <h2>Замітки</h2>
-                <p>{allNotes ? 'Усі дошки' : 'Поточна дошка'}</p>
+                <h2>{t('widget.notes')}</h2>
+                <p>{allNotes ? t('notes.allBoards') : t('notes.currentBoard')}</p>
               </div>
             </div>
           )}
           {note ? (
             <span className="note-status" role="status">
-              {activeDraft?.error ? 'Не збережено' : activeDraft ? 'Збереження…' : 'Збережено'}
+              {activeDraft?.error ? t('note.notSaved') : activeDraft ? t('note.saving') : t('note.saved')}
             </span>
           ) : !compact && notes.length > 0 ? (
             <div className="actions">
               <button
                 className="icon-button"
                 onClick={newNote}
-                aria-label="Створити замітку"
+                aria-label={t('notes.create')}
                 disabled={noteBusy}
               >
                 <Plus size={19} />
@@ -928,7 +938,7 @@ function App() {
         </div>
         <div className="notes-content">
           {note ? (
-            <Suspense fallback={<p className="note-load" role="status">Завантаження замітки…</p>}>
+            <Suspense fallback={<p className="note-load" role="status">{t('note.loading')}</p>}>
             <NoteSheet
               key={note.id}
               note={note}
@@ -961,10 +971,10 @@ function App() {
                 );
               })}
               {!notes.length && (compact ? (
-                <p className="note-empty">Немає заміток</p>
+                <p className="note-empty">{t('notes.empty')}</p>
               ) : (
                 <button type="button" className="note-empty" onClick={newNote} disabled={noteBusy}>
-                  <SquarePen size={18} /> Створити замітку
+                  <SquarePen size={18} /> {t('notes.create')}
                 </button>
               ))}
             </div>
@@ -975,7 +985,7 @@ function App() {
               onClick={() => setAllNotes(!allNotes)}
             >
               <Layers3 size={15} />
-              {allNotes ? 'Замітки цієї дошки' : 'Усі замітки'}
+              {allNotes ? t('notes.thisBoard') : t('notes.all')}
             </button>
           )}
         </div>
@@ -991,6 +1001,7 @@ function App() {
     screen = (
       <main className="entry">
         <header className="entry-header">
+          <LangToggle />
           <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
         </header>
         <div className="entry-stage">
@@ -1013,14 +1024,15 @@ function App() {
               className="board-trigger"
               aria-controls="board-options"
               aria-expanded={Boolean(boardsOpen)}
-              aria-label={board ? `Дошки. Поточна дошка ${board.title}` : 'Дошки'}
+              aria-label={board ? t('board.current', { name: board.title }) : t('board.boards')}
               onClick={() => setBoardsOpen(boardsOpen ? undefined : 'manual')}
             >
               <LayoutGrid size={14} />
-              <span>{visibleBoard?.title ?? 'Робочий простір'}</span>
+              <span>{visibleBoard?.title ?? t('board.workspace')}</span>
             </button>
           </h1>
           <div className="workspace-actions">
+            <LangToggle />
             <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
             <button
               ref={settingsButton}
@@ -1030,7 +1042,7 @@ function App() {
                 openSettings(event, 'settings');
                 setPairCode('');
               }}
-              aria-label={gearOpen ? 'Закрити' : 'Налаштування'}
+              aria-label={gearOpen ? t('common.close') : t('settings.title')}
               aria-expanded={gearOpen}
             >
               <span className="swap-icon">
@@ -1042,7 +1054,7 @@ function App() {
               className="avatar"
               data-open={settingsOpen === 'avatar' || undefined}
               onClick={(event) => openSettings(event, 'avatar')}
-              aria-label={settingsOpen === 'avatar' ? 'Закрити' : 'Акаунт'}
+              aria-label={settingsOpen === 'avatar' ? t('common.close') : t('settings.account')}
               aria-expanded={settingsOpen === 'avatar'}
             >
               <span className="swap-icon">
@@ -1076,7 +1088,7 @@ function App() {
               {removedWidgets.length === Object.keys(widgetTitles).length && (
                 <div className="empty-widget-grid">
                   <button type="button" className="button subtle" onClick={(event) => openSettings(event, 'other')}>
-                    <Plus size={16} /> Додати віджет
+                    <Plus size={16} /> {t('widget.add')}
                   </button>
                 </div>
               )}
@@ -1097,7 +1109,7 @@ function App() {
             className="widget-dock"
             role="group"
             inert={Boolean(boardPreviewId)}
-            aria-label="Згорнуті віджети"
+            aria-label={t('widget.dockLabel')}
             {...widgetMenuEvents}
           >
             {collapsed.map((id) => (
@@ -1105,7 +1117,7 @@ function App() {
                 key={id}
                 className="dock-item"
                 data-widget={id}
-                aria-label={`Розгорнути ${id === 'timeline' ? 'розклад' : 'замітки'}`}
+                aria-label={id === 'timeline' ? t('widget.expandTimeline') : t('widget.expandNotes')}
                 onPointerEnter={(event) => {
                   if (event.pointerType === 'mouse' && !widgetMenu) setPreview(id);
                 }}
@@ -1116,7 +1128,7 @@ function App() {
                 onClick={() => setCollapsed(id, false)}
               >
                 {id === 'timeline' ? <Clock3 size={17} /> : <FileText size={17} />}
-                <span>{widgetTitles[id]}</span>
+                <span>{t(widgetTitles[id])}</span>
               </button>
             ))}
           </div>
@@ -1136,32 +1148,32 @@ function App() {
       {widgetMenu && widgetMenu.boardId === boardId && !boardPreviewId && !dialog && (
         <WidgetContextMenu
           key={widgetMenu.key}
-          title={`Дії з віджетом «${widgetTitles[widgetMenu.widget]}»`}
+          title={t('widget.actionsFor', { name: t(widgetTitles[widgetMenu.widget]) })}
           x={widgetMenu.x}
           y={widgetMenu.y}
           anchor={widgetMenu.anchor}
           onClose={() => setWidgetMenu((current) => current === widgetMenu ? undefined : current)}
           actions={[...(collapsed.includes(widgetMenu.widget) ? [{
-            label: 'Розгорнути',
+            label: t('widget.expand'),
             icon: PanelLeftOpen,
             run: () => setCollapsed(widgetMenu.widget, false, undefined, widgetMenu.keyboard),
           }] : [{
-            label: 'Згорнути',
+            label: t('widget.collapse'),
             icon: PanelLeftClose,
             run: () => setCollapsed(widgetMenu.widget, true, undefined, widgetMenu.keyboard),
           }, ...(tiling.tiles.size > 1 ? [
             {
-              label: 'Поміняти місцями',
+              label: t('widget.swap'),
               icon: ArrowLeftRight,
               run: swapWidgets,
             },
             ...(canSplitSideBySide('timeline', 'notes', canvasSize.width) ? [{
-              label: verticalTiles ? 'Розмістити поруч' : 'Розмістити один під одним',
+              label: verticalTiles ? t('widget.placeSideBySide') : t('widget.stackVertically'),
               icon: verticalTiles ? Columns2 : Rows2,
               run: changeTileAxis,
             }] : []),
           ] : [])]), {
-            label: 'Видалити з дошки',
+            label: t('widget.remove'),
             icon: Trash2,
             danger: true,
             run: () => setWidgetRemoved(widgetMenu.widget, true, widgetMenu.keyboard),
@@ -1172,7 +1184,7 @@ function App() {
       <nav
         ref={boardSwitcher}
         className="board-switcher"
-        aria-label="Дошки"
+        aria-label={t('board.boards')}
         onPointerEnter={(event) => {
           if (event.pointerType === 'mouse' && !boardsOpen) {
             boardWheelDelta.current = 0;
@@ -1257,7 +1269,7 @@ function App() {
           </div>
           <button
             className="board-add"
-            aria-label="Нова дошка"
+            aria-label={t('board.new')}
             onClick={() => {
               setBoardsOpen(undefined);
               setDialog('board');
@@ -1270,7 +1282,7 @@ function App() {
 
       {dialog === 'task' && (
         <Modal
-          title={task ? 'Редагувати завдання' : 'Нове завдання'}
+          title={task ? t('task.edit') : t('task.new')}
           close={() => setDialog(null)}
         >
           <TaskForm
@@ -1291,7 +1303,7 @@ function App() {
               });
             }}
             remove={() => {
-              if (task && confirm('Видалити завдання?'))
+              if (task && confirm(t('task.confirmDelete')))
                 void act(() => api('/tasks/' + task.id, 'DELETE')).then(
                   (ok) => {
                     if (ok) setDialog(null);
@@ -1302,7 +1314,7 @@ function App() {
         </Modal>
       )}
       {dialog === 'board' && (
-        <Modal title="Нова дошка" close={() => setDialog(null)}>
+        <Modal title={t('board.new')} close={() => setDialog(null)}>
           <form
             className="form"
             onSubmit={(event) => {
@@ -1323,11 +1335,11 @@ function App() {
             }}
           >
             <label>
-              Назва дошки
+              {t('board.name')}
               <input name="title" maxLength={100} required autoFocus />
             </label>
             <div className="modal-actions">
-              <button className="button primary">Створити</button>
+              <button className="button primary">{t('common.create')}</button>
             </div>
           </form>
         </Modal>
@@ -1335,7 +1347,7 @@ function App() {
       {dialog === 'settings' && settingsAnchor && (
         <Popover
           key={settingsAnchor.key}
-          title="Налаштування"
+          title={t('settings.title')}
           anchor={settingsAnchor.element}
           toggle={settingsAnchor.from === 'other' ? settingsButton.current : undefined}
           onClosing={() => setSettingsClosing(true)}
@@ -1347,7 +1359,7 @@ function App() {
             </span>
             <div>
               <strong>Obsidian</strong>
-              <p>Синхронізація папки заміток</p>
+              <p>{t('settings.obsidianSync')}</p>
             </div>
             <button
               className="button primary"
@@ -1360,14 +1372,14 @@ function App() {
                   .catch(report);
               }}
             >
-              Отримати код
+              {t('settings.getCode')}
             </button>
           </div>
           {pairCode && (
             <p className="pair-code">
-              Адреса <code>{location.origin}</code>
+              {t('settings.address')} <code>{location.origin}</code>
               <br />
-              Код <code>{pairCode}</code>
+              {t('settings.code')} <code>{pairCode}</code>
             </p>
           )}
           {canUsePush && (
@@ -1376,15 +1388,15 @@ function App() {
                 <Bell size={17} />
               </span>
               <div>
-                <strong>Сповіщення браузера</strong>
-                <p>Для завдань Assist</p>
+                <strong>{t('settings.notifications')}</strong>
+                <p>{t('settings.notificationsFor')}</p>
               </div>
               <button
                 className="button subtle"
                 disabled={pushActive}
                 onClick={enablePush}
               >
-                {pushActive ? 'Увімкнено' : 'Увімкнути'}
+                {pushActive ? t('settings.enabled') : t('settings.enable')}
               </button>
             </div>
           )}
@@ -1393,12 +1405,12 @@ function App() {
               <span className="tile-icon lavender">
                 <LayoutGrid size={17} />
               </span>
-              <div><strong>Додати віджет</strong></div>
+              <div><strong>{t('widget.add')}</strong></div>
               <div className="tile-settings-actions">
                 {removedWidgets.map((id) => (
                   <button type="button" className="button subtle" key={id}
                     onClick={() => setWidgetRemoved(id, false, true)}>
-                    <Plus size={15} /> {widgetTitles[id]}
+                    <Plus size={15} /> {t(widgetTitles[id])}
                   </button>
                 ))}
               </div>
@@ -1409,17 +1421,17 @@ function App() {
               <LayoutGrid size={17} />
             </span>
             <div>
-              <strong>Розміщення віджетів</strong>
+              <strong>{t('settings.layout')}</strong>
               <p>
-                {verticalTiles ? 'Вертикальне' : 'Горизонтальне'}
+                {verticalTiles ? t('settings.vertical') : t('settings.horizontal')}
               </p>
             </div>
             <div className="tile-settings-actions">
               <button className="button subtle" disabled={!board} onClick={changeTileAxis}>
-                Змінити напрям
+                {t('settings.changeDirection')}
               </button>
               <button className="button subtle" disabled={!board} onClick={swapWidgets}>
-                Поміняти місцями
+                {t('widget.swap')}
               </button>
             </div>
           </div>}
@@ -1442,7 +1454,7 @@ function App() {
                 }
               }}
             >
-              <LogOut size={15} /> Вийти
+              <LogOut size={15} /> {t('settings.signOut')}
             </button>
           </div>
         </Popover>
@@ -1452,7 +1464,7 @@ function App() {
           {message}
           <button
             className="icon-button quiet"
-            aria-label="Закрити повідомлення"
+            aria-label={t('toast.close')}
             onClick={() => setMessage('')}
           >
             <X size={16} />

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './loader.css';
+import { useT } from './i18n';
 
 const riseMs = 450;
 const fallMs = 350; // exit relax duration
@@ -150,6 +151,7 @@ const getDots = () => (cachedDots ??= buildDots());
 
 /** Full-screen loading overlay. Shown as soon as `active`, then kept until the mark has formed. */
 export function Loader({ active }: { active: boolean }) {
+  const t = useT();
   const [phase, setPhase] = useState<Phase>(active ? 'in' : 'hidden');
   const canvas = useRef<HTMLCanvasElement>(null);
   const timeline = useRef({
@@ -258,7 +260,7 @@ export function Loader({ active }: { active: boolean }) {
 
   if (!visible) return null;
   return (
-    <div className="loader" data-phase={phase} role="status" aria-label="Завантаження">
+    <div className="loader" data-phase={phase} role="status" aria-label={t('loader.label')}>
       <canvas ref={canvas} className="loader-canvas" />
     </div>
   );

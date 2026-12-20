@@ -32,6 +32,7 @@ import { lockUser } from './locks.js';
 import { credentials, hashPassword, limitPasswordRequest, verifyPassword } from './passwords.js';
 import { minimumPasswordLength } from '../shared/passwordPolicy.js';
 import type { GoogleAuthResult } from '../shared/googleAuth.js';
+import { fail, isLang, langOf } from './messages.js';
 
 await init();
 const app = Fastify({
@@ -69,7 +70,7 @@ async function current(req: any) {
 async function requireUser(req: any, reply: any) {
   const user = await current(req);
   if (!user) {
-    reply.code(401).send({ error: 'Потрібен вхід до акаунта.' });
+    reply.code(401).send(fail(req, 'signInRequired'));
     return null;
   }
   return user;
@@ -96,7 +97,7 @@ app.addHook('onRequest', async (req, reply) => {
   if (['POST', 'PATCH', 'DELETE', 'PUT'].includes(req.method)) {
     const origin = req.headers.origin;
     if (origin && origin !== appUrl)
-      return reply.code(403).send({ error: 'Джерело запиту недозволене.' });
+      return reply.code(403).send(fail(req, 'originRejected'));
   }
 });
 app.addHook('preHandler', async (req: any) => {
@@ -124,12 +125,12 @@ for (const mode of ['register', 'login'] as const) {
     reply.header('Cache-Control', 'no-store');
     const input = credentials(req.body);
     if (!input)
-      return reply.code(400).send({ error: 'Некоректна пошта або пароль. Максимальна довжина пароля 128 символів.' });
+      return reply.code(400).send(fail(req, 'badCredentials'));
     if (mode === 'register' && [...input.password].length < minimumPasswordLength)
-      return reply.code(400).send({ error: `Мінімальна довжина пароля ${minimumPasswordLength} символів.` });
+      return reply.code(400).send(fail(req, 'passwordTooShort', { min: minimumPasswordLength }));
     const attempt = limitPasswordRequest(req.ip, input.subject);
     if ('retryAfter' in attempt)
-      return reply.header('Retry-After', attempt.retryAfter).code(429).send({ error: 'Забагато спроб. Доступ тимчасово обмежено.' });
+      return reply.header('Retry-After', attempt.retryAfter).code(429).send(fail(req, 'tooManyAttempts'));
 
     try {
       const profile = req.body as Record<string, unknown>;
@@ -139,12 +140,13 @@ for (const mode of ['register', 'login'] as const) {
           email: input.email,
           name: name || input.email.split('@')[0].slice(0, 80),
           passwordHash: await hashPassword(input.password),
+          lang: langOf(req),
         })
         : await userBySubject(input.subject);
       if (mode === 'register' && !user)
-        return reply.code(409).send({ error: 'Акаунт із цією поштою вже існує.' });
+        return reply.code(409).send(fail(req, 'accountExists'));
       if (mode === 'login' && !await verifyPassword(input.password, user?.passwordHash))
-        return reply.code(401).send({ error: 'Неправильна пошта або пароль.' });
+        return reply.code(401).send(fail(req, 'wrongCredentials'));
       attempt.succeed();
       await login(req, reply, user);
       return reply.code(mode === 'register' ? 201 : 200).send(sessionInfo(user));
@@ -157,9 +159,9 @@ const oauthCookie = { ...cookieOpts, path: googleCallbackPath, maxAge: 600 };
 const oauthClear = { ...cookieOpts, path: googleCallbackPath };
 const googleResult = (result: GoogleAuthResult) => '/?google-auth=' + result;
 
-app.get('/auth/google', async (_req, reply) => {
+app.get('/auth/google', async (req, reply) => {
   if (!googleEnabled)
-    return reply.code(503).send({ error: 'Вхід через Google не налаштовано.' });
+    return reply.code(503).send(fail(req, 'googleDisabled'));
   const state = randomBytes(24).toString('base64url');
   reply.header('Cache-Control', 'no-store').setCookie('oauth_login_state', state, oauthCookie);
   return reply.redirect(authUrl(state));
@@ -247,9 +249,9 @@ for (const kind of ['boards', 'tasks', 'notes']) {
       ...clean(kind, b),
     };
     if (!valid(kind, record))
-      return reply.code(400).send({ error: 'Некоректні дані.' });
+      return reply.code(400).send(fail(req, 'invalidData'));
     if (kind !== 'boards' && !(await get(u.id, 'boards', record.boardId)))
-      return reply.code(404).send({ error: 'Дошку не знайдено.' });
+      return reply.code(404).send(fail(req, 'boardNotFound'));
     await put(u.id, kind, record);
     return record;
   });
@@ -257,25 +259,25 @@ for (const kind of ['boards', 'tasks', 'notes']) {
     const u = await requireUser(req, reply);
     if (!u) return;
     const old = await get(u.id, kind, req.params.id);
-    if (!old) return reply.code(404).send({ error: 'Запис не знайдено.' });
+    if (!old) return reply.code(404).send(fail(req, 'recordNotFound'));
     const record = { ...old, ...clean(kind, req.body || {}) };
     if (!valid(kind, record))
-      return reply.code(400).send({ error: 'Некоректні дані.' });
+      return reply.code(400).send(fail(req, 'invalidData'));
     if (kind !== 'boards' && !(await get(u.id, 'boards', record.boardId)))
-      return reply.code(404).send({ error: 'Дошку не знайдено.' });
+      return reply.code(404).send(fail(req, 'boardNotFound'));
     if (kind === 'notes') {
       if (
         req.body?.revision !== undefined &&
         req.body.revision !== old.revision
       )
-        return reply.code(409).send({ error: 'Дані вже змінено.', note: old });
+        return reply.code(409).send({ ...fail(req, 'changed'), note: old });
       record.revision = (old.revision || 0) + 1;
     }
     if (kind === 'notes') {
       if (!(await comparePut(u.id, kind, old.id, old, record)))
         return reply
           .code(409)
-          .send({ error: 'Дані вже змінено.', note: await get(u.id, kind, old.id) });
+          .send({ ...fail(req, 'changed'), note: await get(u.id, kind, old.id) });
     } else await put(u.id, kind, record);
     return record;
   });
@@ -283,7 +285,7 @@ for (const kind of ['boards', 'tasks', 'notes']) {
     const u = await requireUser(req, reply);
     if (!u) return;
     const old = await get(u.id, kind, req.params.id);
-    if (!old) return reply.code(404).send({ error: 'Запис не знайдено.' });
+    if (!old) return reply.code(404).send(fail(req, 'recordNotFound'));
     if (kind === 'boards')
       for (const k of ['tasks', 'notes'])
         for (const x of await list(u.id, k))
@@ -298,9 +300,10 @@ app.patch('/api/preferences', async (req: any, reply) => {
   try {
     new Intl.DateTimeFormat('en', { timeZone: req.body?.timeZone });
   } catch {
-    return reply.code(400).send({ error: 'Некоректний часовий пояс.' });
+    return reply.code(400).send(fail(req, 'invalidTimeZone'));
   }
   u.timeZone = req.body.timeZone;
+  if (isLang(req.body.lang)) u.lang = req.body.lang;
   await saveUser(u.id, u);
   return {};
 });
@@ -309,7 +312,7 @@ app.post('/api/push', async (req: any, reply) => {
   if (!u) return;
   const s = req.body;
   if (!s?.endpoint || !s?.keys?.p256dh || !s?.keys?.auth)
-    return reply.code(400).send({ error: 'Некоректна підписка на сповіщення.' });
+    return reply.code(400).send(fail(req, 'invalidSubscription'));
   try {
     const endpoint = new URL(s.endpoint);
     if (
@@ -326,7 +329,7 @@ app.post('/api/push', async (req: any, reply) => {
     )
       throw new Error();
   } catch {
-    return reply.code(400).send({ error: 'Некоректна адреса для сповіщень.' });
+    return reply.code(400).send(fail(req, 'invalidPushEndpoint'));
   }
   await put(u.id, 'subscriptions', { id: hash(s.endpoint), subscription: s });
   return {};
@@ -335,7 +338,7 @@ app.post('/api/obsidian/pair', async (req: any, reply) => {
   const u = await requireUser(req, reply);
   if (!u) return;
   const b = await get(u.id, 'boards', req.body?.boardId);
-  if (!b) return reply.code(404).send({ error: 'Дошку не знайдено.' });
+  if (!b) return reply.code(404).send(fail(req, 'boardNotFound'));
   const code = randomBytes(6).toString('hex').toUpperCase();
   await db.query(
     'INSERT INTO pair_codes (code,user_id,board_id,expires) VALUES ($1,$2,$3,$4)',
@@ -350,7 +353,7 @@ app.post('/api/obsidian/claim', async (req: any, reply) => {
   ]);
   const p = r.rows[0];
   if (!p || Number(p.expires) < Date.now())
-    return reply.code(400).send({ error: 'Код підключення недійсний або прострочений.' });
+    return reply.code(400).send(fail(req, 'invalidPairCode'));
   const token = randomBytes(32).toString('base64url');
   await db.query(
     'INSERT INTO devices (token,user_id,board_id) VALUES ($1,$2,$3)',
@@ -364,7 +367,7 @@ async function device(req: any, reply: any) {
     hash(token),
   ]);
   if (!r.rows[0]) {
-    reply.code(401).send({ error: 'Пристрій не підтверджено.' });
+    reply.code(401).send(fail(req, 'deviceNotConfirmed'));
     return null;
   }
   return r.rows[0];
@@ -389,7 +392,7 @@ app.post('/api/obsidian/notes', async (req: any, reply) => {
     revision: 1,
   };
   if (!valid('notes', n))
-    return reply.code(400).send({ error: 'Некоректні дані замітки.' });
+    return reply.code(400).send(fail(req, 'invalidNote'));
   return put(d.user_id, 'notes', n);
 });
 app.patch('/api/obsidian/notes/:id', async (req: any, reply) => {
@@ -397,9 +400,9 @@ app.patch('/api/obsidian/notes/:id', async (req: any, reply) => {
   if (!d) return;
   const n = await get(d.user_id, 'notes', req.params.id);
   if (!n || n.boardId !== d.board_id)
-    return reply.code(404).send({ error: 'Запис не знайдено.' });
+    return reply.code(404).send(fail(req, 'recordNotFound'));
   if (n.revision !== req.body?.revision)
-    return reply.code(409).send({ error: 'Дані вже змінено.', note: n });
+    return reply.code(409).send({ ...fail(req, 'changed'), note: n });
   const updated = {
     ...n,
     title: req.body.title,
@@ -407,11 +410,11 @@ app.patch('/api/obsidian/notes/:id', async (req: any, reply) => {
     revision: n.revision + 1,
   };
   if (!valid('notes', updated))
-    return reply.code(400).send({ error: 'Некоректні дані замітки.' });
+    return reply.code(400).send(fail(req, 'invalidNote'));
   if (!(await comparePut(d.user_id, 'notes', n.id, n, updated)))
     return reply
       .code(409)
-      .send({ error: 'Дані вже змінено.', note: await get(d.user_id, 'notes', n.id) });
+      .send({ ...fail(req, 'changed'), note: await get(d.user_id, 'notes', n.id) });
   return updated;
 });
 app.delete('/api/obsidian/notes/:id', async (req: any, reply) => {
@@ -419,13 +422,13 @@ app.delete('/api/obsidian/notes/:id', async (req: any, reply) => {
   if (!d) return;
   const n = await get(d.user_id, 'notes', req.params.id);
   if (!n || n.boardId !== d.board_id)
-    return reply.code(404).send({ error: 'Запис не знайдено.' });
+    return reply.code(404).send(fail(req, 'recordNotFound'));
   if (Number(req.query?.revision) !== n.revision)
-    return reply.code(409).send({ error: 'Дані вже змінено.', note: n });
+    return reply.code(409).send({ ...fail(req, 'changed'), note: n });
   if (!(await compareRemove(d.user_id, 'notes', n.id, n)))
     return reply
       .code(409)
-      .send({ error: 'Дані вже змінено.', note: await get(d.user_id, 'notes', n.id) });
+      .send({ ...fail(req, 'changed'), note: await get(d.user_id, 'notes', n.id) });
   return {};
 });
 const dist = resolve('dist/client');
@@ -433,7 +436,7 @@ if (existsSync(dist)) {
   await app.register(fastifyStatic, { root: dist });
   app.setNotFoundHandler((req, reply) =>
     req.url.startsWith('/api/')
-      ? reply.code(404).send({ error: 'Запис не знайдено.' })
+      ? reply.code(404).send(fail(req, 'recordNotFound'))
       : reply.sendFile('index.html'),
   );
 }

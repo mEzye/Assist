@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { isLang, message } from './messages.js';
 import { PGlite } from '@electric-sql/pglite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -204,7 +205,7 @@ export async function createUser(subject: string, profile: Record<string, unknow
     );
     if (!result.rows.length) return null;
     await tx.query('INSERT INTO records (id,user_id,kind,data) VALUES ($1,$2,$3,$4)', [
-      id(), uid, 'boards', seal({ title: 'Сьогодні', color: '#7c8cf8' }),
+      id(), uid, 'boards', seal({ title: message(isLang(profile.lang) ? profile.lang : 'en', 'defaultBoard'), color: '#7c8cf8' }),
     ]);
     return { ...data, id: uid };
   });

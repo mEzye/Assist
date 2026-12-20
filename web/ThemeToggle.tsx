@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { MouseEvent } from 'react';
 import { ThemeIcon } from './ThemeIcon';
+import { useT } from './i18n';
 
 export function ThemeToggle({ dark, onChange }: { dark: boolean; onChange: (dark: boolean) => void }) {
+  const t = useT();
   const root = document.documentElement;
   const [phase, setPhase] = useState(false);
   useEffect(() => setPhase(false), [dark]);
-  const label = dark ? 'Увімкнути світлу тему' : 'Увімкнути темну тему';
+  const label = dark ? t('theme.toLight') : t('theme.toDark');
 
   function toggle(event: MouseEvent<HTMLButtonElement>) {
     if (root.hasAttribute('data-theme-transition')) return;

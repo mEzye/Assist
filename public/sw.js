@@ -3,7 +3,7 @@ self.addEventListener('push', (event) => {
   const message = event.data.json();
   event.waitUntil(
     self.registration.showNotification(message.title || 'Assist', {
-      body: message.body || 'Заплановане нагадування',
+      body: message.body || 'Scheduled reminder',
       icon: '/assist.svg',
       tag: message.tag,
       data: { url: message.url || '/' },

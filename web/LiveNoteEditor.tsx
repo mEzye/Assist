@@ -7,6 +7,7 @@ import type { ViewUpdate } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { translate, useLang } from './i18n';
 
 const external = Annotation.define<boolean>();
 const hide = Decoration.replace({});
@@ -34,7 +35,7 @@ class CheckBox extends WidgetType {
     input.className = 'note-md-checkbox';
     input.checked = this.checked;
     input.disabled = this.disabled;
-    input.setAttribute('aria-label', 'Пункт списку замітки');
+    input.setAttribute('aria-label', translate('note.listItem'));
     input.addEventListener('change', () => {
       const mark = view.state.doc.sliceString(this.from, this.from + 3);
       if (view.state.readOnly || !/^\[[ xX]\]$/.test(mark)) return;
@@ -152,6 +153,7 @@ export function LiveNoteEditor({ body, source, readOnly, editor, onChange }: {
   callback.current = onChange;
   const preview = useRef(new Compartment());
   const writable = useRef(new Compartment());
+  const lang = useLang();
 
   useLayoutEffect(() => {
     const view = new EditorView({
@@ -162,7 +164,7 @@ export function LiveNoteEditor({ body, source, readOnly, editor, onChange }: {
         EditorView.lineWrapping,
         preview.current.of(source ? [] : liveMarkdown),
         writable.current.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
-        EditorView.contentAttributes.of({ 'aria-label': 'Текст замітки в Markdown', spellcheck: 'true', autocapitalize: 'sentences' }),
+        EditorView.contentAttributes.of({ 'aria-label': translate('note.editorLabel'), spellcheck: 'true', autocapitalize: 'sentences' }),
         EditorState.changeFilter.of((tr) => !tr.docChanged || tr.newDoc.length <= 500000 || tr.newDoc.length < tr.startState.doc.length || tr.annotation(external) === true),
         EditorView.updateListener.of((update) => {
           if (update.docChanged && !update.transactions.some((tr) => tr.annotation(external)))
@@ -173,6 +175,14 @@ export function LiveNoteEditor({ body, source, readOnly, editor, onChange }: {
     editor.current = view;
     return () => { editor.current = null; view.destroy(); };
   }, []);
+
+  // Labels are set once when the editor is created; refresh them when the language changes.
+  useLayoutEffect(() => {
+    const view = editor.current;
+    if (!view) return;
+    view.contentDOM.setAttribute('aria-label', translate('note.editorLabel'));
+    view.contentDOM.querySelectorAll('.note-md-checkbox').forEach((box) => box.setAttribute('aria-label', translate('note.listItem')));
+  }, [lang, editor]);
 
   useLayoutEffect(() => {
     const view = editor.current;

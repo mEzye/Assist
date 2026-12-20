@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Check,
@@ -20,13 +20,9 @@ import {
 import type { Task } from './model';
 import type { TileRect } from './tiles';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
+import { useLang, useT } from './i18n';
 
 const HOURS = Array.from({ length: 24 }, (_, index) => index);
-const dayFormat = new Intl.DateTimeFormat('uk', {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-});
 
 export function Timeline({
   date,
@@ -53,6 +49,16 @@ export function Timeline({
   compact?: boolean;
   tile?: TileRect;
 }) {
+  const t = useT();
+  const lang = useLang();
+  const dayFormat = useMemo(
+    () => new Intl.DateTimeFormat(lang === 'uk' ? 'uk' : 'en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    }),
+    [lang],
+  );
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{
     task: Task;
@@ -88,8 +94,8 @@ export function Timeline({
   const importedDateOnly = withoutTime.filter((task) => task.googleId);
   const allDay = withoutTime.filter((task) => !task.googleId);
   const dayGroups = [
-    ...(allDay.length || !importedDateOnly.length ? [{ label: 'На весь день', items: allDay }] : []),
-    ...(importedDateOnly.length ? [{ label: 'Без часу', items: importedDateOnly }] : []),
+    ...(allDay.length || !importedDateOnly.length ? [{ label: t('timeline.allDay'), items: allDay }] : []),
+    ...(importedDateOnly.length ? [{ label: t('timeline.noTime'), items: importedDateOnly }] : []),
   ];
   const backlog = tasks.filter((task) => task.date === null);
 
@@ -207,14 +213,14 @@ export function Timeline({
   }
 
   return (
-    <section className="panel timeline" data-widget="timeline" aria-label="Таймлайн" style={tile}>
+    <section className="panel timeline" data-widget="timeline" aria-label={t('timeline.label')} style={tile}>
       {onCollapse && (
-        <WidgetCollapseStrip label="Згорнути розклад" onCollapse={onCollapse} />
+        <WidgetCollapseStrip label={t('timeline.collapse')} onCollapse={onCollapse} />
       )}
       <div className="panel-head">
         <div className="panel-title">
           <div>
-            <h2>Розклад дня</h2>
+            <h2>{t('timeline.title')}</h2>
             <p>{dayFormat.format(localDate(date))}</p>
           </div>
         </div>
@@ -222,21 +228,21 @@ export function Timeline({
           <div className="actions">
             <button
               className="icon-button"
-              aria-label="Попередній день"
+              aria-label={t('timeline.previousDay')}
               onClick={() => setDate(moveDay(date, -1))}
             >
               <ChevronLeft size={17} />
             </button>
             <button
               className="icon-button"
-              aria-label="Наступний день"
+              aria-label={t('timeline.nextDay')}
               onClick={() => setDate(moveDay(date, 1))}
             >
               <ChevronRight size={17} />
             </button>
             <button
               className="button primary now-button"
-              aria-label="Повернутися до поточного часу"
+              aria-label={t('timeline.nowAria')}
               aria-pressed={follow && isToday}
               onClick={() => {
                 setDate(today);
@@ -244,11 +250,11 @@ export function Timeline({
                 center(minutes);
               }}
             >
-              <LocateFixed size={15} /> Зараз
+              <LocateFixed size={15} /> {t('timeline.now')}
             </button>
             <button
               className="icon-button"
-              aria-label="Нове завдання"
+              aria-label={t('timeline.newTask')}
               onClick={() => {
                 setFollow(false);
                 onAdd();
@@ -268,7 +274,7 @@ export function Timeline({
                 <button
                   className={'checkbox' + (task.done ? ' checked' : '')}
                   aria-label={
-                    task.done ? 'Позначити невиконаним' : 'Позначити виконаним'
+                    task.done ? t('timeline.markUndone') : t('timeline.markDone')
                   }
                   onClick={() => onToggle(task)}
                 >
@@ -283,7 +289,7 @@ export function Timeline({
               </div>
             ))}
             {items.length === 0 && (
-              <span className="muted small">Немає завдань</span>
+              <span className="muted small">{t('timeline.noTasks')}</span>
             )}
           </div>
         </div>
@@ -292,7 +298,7 @@ export function Timeline({
         className={'timeline-view' + (panning ? ' panning' : '')}
         ref={viewport}
         tabIndex={compact ? undefined : 0}
-        aria-label="Часова шкала"
+        aria-label={t('timeline.scale')}
         onPointerDown={(event) => {
           if (
             compact ||
@@ -394,7 +400,7 @@ export function Timeline({
       </div>
       {!compact && backlog.length > 0 && (
         <div className="backlog">
-          <span className="section-label">Без дати</span>
+          <span className="section-label">{t('timeline.noDate')}</span>
           {backlog.map((task) => (
             <button
               className="button subtle schedule-source"

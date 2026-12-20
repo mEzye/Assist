@@ -1,3 +1,5 @@
+import { useT } from './i18n';
+
 export function WidgetCollapseStrip({
   label,
   onCollapse,
@@ -5,12 +7,13 @@ export function WidgetCollapseStrip({
   label: string;
   onCollapse: () => void;
 }) {
+  const t = useT();
   return (
     <button
       type="button"
       className="collapse-widget"
       aria-label={label}
-      title="Подвійне натискання або кидок уліво згортає віджет"
+      title={t('widget.collapseHint')}
       onClick={(event) => {
         if (event.detail === 0) onCollapse();
       }}

@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm';
 import { Check, Clock3 } from 'lucide-react';
 import { readingBody } from './notePresentation';
 import type { Note, Task } from './model';
+import { useT } from './i18n';
 
 export default function NotePreview({ note, tasks, onTask, renderTimeline }: {
   note: Note;
@@ -12,8 +13,9 @@ export default function NotePreview({ note, tasks, onTask, renderTimeline }: {
   onTask: (task: Task) => void;
   renderTimeline: (date: string, boardId: string) => ReactNode;
 }) {
+  const t = useT();
   return (
-    <article className="note-preview" aria-label="Перегляд Markdown">
+    <article className="note-preview" aria-label={t('note.markdownPreview')}>
       <div className="markdown">
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
           pre({ children }) {
@@ -28,7 +30,7 @@ export default function NotePreview({ note, tasks, onTask, renderTimeline }: {
                       {task.done ? <Check size={15} /> : <Clock3 size={15} />}
                       <span>{task.title}</span>
                     </button>
-                  ) : <span className="muted">Завдання недоступне</span>;
+                  ) : <span className="muted">{t('note.taskUnavailable')}</span>;
                 }
                 if (block.type === 'timeline' && typeof block.date === 'string' &&
                     (block.date === 'today' || /^\d{4}-\d{2}-\d{2}$/.test(block.date)))
@@ -40,7 +42,7 @@ export default function NotePreview({ note, tasks, onTask, renderTimeline }: {
             return <pre>{children}</pre>;
           },
         }}>
-          {note.body.trim() ? readingBody(note) : '*Порожня замітка*'}
+          {note.body.trim() ? readingBody(note) : `*${t('note.empty')}*`}
         </ReactMarkdown>
       </div>
     </article>

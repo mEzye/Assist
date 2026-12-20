@@ -153,9 +153,15 @@ button,
   color: var(--accent-ink);
 }
 .top-settings,
-.theme-toggle {
+.theme-toggle,
+.lang-toggle {
   width: 34px;
   height: 34px;
+}
+.lang-toggle {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
 }
 /* Header trigger glyph that crossfades to an x while its popover is open. */
 .swap-icon {
@@ -1798,6 +1804,7 @@ textarea {
 }
 .entry-header {
   display: flex;
+  gap: 4px;
   align-items: center;
   position: relative;
   z-index: 1;

@@ -1,3 +1,4 @@
+import { currentLang, translate } from './i18n';
 export type Board = {
   id: string;
   title: string;
@@ -52,18 +53,20 @@ export async function api<T>(
   try {
     response = await fetch('/api' + path, {
       method,
-      headers:
-        data === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: {
+        'X-Assist-Lang': currentLang(),
+        ...(data === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
       body: data === undefined ? undefined : JSON.stringify(data),
     });
   } catch {
-    throw new Error("Немає з'єднання із сервером.");
+    throw new Error(translate('api.offline'));
   }
   const result = await response.json().catch(() => null);
   if (!response.ok) {
     const message = typeof result?.error === 'string' && result.statusCode === undefined
       ? result.error
-      : response.status >= 500 ? 'Помилка сервера.' : 'Запит не виконано.';
+      : response.status >= 500 ? translate('api.serverError') : translate('api.failed');
     throw new ApiError(response.status, message);
   }
   return result as T;

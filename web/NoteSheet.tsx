@@ -5,6 +5,7 @@ import type { EditorView } from '@codemirror/view';
 import { LiveNoteEditor, toggleNoteList, toggleNoteStyle } from './LiveNoteEditor';
 import { readingBody } from './notePresentation';
 import type { Note, Task } from './model';
+import { useT } from './i18n';
 
 const NotePreview = lazy(() => import('./NotePreview'));
 
@@ -22,6 +23,7 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
   onTask: (task: Task) => void;
   renderTimeline: (date: string, boardId: string) => ReactNode;
 }) {
+  const t = useT();
   const [showPreview, setShowPreview] = useState(false);
   const [source, setSource] = useState(false);
   const [showTools, setShowTools] = useState(false);
@@ -44,9 +46,9 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
           <div className="note-form">
             {showTitle && <input
               className="note-title-input"
-              aria-label="Назва замітки"
+              aria-label={t('note.titleLabel')}
               value={note.title}
-              placeholder="Назва замітки"
+              placeholder={t('note.titleLabel')}
               required
               maxLength={500}
               autoFocus={rename}
@@ -64,24 +66,24 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
               <div className="note-conflict" role="alert">
                 {error === 'conflict' ? (
                   <>
-                    <p>Замітка змінилася в іншому вікні або в Obsidian. Локальні зміни залишилися в редакторі.</p>
+                    <p>{t('note.conflict')}</p>
                     <button type="button" className="button subtle" onClick={onCopy} disabled={busy || !note.title.trim()}>
-                      Зберегти копію
+                      {t('note.saveCopy')}
                     </button>
                   </>
                 ) : error === 'title' ? (
-                  <p>Для збереження замітки потрібна назва.</p>
+                  <p>{t('note.titleRequired')}</p>
                 ) : (
                   <>
-                    <p>Не вдалося зберегти замітку.</p>
-                    <button type="button" className="button subtle" onClick={onRetry} disabled={busy}>Повторити збереження</button>
+                    <p>{t('note.saveFailed')}</p>
+                    <button type="button" className="button subtle" onClick={onRetry} disabled={busy}>{t('note.retrySave')}</button>
                   </>
                 )}
               </div>
             )}
           </div>
         {showPreview && (
-          <Suspense fallback={<p className="note-load" role="status">Завантаження перегляду…</p>}>
+          <Suspense fallback={<p className="note-load" role="status">{t('note.previewLoading')}</p>}>
             <NotePreview note={note} tasks={tasks} onTask={onTask} renderTimeline={renderTimeline} />
           </Suspense>
         )}
@@ -89,7 +91,7 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
       <div className="note-actions">
         {showTools && (
           <div className="note-inserts">
-            <button type="button" className="icon-button" aria-label="Змінити назву замітки" title="Змінити назву замітки" disabled={busy} onClick={() => {
+            <button type="button" className="icon-button" aria-label={t('note.rename')} title={t('note.rename')} disabled={busy} onClick={() => {
               const title = editor.current?.dom.closest('.note-sheet')?.querySelector<HTMLInputElement>('.note-title-input');
               if (title) title.focus();
               else {
@@ -100,29 +102,29 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
               <Type size={16} />
             </button>
             <button type="button" className="button subtle" disabled={busy} onClick={() => insert({ type: 'timeline', date: 'today' })}>
-              <Clock3 size={14} /> Розклад
+              <Clock3 size={14} /> {t('note.schedule')}
             </button>
-            <select aria-label="Вставити завдання" value="" disabled={busy || !tasks.length} onChange={(event) => {
+            <select aria-label={t('note.insertTask')} value="" disabled={busy || !tasks.length} onChange={(event) => {
               if (event.target.value) insert({ type: 'task', id: event.target.value });
             }}>
-              <option value="">Вставити завдання</option>
+              <option value="">{t('note.insertTask')}</option>
               {tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
             </select>
-            <button type="button" className="icon-button" aria-label="Перегляд Markdown" title="Перегляд Markdown" aria-pressed={showPreview} onClick={() => setShowPreview(!showPreview)}>
+            <button type="button" className="icon-button" aria-label={t('note.markdownPreview')} title={t('note.markdownPreview')} aria-pressed={showPreview} onClick={() => setShowPreview(!showPreview)}>
               <Eye size={16} />
             </button>
-            <button type="button" className="icon-button note-delete" aria-label="Видалити замітку" title="Видалити замітку" onClick={onDelete} disabled={busy || saving}>
+            <button type="button" className="icon-button note-delete" aria-label={t('note.delete')} title={t('note.delete')} onClick={onDelete} disabled={busy || saving}>
               <Trash2 size={16} />
             </button>
           </div>
         )}
-        <div className="note-toolbar" role="group" aria-label="Форматування замітки">
-          <button type="button" aria-label="Жирний текст" title="Жирний текст" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteStyle(editor.current, '**')}><Bold size={17} /></button>
-          <button type="button" aria-label="Курсив" title="Курсив" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteStyle(editor.current, '*')}><Italic size={17} /></button>
-          <button type="button" aria-label="Список" title="Список" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteList(editor.current, false)}><List size={18} /></button>
-          <button type="button" aria-label="Список із прапорцями" title="Список із прапорцями" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteList(editor.current, true)}><ListChecks size={18} /></button>
-          <button type="button" aria-label="Розмітка Markdown" title="Розмітка Markdown" aria-pressed={source} onClick={() => setSource(!source)}><Code2 size={18} /></button>
-          <button type="button" aria-label="Дії із заміткою" title="Дії із заміткою" aria-expanded={showTools} onClick={() => setShowTools(!showTools)}><Plus size={19} /></button>
+        <div className="note-toolbar" role="group" aria-label={t('note.formatting')}>
+          <button type="button" aria-label={t('note.bold')} title={t('note.bold')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteStyle(editor.current, '**')}><Bold size={17} /></button>
+          <button type="button" aria-label={t('note.italic')} title={t('note.italic')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteStyle(editor.current, '*')}><Italic size={17} /></button>
+          <button type="button" aria-label={t('note.list')} title={t('note.list')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteList(editor.current, false)}><List size={18} /></button>
+          <button type="button" aria-label={t('note.checklist')} title={t('note.checklist')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteList(editor.current, true)}><ListChecks size={18} /></button>
+          <button type="button" aria-label={t('note.markdownSource')} title={t('note.markdownSource')} aria-pressed={source} onClick={() => setSource(!source)}><Code2 size={18} /></button>
+          <button type="button" aria-label={t('note.actions')} title={t('note.actions')} aria-expanded={showTools} onClick={() => setShowTools(!showTools)}><Plus size={19} /></button>
         </div>
       </div>
     </div>
