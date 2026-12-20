@@ -3,3 +3,5 @@ dist/
 .env
 .data/
 *.tsbuildinfo
+CONSTITUTION.md
+AGENT-NOTES.md
