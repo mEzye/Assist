@@ -1,6 +1,7 @@
 .git
 node_modules
 dist
+demo
 .env
 .env.*
 .data

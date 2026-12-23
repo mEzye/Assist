@@ -1,7 +1,6 @@
 # Assist
 
 Boards for everyday tasks, a day timeline and Markdown notes. The web app and background jobs run on a single server.
-(Demo UI style is outdated at this moment)
 
 ![Boards, timeline and notes in Assist](assets/demo.gif)
 
@@ -31,6 +30,10 @@ For frontend development, run the API with `PORT=3001` and `APP_URL=http://local
 ## Obsidian
 
 Run `npm run build:obsidian`, copy the files from `dist/obsidian` into `.obsidian/plugins/assist-sync` in your vault and enable the plugin. In Assist settings, create a link code for the board you want to sync. In the plugin, enter the Assist HTTPS URL, the code and the path to the notes folder in the vault. Back up that folder before the first sync.
+
+## Demo GIF
+
+`npm run demo` records `assets/demo.gif` again. It needs Chrome or Edge, runs on a temporary database and leaves `.data/` alone. The sample data and typed text are in `demo/content.ts`, the recorded steps and their pauses in `demo/scenario.ts`, the playback speed, frame size and rate in `demo/record.ts`.
 
 ## Checks
 

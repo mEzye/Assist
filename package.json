@@ -12,7 +12,8 @@
     "build": "vite build --outDir dist/client",
     "typecheck": "tsc --noEmit",
     "build:obsidian": "mkdir -p dist/obsidian && cp obsidian/main.js obsidian/manifest.json dist/obsidian/",
-    "test": "vitest run"
+    "test": "vitest run",
+    "demo": "npm --prefix demo ci && npm run build && node --import tsx demo/record.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
