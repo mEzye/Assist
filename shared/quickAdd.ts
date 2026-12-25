@@ -13,13 +13,13 @@ export type QuickTask = {
 };
 
 const weekdays = [
-  ['monday', 'понеділок'],
-  ['tuesday', 'вівторок'],
-  ['wednesday', 'середа', 'середу'],
-  ['thursday', 'четвер'],
-  ['friday', "п'ятниця", "п'ятницю"],
-  ['saturday', 'субота', 'суботу'],
-  ['sunday', 'неділя', 'неділю'],
+  ['monday', 'понеділок', 'пн'],
+  ['tuesday', 'вівторок', 'вт'],
+  ['wednesday', 'середа', 'середу', 'ср'],
+  ['thursday', 'четвер', 'чт'],
+  ['friday', "п'ятниця", "п'ятницю", 'пт'],
+  ['saturday', 'субота', 'суботу', 'сб'],
+  ['sunday', 'неділя', 'неділю', 'нд'],
 ];
 
 // A token stands alone: whitespace or the start before it, whitespace, punctuation or the end after it.

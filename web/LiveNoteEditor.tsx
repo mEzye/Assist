@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, Prec } from '@codemirror/state';
 import type { Extension, Range } from '@codemirror/state';
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType } from '@codemirror/view';
 import type { ViewUpdate } from '@codemirror/view';
@@ -10,8 +10,10 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { translate, useLang } from './i18n';
 import { AssistBlock, readAssist } from './AssistBlock';
-import { applyExternal, assistBlocks, blockAt, chipLabel, DateChip, dateMenu, external, guardIds, idStart, leaveBlocks, redraw } from './noteEditorTasks';
+import { applyExternal, assistBlocks, blockAt, chipLabel, DateChip, external, guardIds, idStart, leaveBlocks, redraw, removeCheckbox } from './noteEditorTasks';
 import type { Slot } from './noteEditorTasks';
+import { dateIn, NoteFields, noteFields } from './NoteFields';
+import type { FieldsSlot } from './NoteFields';
 import { dateKey } from './model';
 import type { Task } from './model';
 import { readLine } from '../shared/noteTasks';
@@ -96,9 +98,13 @@ function decorate(view: EditorView, openLine: OpenLine, wasChip: (from: number, 
       }
       if (name === 'QuoteMark') ranges.push(Decoration.line({ class: 'note-md-quote' }).range(line.from));
       if (inlineStyles[name]) ranges.push(Decoration.mark({ class: inlineStyles[name] }).range(from, to));
-      const reveal = active(from, to);
+      // A checkbox stays one while the text is typed: its Markdown shows only with the cursor inside it.
+      const box = name === 'TaskMarker' || name === 'ListMark' ? readLine(line.text, today) : null;
+      const reveal = box
+        ? view.hasFocus && state.selection.ranges.some((range) => range.from < line.from + box.mark + 3 && range.to >= line.from)
+        : active(from, to);
       if (name === 'TaskMarker') {
-        const task = readLine(line.text, today);
+        const task = dateIn(line.text, today);
         const id = idStart(line);
         if (task && id !== null) {
           ranges.push(hide.range(id, line.to));
@@ -112,10 +118,13 @@ function decorate(view: EditorView, openLine: OpenLine, wasChip: (from: number, 
           const typing = view.hasFocus && !wasChip(start, end) &&
             state.selection.ranges.some((range) => range.from <= end && range.to >= start);
           if (!typing) {
-            const chip = Decoration.replace({ widget: new DateChip(chipLabel(task), task.done, (editor) => {
+            const chip = Decoration.replace({ widget: new DateChip(chipLabel(task), task.done, (editor, element) => {
+              // An equal chip keeps its DOM while the line changes, so the line is read at the click.
+              const at = editor.state.doc.lineAt(editor.posAtDOM(element));
+              const now = dateIn(at.text, dateKey());
               // Before the first save there is no task yet: put the cursor after the date.
-              if (task.id && openLine(task.id.value)) return;
-              editor.dispatch({ selection: { anchor: end } });
+              if (now?.id && openLine(now.id.value)) return;
+              editor.dispatch({ selection: { anchor: at.from + (now?.token?.to ?? at.length) } });
               editor.focus();
             }) }).range(start, end);
             ranges.push(chip);
@@ -228,6 +237,7 @@ export function LiveNoteEditor({ body, source, readOnly, editor, onChange, noteI
   const writable = useRef(new Compartment());
   const lang = useLang();
   const [slots, setSlots] = useState<Slot[]>([]);
+  const [form, setForm] = useState<FieldsSlot | null>(null);
   const links = useRef({ noteId, tasks, onTask });
   links.current = { noteId, tasks, onTask };
   const live = useRef<Extension>(null);
@@ -243,6 +253,8 @@ export function LiveNoteEditor({ body, source, readOnly, editor, onChange, noteI
       (element) => setSlots((current) => current.filter((slot) => slot.element !== element)),
     ),
     guardIds,
+    noteFields(setForm, (element) => setForm((current) => current?.element === element ? null : current)),
+    Prec.highest(keymap.of([{ key: 'Backspace', run: removeCheckbox }])),
   ];
 
   useLayoutEffect(() => {
@@ -251,7 +263,7 @@ export function LiveNoteEditor({ body, source, readOnly, editor, onChange, noteI
       doc: body,
       extensions: [
         markdown({ base: markdownLanguage }), history(), keymap.of([...defaultKeymap, ...historyKeymap]),
-        EditorView.lineWrapping, dateMenu, writeBelow,
+        EditorView.lineWrapping, writeBelow,
         preview.current.of(source ? [] : live.current!),
         writable.current.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
         EditorView.contentAttributes.of({ 'aria-label': translate('note.editorLabel'), spellcheck: 'true', autocapitalize: 'sentences' }),
@@ -299,6 +311,7 @@ export function LiveNoteEditor({ body, source, readOnly, editor, onChange, noteI
         element,
         `${index}:${source}`,
       ))}
+      {form && editor.current && createPortal(<NoteFields view={editor.current} element={form.element} />, form.element, `fields:${form.key}`)}
     </>
   );
 }

@@ -116,7 +116,7 @@ export function lanesFor(tasks: Task[], stacks: { cards: Task[]; rows: number }[
   const occupiedUntil: number[] = [];
   const startOf = (cards: Task[]) => Math.min(...cards.map((task) => task.start!));
   const endOf = (cards: Task[]) => Math.max(...cards.map((task) => task.end ?? task.start!));
-  const blocks = [
+  return [
     ...tasks.filter((task) => task.start !== null).map((task) => ({ cards: [task], rows: 1 })),
     ...stacks,
   ]
@@ -136,6 +136,4 @@ export function lanesFor(tasks: Task[], stacks: { cards: Task[]; rows: number }[
       for (let row = lane; row < lane + rows; row += 1) occupiedUntil[row] = until;
       return { cards, rows, lane };
     });
-  const entries = blocks.flatMap(({ cards, lane }) => cards.map((task) => ({ task, lane })));
-  return { blocks, entries, count: Math.max(2, occupiedUntil.length) };
 }

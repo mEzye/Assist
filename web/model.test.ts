@@ -49,7 +49,7 @@ describe('taskWidth', () => {
 });
 
 describe('lanesFor', () => {
-  const laneOf = (tasks: Task[]) => Object.fromEntries(lanesFor(tasks).entries.map((e) => [e.task.id, e.lane]));
+  const laneOf = (tasks: Task[]) => Object.fromEntries(lanesFor(tasks).map((block) => [block.cards[0].id, block.lane]));
 
   it('puts overlapping tasks in different lanes', () => {
     expect(laneOf([task('a', 60, 120), task('b', 90, 150)])).toEqual({ a: 0, b: 1 });
@@ -67,13 +67,8 @@ describe('lanesFor', () => {
     const a = task('a', 60, 120);
     const b = task('b', 60, 120);
     const result = lanesFor([b, task('x', null, null), a]);
-    expect(result.entries.map((e) => e.task.id)).toEqual(['a', 'b']);
+    expect(result.map((block) => block.cards[0].id)).toEqual(['a', 'b']);
     expect(laneOf([a, b])).toEqual({ a: 0, b: 1 });
-  });
-
-  it('reports at least two lanes, more when needed', () => {
-    expect(lanesFor([]).count).toBe(2);
-    expect(lanesFor([task('a', 0, 60), task('b', 0, 60), task('c', 0, 60)]).count).toBe(3);
   });
 });
 

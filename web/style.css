@@ -1,6 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400..800;1,400..800&display=swap');
 
 :root {
+  /* Inherited: every scrollbar is a quiet thumb with no track. */
+  scrollbar-color: var(--scrollbar) transparent;
   font-family:
     Inter,
     -apple-system,
@@ -739,7 +741,6 @@ h1 {
   overscroll-behavior-x: contain;
   background: var(--grid);
   scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar) transparent;
 }
 .widget-grid > .timeline > .timeline-view {
   flex: 1;

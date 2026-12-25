@@ -1,17 +1,16 @@
-// The live editor's parts for checkbox tasks: date chips, hidden `^t-` ids, the `@` menu,
+// The live editor's parts for checkbox tasks: date chips, hidden `^t-` ids,
 // `assist` block widgets and applying a body changed by the server.
-import { autocompletion, completionStatus, startCompletion } from '@codemirror/autocomplete';
-import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
+import { isolateHistory } from '@codemirror/commands';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { Annotation, EditorSelection, EditorState, Facet, StateEffect, StateField, Transaction } from '@codemirror/state';
-import type { ChangeSpec, Extension, Line, Text } from '@codemirror/state';
-import { isolateHistory } from '@codemirror/commands';
-import { Decoration, EditorView, tooltips, WidgetType } from '@codemirror/view';
+import type { ChangeSpec, Extension, Line, StateCommand, Text } from '@codemirror/state';
+import { Decoration, EditorView, WidgetType } from '@codemirror/view';
 import type { DecorationSet } from '@codemirror/view';
 import { readAssist } from './AssistBlock';
 import { dateLabel } from './dateLabel';
 import { translate } from './i18n';
-import { clockText, dateKey, moveDay } from './model';
+import { clockText, dateKey } from './model';
+import { readLine } from '../shared/noteTasks';
 import type { NoteLine } from '../shared/noteTasks';
 
 /** A change that did not come from the user. */
@@ -36,20 +35,21 @@ export class DateChip extends WidgetType {
   ignoreEvent() { return true; }
 }
 
-export function chipLabel({ value }: NoteLine) {
-  const { date, start, end } = value!;
+export function valueLabel(date: string, start: number | null, end: number | null) {
   const time = start === null ? '' : ' · ' + clockText(start) + (end !== null ? '–' + clockText(end) : '');
-  return dateLabel(date!) + time;
+  return dateLabel(date) + time;
 }
 
-const trailingId = /[ \t]\^t-[a-z0-9]+$/;
+export const chipLabel = ({ value }: NoteLine) => valueLabel(value!.date!, value!.start, value!.end);
+
+export const trailingId = /[ \t]\^t-[a-z0-9]+$/;
 export function idStart(line: Line) {
   const match = trailingId.exec(line.text);
   return match ? line.from + match.index : null;
 }
 
 // The id is hidden, so nothing the user types, splits or deletes may land after it or inside it.
-export const guardIds = EditorState.transactionFilter.of((tr) => {
+const keepIds = EditorState.transactionFilter.of((tr) => {
   if (tr.annotation(external)) return tr;
   const doc = tr.startState.doc;
   if (tr.docChanged) {
@@ -66,9 +66,12 @@ export const guardIds = EditorState.transactionFilter.of((tr) => {
         changes.push({ from: line.to, insert: text });
         cursorLine = line.to;
         fixed = true;
-      } else if (id !== null && from === id && to > from && to <= line.to && !text) {
-        // Delete at the visible end joins the next line.
-        if (line.to < doc.length) changes.push({ from: line.to, to: line.to + 1 });
+      } else if (id !== null && !text && to > from && ((from === id && to <= line.to) || (from === line.to && to === from + 1))) {
+        // Delete at the visible end, or Backspace on the next line, joins the two. This line's id goes to the new end.
+        if (line.to < doc.length) {
+          const next = doc.lineAt(line.to + 1);
+          changes.push({ from: id, to: next.from }, { from: idStart(next) ?? next.to, to: next.to, insert: line.text.slice(id - line.from) });
+        }
         fixed = true;
       } else changes.push({ from, to, insert: inserted });
     });
@@ -93,77 +96,43 @@ export const guardIds = EditorState.transactionFilter.of((tr) => {
   return [tr, { selection: { anchor: onward ? line.to + 1 : id }, sequential: true }];
 });
 
-const checkboxStart = /^[ \t]*(?:>[ \t]*)*(?:[-+*]|\d+[.)])[ \t]+\[[ xX]\][ \t]/;
+/** Whether a node with such a name is around `pos`. */
+export function within(state: EditorState, pos: number, side: -1 | 1, names: RegExp) {
+  for (let node: ReturnType<typeof syntaxTree>['topNode'] | null = syntaxTree(state).resolveInner(pos, side); node; node = node.parent)
+    if (names.test(node.name)) return true;
+  return false;
+}
 
-function pickDate(view: EditorView, from: number, to: number) {
-  const input = document.createElement('input');
-  input.type = 'date';
-  input.className = 'note-date-input';
-  const at = view.coordsAtPos(from);
-  input.style.left = `${at?.left ?? 0}px`;
-  input.style.top = `${at?.bottom ?? 0}px`;
-  input.value = dateKey();
-  document.body.append(input);
-  input.addEventListener('change', () => {
-    if (input.value) insertDate(view, from, to, input.value);
-    input.remove();
+// A line that stops being a checkbox takes its id along. In a code block the same text is just code.
+const dropIds = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || tr.annotation(external)) return tr;
+  const doc = tr.newDoc;
+  const changes: ChangeSpec[] = [];
+  let done = -1;
+  tr.changes.iterChangedRanges((before, _toA, from, to) => {
+    if (within(tr.startState, before, -1, /^(FencedCode|CodeBlock)$/)) return;
+    for (let pos = Math.max(from, done + 1); pos <= to; pos = done + 1) {
+      const line = doc.lineAt(pos);
+      const id = idStart(line);
+      if (id !== null && !readLine(line.text, dateKey())) changes.push({ from: id, to: line.to });
+      done = line.to;
+    }
   });
-  input.addEventListener('blur', () => window.setTimeout(() => input.remove(), 200));
-  input.focus();
-  try { input.showPicker(); } catch { /* The focused field still accepts typing. */ }
-}
+  return changes.length ? [tr, { changes, sequential: true }] : tr;
+});
 
-function insertDate(view: EditorView, from: number, to: number, date: string) {
-  const insert = `@${date} `;
-  view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: 'input.complete' });
-  view.focus();
-  startCompletion(view);
-}
+// The later filter runs first, so `dropIds` sees the repaired edit.
+export const guardIds: Extension = [dropIds, keepIds];
 
-function dateOptions(context: CompletionContext): CompletionResult | null {
-  const line = context.state.doc.lineAt(context.pos);
-  if (!checkboxStart.test(line.text)) return null;
-  const before = line.text.slice(0, context.pos - line.from);
-
-  const time = /(?:^|[ \t])@\d{4}-\d{2}-\d{2} (\d{0,2}:?\d{0,2})$/.exec(before);
-  if (time && context.explicit) {
-    const slots = ['09:00-10:00', '12:00-13:00', '14:00-15:00', '18:00-19:00'];
-    return {
-      from: context.pos - time[1].length,
-      options: [
-        { label: translate('noteTasks.noTime'), apply: '', boost: 1 },
-        ...slots.map((slot): Completion => ({ label: slot.replace('-', '–'), apply: slot })),
-      ],
-      validFor: /^\d{0,2}:?\d{0,2}$/,
-    };
-  }
-
-  const word = /(?:^|[ \t])@(\p{L}*)$/u.exec(before);
-  if (!word) return null;
-  const typed = word[1].toLowerCase();
-  const today = dateKey();
-  const day = (label: string, words: string[], date: string) => ({
-    words, option: {
-      label, detail: dateLabelNumeric(date),
-      apply: (view: EditorView, _: Completion, from: number, to: number) => insertDate(view, from, to, date),
-    } as Completion,
-  });
-  const options = [
-    day(translate('noteTasks.today'), ['today', 'сьогодні'], today),
-    day(translate('noteTasks.tomorrow'), ['tomorrow', 'завтра'], moveDay(today, 1)),
-    { words: ['date', 'дата'], option: { label: translate('noteTasks.pickDate'), apply: (view: EditorView, _: Completion, from: number, to: number) => pickDate(view, from, to) } as Completion },
-  ].filter(({ words, option }) => [...words, option.label.toLowerCase()].some((item) => item.startsWith(typed)))
-    .map(({ option }) => option);
-  if (!options.length) return null;
-  return { from: context.pos - typed.length - 1, options: options.map((option, index) => ({ ...option, boost: -index })), filter: false };
-}
-
-const dateLabelNumeric = (date: string) => date.slice(8) + '.' + date.slice(5, 7);
-
-export const dateMenu: Extension = [
-  autocompletion({ override: [dateOptions], icons: false }),
-  tooltips({ parent: typeof document === 'undefined' ? undefined : document.body }),
-];
+/** Backspace right after a checkbox removes all of it. */
+export const removeCheckbox: StateCommand = ({ state, dispatch }) => {
+  const { head, empty } = state.selection.main;
+  const line = state.doc.lineAt(head);
+  const marker = /^([ \t]*(?:>[ \t]*)*)(?:[-+*]|\d+[.)])[ \t]+\[[ xX]\]([ \t]*)$/.exec(line.text.slice(0, head - line.from));
+  if (!empty || state.readOnly || !marker || (!marker[2] && idStart(line) !== head)) return false;
+  dispatch(state.update({ changes: { from: line.from + marker[1].length, to: head }, userEvent: 'delete.backward', scrollIntoView: true }));
+  return true;
+};
 
 export type Slot = { element: HTMLElement; source: string };
 
@@ -441,13 +410,9 @@ export function applyExternal(view: EditorView, body: string) {
   };
   const { ranges, mainIndex } = view.state.selection;
   const selection = EditorSelection.create(ranges.map((range) => EditorSelection.range(place(range.anchor), place(range.head))), mainIndex);
-  const menuOpen = completionStatus(view.state) !== null;
   view.dispatch({
     changes: set,
-    // Setting a selection closes the `@` menu, so only do it when the cursor has to move differently.
     selection: selection.eq(mapped.selection) ? undefined : selection,
     annotations: [external.of(true), Transaction.addToHistory.of(false)],
   });
-  // A save lands while the `@` menu is open: the added id must not take the menu away.
-  if (menuOpen) startCompletion(view);
 }

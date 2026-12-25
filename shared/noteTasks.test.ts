@@ -19,6 +19,7 @@ describe('checkbox lines', () => {
 
   it('ignores empty checkboxes and fenced code', () => {
     expect(read('- [ ] ').value).toBeNull();
+    expect(read('- [ ] @').value).toBeNull();
     expect(parseNoteLines('```\n- [ ] A\n```\n- [ ] B', today).map((line) => line.title)).toEqual(['B']);
   });
 
@@ -29,6 +30,10 @@ describe('checkbox lines', () => {
 
   it('reads a time typed behind the id', () => {
     expect(settleIds('- [ ] A @2026-12-26 ^t-1 14:00', today)).toBe('- [ ] A @2026-12-26 14:00 ^t-1');
+  });
+
+  it('drops the id of a line that is no longer a task', () => {
+    expect(settleIds(' ^t-1\n- a ^t-2\n- [ ] ^t-3\n```\nb ^t-4\n```', today)).toBe('\n- a\n- [ ] ^t-3\n```\nb ^t-4\n```');
   });
 
   it('rewrites a line from its task', () => {

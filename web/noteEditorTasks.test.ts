@@ -4,7 +4,8 @@ import { history, undo } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import type { Transaction } from '@codemirror/state';
-import { assistBlocks, guardIds } from './noteEditorTasks';
+import { assistBlocks, external, guardIds, removeCheckbox } from './noteEditorTasks';
+import { escapeSpec, fields, finishSpec, openSpec } from './NoteFields';
 
 const block = '```assist\n{"type":"timeline","date":"today"}\n```';
 
@@ -61,5 +62,76 @@ describe('solid assist blocks', () => {
     broken.change(11, 12);
     expect(broken.doc).toBe('```assist\n{ops}\n```');
     expect(broken.head).toBe(11);
+  });
+});
+
+describe('hidden task ids', () => {
+  it.each([
+    ['the checkbox is removed', '- [ ] a ^t-1\nb', 0, 6, '', 'a\nb'],
+    ['a line left over from before is edited', 'a ^t-1', 1, 1, 'b', 'ab'],
+    ['the next line joins by Backspace', '- [ ] a ^t-1\nb', 12, 13, '', '- [ ] ab ^t-1'],
+    ['the next line joins by Delete', '- [ ] a ^t-1\nb', 7, 12, '', '- [ ] ab ^t-1'],
+    ['two tasks join', '- [ ] a ^t-1\nb ^t-2', 12, 13, '', '- [ ] ab ^t-1'],
+  ])('never show when %s', (_name, doc, from, to, insert, left) => {
+    const view = editor(doc, to);
+    view.change(from, to, insert);
+    expect(view.doc).toBe(left);
+    view.undo();
+    expect(view.doc).toBe(doc);
+  });
+
+  it('stay in a code block, where they are just code', () => {
+    const view = editor('```\na ^t-1\n```', 5);
+    view.change(5, 5, 'b');
+    expect(view.doc).toBe('```\nab ^t-1\n```');
+  });
+
+  it('Backspace at the start of a task takes its checkbox off whole', () => {
+    const erase = (doc: string, anchor: number) => {
+      let state = EditorState.create({ doc, selection: { anchor }, extensions: guardIds });
+      return removeCheckbox({ state, dispatch: (tr) => { state = tr.state; } }) ? state.doc.toString() : null;
+    };
+    expect(erase('- [ ] a ^t-1', 6)).toBe('a');
+    expect(erase('  - [x] ^t-1', 7)).toBe('  ');
+    expect(erase('- [ ] a ^t-1', 7)).toBeNull();
+    expect(erase('- [ ]', 5)).toBeNull();
+  });
+});
+
+describe('@ fields', () => {
+  // Opens the fields on the line at `at`, as typing `@` there does.
+  function opened(doc: string, at: number) {
+    let state = EditorState.create({ doc, extensions: [markdown(), history(), fields, guardIds] });
+    const dispatch = (tr: Transaction) => { state = tr.state; };
+    dispatch(state.update(openSpec(state, at)));
+    return {
+      get doc() { return state.doc.toString(); },
+      finish: (name: string, when: string) => dispatch(state.update(finishSpec(state, name, when, true))),
+      escape: () => dispatch(state.update(escapeSpec(state))),
+      remote: (from: number, to: number, insert: string) => dispatch(state.update({ changes: { from, to, insert }, annotations: external.of(true) })),
+      undo: () => undo({ state, dispatch }),
+    };
+  }
+
+  it('writes one checkbox line, keeping the hidden id, undone in one step', () => {
+    const doc = 'Plan\n- [ ] Call ^t-1\nb';
+    const view = opened(doc, 15);
+    view.finish('Call mum', '2026-12-26 14:00-15:30');
+    expect(view.doc).toBe('Plan\n- [ ] Call mum @2026-12-26 14:00-15:30 ^t-1\nb');
+    view.undo();
+    expect(view.doc).toBe(doc);
+  });
+
+  it('leaves the typed @ on Escape', () => {
+    const view = opened('Milk ', 5);
+    view.escape();
+    expect(view.doc).toBe('Milk @');
+  });
+
+  it('never writes over another line when its own was removed by a save', () => {
+    const view = opened('one\ntwo', 4);
+    view.remote(3, 7, '');
+    view.finish('two', '');
+    expect(view.doc).toBe('- [ ] two\none');
   });
 });

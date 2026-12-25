@@ -70,38 +70,49 @@ export function readLine(line: string, today: string): NoteLine | null {
   const cuts = [token, id].filter((part) => part !== null).sort((a, b) => b.from - a.from);
   for (const cut of cuts) title = title.slice(0, cut.from) + title.slice(cut.to);
   title = squeeze(title.slice(content));
-  if (!title || title.length > 500) value = token = null;
+  // A bare `@` is a date about to be picked.
+  if (!title || title === '@' || title.length > 500) value = token = null;
   return { title, done: mark !== ' ', mark: before.length, content, token, value, id };
 }
 
 /** Splits into `[line, ending, line, ending, …, line]`, so joining restores the text exactly. */
 export const splitLines = (body: string) => body.split(/(\r\n|\n|\r)/);
 
-/** Checkbox lines outside fenced code. `index` points into `splitLines`. */
-export function parseNoteLines(body: string, today: string) {
-  const parts = splitLines(body);
-  const lines: (NoteLine & { index: number })[] = [];
+/** Indexes into `splitLines` of the lines outside fenced code. */
+function textLines(parts: string[]) {
+  const indexes: number[] = [];
   let fence = '';
   for (let index = 0; index < parts.length; index += 2) {
     const marker = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(parts[index]);
     if (fence) {
       if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = '';
     } else if (marker) fence = marker[1];
-    else {
-      const line = readLine(parts[index], today);
-      if (line) lines.push({ ...line, index });
-    }
+    else indexes.push(index);
   }
-  return lines;
+  return indexes;
 }
 
-/** Moves ids that have text typed after them back to the end of their line, before the line is read. */
+/** Checkbox lines outside fenced code. `index` points into `splitLines`. */
+export function parseNoteLines(body: string, today: string) {
+  const parts = splitLines(body);
+  return textLines(parts).flatMap((index) => {
+    const line = readLine(parts[index], today);
+    return line ? [{ ...line, index }] : [];
+  });
+}
+
+/**
+ * Before the lines are read: an id with text typed after it goes back to the end of its line,
+ * and a line that is no longer a checkbox loses its id.
+ */
 export function settleIds(body: string, today: string) {
   const parts = splitLines(body);
-  for (const { index, id } of parseNoteLines(body, today)) {
+  for (const index of textLines(parts)) {
     const line = parts[index];
-    if (id && line.slice(id.to).trim())
-      parts[index] = line.slice(0, id.from) + line.slice(id.to).trimEnd() + ` ^${id.value}`;
+    const task = readLine(line, today);
+    if (!task) parts[index] = line.replace(/[ \t]+\^t-[a-z0-9]+[ \t]*$/, '');
+    else if (task.id && line.slice(task.id.to).trim())
+      parts[index] = line.slice(0, task.id.from) + line.slice(task.id.to).trimEnd() + ` ^${task.id.value}`;
   }
   return parts.join('');
 }

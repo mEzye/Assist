@@ -880,6 +880,7 @@ function App() {
               onCopy={() => void writeNote('copy')}
               onDelete={() => void writeNote('delete')}
               onTask={focusTask}
+              onEditTask={editTask}
               renderTimeline={(day, id) => timeline(day === 'today' ? dateKey() : day, true, id)}
             />
             </Suspense>

@@ -27,7 +27,8 @@ import type { TileRect } from './tiles';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
 import { useLang, useT } from './i18n';
 
-// How far each next card of a folded stack sticks out; the CSS uses the same step.
+// The height of a lane, and how far each next card of a folded stack sticks out. The CSS gets both.
+const LANE = 65;
 const LAYER = 19;
 const HOURS = Array.from({ length: 24 }, (_, index) => index);
 // Two occurrences of one task can share a day, so the id alone is not a key.
@@ -128,18 +129,16 @@ export function Timeline({
   const everything = expandTasks(allTasks, date);
   const dayTasks = shown.filter((task) => task.date === date && task.start !== null);
   const ownKeys = new Set(dayTasks.map(itemKey));
+  const own = (task: Task) => ownKeys.has(itemKey(task));
   // A stack needs a card of this board; its other cards may come from any board.
   const stacks = overlapStacks(everything.filter((task) => task.date === date))
-    .filter((stack) => stack.some((task) => ownKeys.has(itemKey(task))))
-    .map((stack) => showBoards ? stack : [
-      ...stack.filter((task) => ownKeys.has(itemKey(task))),
-      ...stack.filter((task) => !ownKeys.has(itemKey(task))),
-    ]);
+    .filter((stack) => stack.some(own))
+    .map((stack) => showBoards ? stack : [...stack.filter(own), ...stack.filter((task) => !own(task))]);
   const stackedKeys = new Set(stacks.flat().map(itemKey));
-  const { blocks } = lanesFor(
+  const blocks = lanesFor(
     dayTasks.filter((task) => !stackedKeys.has(itemKey(task))),
     // A folded stack reserves the lanes its layers reach into.
-    stacks.map((cards) => ({ cards, rows: Math.ceil((52 + (cards.length - 1) * LAYER) / 65) })),
+    stacks.map((cards) => ({ cards, rows: Math.ceil((52 + (cards.length - 1) * LAYER) / LANE) })),
   );
   const open = opened?.date === date
     ? blocks.find(({ cards }) => cards.length > 1 && cards.some((task) => opened.keys.includes(itemKey(task))))
@@ -336,7 +335,7 @@ export function Timeline({
     if (!track || event.clientY < track.top + 40 || event.clientY > track.bottom || event.clientX < track.left)
       return null;
     const start = Math.min(1380, Math.round(((event.clientX - track.left) / SCALE - 7) / 15) * 15);
-    const lane = Math.min(count - 1, Math.max(0, Math.floor((event.clientY - track.top - 45) / 65)));
+    const lane = Math.min(count - 1, Math.max(0, Math.floor((event.clientY - track.top - 45) / LANE)));
     return { start: Math.max(0, start), lane };
   }
 
@@ -501,7 +500,10 @@ export function Timeline({
       >
         <div
           className="time-track"
-          style={{ width: 1440 * SCALE, height: 49 + count * 65 }}
+          style={{
+            width: 1440 * SCALE, height: 49 + count * LANE,
+            '--lane-step': LANE + 'px', '--layer-step': LAYER + 'px',
+          } as CSSProperties}
         >
           {HOURS.map((hour) => (
             <div
@@ -513,7 +515,7 @@ export function Timeline({
             </div>
           ))}
           {Array.from({ length: count }, (_, lane) => (
-            <div key={lane} className="lane" style={{ top: 45 + lane * 65 }} />
+            <div key={lane} className="lane" style={{ top: 45 + lane * LANE }} />
           ))}
           {cards.map(({ task, lane, layer, size, place }) => {
             const start = dragging && itemKey(dragging.task) === itemKey(task) ? dragging.start : task.start!;
@@ -534,7 +536,7 @@ export function Timeline({
                   stacked && 'stacked', layer > 0 && 'under', unfolded && 'open',
                 ].filter(Boolean).join(' ')}
                 style={{
-                  left: start * SCALE, top: 52 + lane * 65, width,
+                  left: start * SCALE, top: 52 + lane * LANE, width,
                   ...(board && { '--board-color': board.color }),
                   ...(stacked && { '--layer': layer, zIndex: size - layer + 1 }),
                 } as CSSProperties}
@@ -575,7 +577,7 @@ export function Timeline({
           )}
           {ghost && !dragging && (
             <div className="slot-ghost" aria-hidden="true"
-              style={{ left: ghost.start * SCALE, top: 52 + ghost.lane * 65, width: 60 * SCALE - 3 }}>
+              style={{ left: ghost.start * SCALE, top: 52 + ghost.lane * LANE, width: 60 * SCALE - 3 }}>
               <Plus size={12} />
               {clockText(ghost.start)}
             </div>

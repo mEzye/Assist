@@ -1,9 +1,10 @@
 import { lazy, Suspense, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Bold, Clock3, Code2, Eye, Italic, List, ListChecks, Plus, Trash2, Type } from 'lucide-react';
+import { Bold, CalendarClock, Clock3, Code2, Eye, Italic, List, ListChecks, Plus, Trash2, Type } from 'lucide-react';
 import type { EditorView } from '@codemirror/view';
 import { LiveNoteEditor, toggleNoteList, toggleNoteStyle } from './LiveNoteEditor';
 import { blockAt } from './noteEditorTasks';
+import { attachDate } from './NoteFields';
 import { readingBody } from './notePresentation';
 import type { Note, Task } from './model';
 import { useT } from './i18n';
@@ -11,7 +12,7 @@ import { useT } from './i18n';
 const NotePreview = lazy(() => import('./NotePreview'));
 
 export function NoteSheet({ note, tasks, saving, error, busy, onChange,
-  onRetry, onCopy, onDelete, onTask, renderTimeline }: {
+  onRetry, onCopy, onDelete, onTask, onEditTask, renderTimeline }: {
   note: Note;
   tasks: Task[];
   saving: boolean;
@@ -22,6 +23,7 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
   onCopy: () => void;
   onDelete: () => void;
   onTask: (task: Task) => void;
+  onEditTask: (task: Task) => void;
   renderTimeline: (date: string, boardId: string) => ReactNode;
 }) {
   const t = useT();
@@ -140,6 +142,11 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
           <button type="button" aria-label={t('note.italic')} title={t('note.italic')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteStyle(editor.current, '*')}><Italic size={17} /></button>
           <button type="button" aria-label={t('note.list')} title={t('note.list')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteList(editor.current, false)}><List size={18} /></button>
           <button type="button" aria-label={t('note.checklist')} title={t('note.checklist')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteList(editor.current, true)}><ListChecks size={18} /></button>
+          <button type="button" aria-label={t('noteTasks.attach')} title={`${t('noteTasks.attach')} (@)`} disabled={busy || source} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && attachDate(editor.current, (blockId) => {
+            const task = tasks.find((item) => item.noteId === note.id && item.blockId === blockId);
+            if (task) onEditTask(task);
+            return Boolean(task);
+          })}><CalendarClock size={18} /></button>
           <button type="button" aria-label={t('note.markdownSource')} title={t('note.markdownSource')} aria-pressed={source} onClick={() => setSource(!source)}><Code2 size={18} /></button>
           <button type="button" aria-label={t('note.actions')} title={t('note.actions')} aria-expanded={showTools} onClick={() => setShowTools(!showTools)}><Plus size={19} /></button>
         </div>

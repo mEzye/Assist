@@ -1,11 +1,9 @@
 /* Home board labels, the overlap mark, stacks and toast, the timeline's new-task ghost. */
 :root {
-  --overlap: #d9770a;
   --overlap-bg: #fff4e0;
   --overlap-ink: #8a4a00;
 }
 :root[data-theme='dark'] {
-  --overlap: #ffb454;
   --overlap-bg: #3b2a12;
   --overlap-ink: #ffd9a3;
 }
@@ -131,7 +129,7 @@
   transition: top var(--stack-motion), transform var(--stack-motion);
 }
 .time-track > .time-task.stacked {
-  transform: translateY(calc(var(--layer) * 19px));
+  transform: translateY(calc(var(--layer) * var(--layer-step)));
   transition-delay: calc(var(--layer) * 25ms);
   box-shadow: 0 2px 5px rgb(16 24 40 / 16%);
 }
@@ -139,7 +137,7 @@
   box-shadow: 0 3px 6px rgb(0 0 0 / 50%);
 }
 .time-track > .time-task.stacked.open {
-  transform: translateY(calc(var(--layer) * 65px));
+  transform: translateY(calc(var(--layer) * var(--lane-step)));
 }
 .time-task.stacked > span {
   transition: transform var(--stack-motion), opacity 160ms;

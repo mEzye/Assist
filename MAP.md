@@ -56,8 +56,8 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
 
 - Header: "‹ Замітки" to go back, and the save status. `web/main.tsx`, `notesPanel()`, `.notes-back`, `.note-status`; close animation `web/notePresentation.ts`, `animateNoteClose`
 - Body: title field and a live Markdown editor (CodeMirror). `web/NoteSheet.tsx`, `NoteSheet` (lazy-loaded), `.note-title-input`; `web/LiveNoteEditor.tsx`, `LiveNoteEditor`
-- Checkbox lines are tasks: a date chip, an `@` menu, hidden `^t-` ids. `web/noteEditorTasks.ts`; `web/AssistBlock.tsx` for inserted tasks and timelines; `web/noteTasks.css`
-- Bottom toolbar: bold, italic, list, checklist, Markdown, "+". `web/NoteSheet.tsx`, `.note-toolbar`; `web/LiveNoteEditor.tsx`, `toggleNoteStyle`, `toggleNoteList`
+- Checkbox lines are tasks: a date chip, hidden `^t-` ids. `web/noteEditorTasks.ts`; `@` opens name and date fields in place of the line, `web/NoteFields.tsx`, `noteFields`, `.note-fields`; `web/AssistBlock.tsx` for inserted tasks and timelines; `web/noteTasks.css`
+- Bottom toolbar: bold, italic, list, checklist, date and time (the `@` fields, `web/NoteFields.tsx`, `attachDate`), Markdown, "+". `web/NoteSheet.tsx`, `.note-toolbar`; `web/LiveNoteEditor.tsx`, `toggleNoteStyle`, `toggleNoteList`
 - Actions from "+": rename, insert a timeline, insert a task, preview, delete. `web/NoteSheet.tsx`, `.note-actions`, `.note-inserts`, `.note-delete`
 - Preview mode and the conflict or retry message (not seen in the browser). `web/NotePreview.tsx`, `NotePreview`; `web/NoteSheet.tsx`, `.note-conflict`
 - Autosave with a short debounce and revision checks. `web/useNoteAutosave.ts`, `useNoteAutosave`
