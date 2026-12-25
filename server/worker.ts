@@ -1,6 +1,7 @@
 import * as webpush from 'web-push';
 import { comparePut, db, list, remove, userById } from './store.js';
 import { isLang, message } from './messages.js';
+import { addDays, occurrencesOn } from '../shared/recurrence.js';
 
 async function reminders() {
   const users = await db.query('SELECT id FROM users');
@@ -25,57 +26,96 @@ async function reminders() {
     const minutes = Number(parts.hour) * 60 + Number(parts.minute);
     const subscriptions = await list(id, 'subscriptions');
     if (!subscriptions.length) continue;
-    for (const task of await list(id, 'tasks')) {
-      if (
-        !task.remind ||
-        task.done ||
-        !task.date ||
-        task.start === null
-      )
-        continue;
-      const due = task.date + ':' + task.start;
-      if (
-        task.notifiedFor === due ||
-        task.date > today ||
-        (task.date === today && minutes < task.start)
-      )
-        continue;
-      const sent = new Set<string>(
-        task.notifiedProgress?.due === due
-          ? task.notifiedProgress.subscriptions
-          : [],
-      );
-      for (const item of subscriptions) {
-        if (sent.has(item.id)) continue;
-        try {
-          await webpush.sendNotification(
-            item.subscription,
-            JSON.stringify({
-              title: message(isLang(user.lang) ? user.lang : 'en', 'reminder'),
-              body: task.title,
-              tag: task.id + ':' + due,
-            }),
-            { timeout: 8000 },
-          );
-          sent.add(item.id);
-        } catch (error) {
-          const status = (error as { statusCode?: number }).statusCode;
-          if (status === 404 || status === 410) {
-            await remove(id, 'subscriptions', item.id);
-            sent.add(item.id);
+    for (const stored of await list(id, 'tasks')) {
+      let task = stored;
+      for (const { item, due } of dueReminders(task, today, minutes)) {
+        const sent = new Set(sentFor(task, due));
+        for (const subscription of subscriptions) {
+          if (sent.has(subscription.id)) continue;
+          try {
+            await webpush.sendNotification(
+              subscription.subscription,
+              JSON.stringify({
+                title: message(isLang(user.lang) ? user.lang : 'en', 'reminder'),
+                body: item.title,
+                tag: task.id + ':' + due,
+              }),
+              { timeout: 8000 },
+            );
+            sent.add(subscription.id);
+          } catch (error) {
+            const status = (error as { statusCode?: number }).statusCode;
+            if (status === 404 || status === 410) {
+              await remove(id, 'subscriptions', subscription.id);
+              sent.add(subscription.id);
+            }
           }
         }
+        const complete = subscriptions.every((entry: { id: string }) =>
+          sent.has(entry.id),
+        );
+        const next = { ...task, ...marks(task, due, complete, [...sent], today) };
+        // The task changed meanwhile: leave the rest to the next tick.
+        if (!(await comparePut(id, 'tasks', task.id, task, next))) break;
+        task = next;
       }
-      const complete = subscriptions.every((item: { id: string }) =>
-        sent.has(item.id),
-      );
-      await comparePut(id, 'tasks', task.id, task, {
-        ...task,
-        notifiedFor: complete ? due : task.notifiedFor,
-        notifiedProgress: complete ? null : { due, subscriptions: [...sent] },
-      });
     }
   }
+}
+
+/** What of a task is due now and not yet sent. A repeating task only fires for yesterday and today. */
+function dueReminders(task: any, today: string, minutes: number) {
+  if (!task.remind) return [];
+  const items: any[] = task.repeat
+    ? [addDays(today, -1), today].flatMap((day) => occurrencesOn(task, day))
+    : [task];
+  return items.flatMap((item) => {
+    if (item.done || !item.date || item.start === null) return [];
+    if (item.date > today || (item.date === today && minutes < item.start)) return [];
+    const time = item.date + ':' + item.start;
+    // The date comes first so that old marks of a series can be dropped by comparing strings.
+    const due = task.repeat ? time + ':' + item.occurrence : time;
+    // A string mark is left from before the task started repeating.
+    const marked = Array.isArray(task.notifiedFor)
+      ? task.notifiedFor.includes(due)
+      : task.notifiedFor === time;
+    return marked ? [] : [{ item, due }];
+  });
+}
+
+// `notifiedFor` marks what is fully sent, `notifiedProgress` who got a partly sent reminder. A plain task
+// keeps one `due` string and `{ due, subscriptions }`. Several occurrences of a series can be due, so it
+// keeps a list of dues and `{ [due]: subscriptions }`.
+
+/** The subscriptions that already got `due`. */
+function sentFor(task: any, due: string): string[] {
+  const progress = task.notifiedProgress;
+  if (task.repeat) return progress?.[due] ?? [];
+  return progress?.due === due ? progress.subscriptions : [];
+}
+
+/** The fields to store after sending `due`. */
+function marks(task: any, due: string, complete: boolean, sent: string[], today: string) {
+  if (!task.repeat)
+    return {
+      notifiedFor: complete ? due : task.notifiedFor,
+      notifiedProgress: complete ? null : { due, subscriptions: sent },
+    };
+  const yesterday = addDays(today, -1);
+  const recent = (key: string) => key >= yesterday;
+  // A string mark from before the task started repeating becomes the mark of that day's occurrence.
+  const old: string[] = typeof task.notifiedFor === 'string'
+    ? [task.notifiedFor + ':' + task.notifiedFor.slice(0, 10)]
+    : task.notifiedFor ?? [];
+  const done = old.filter(recent);
+  // The pattern drops the keys left from before the task started repeating.
+  const progress: Record<string, string[]> = Object.fromEntries(
+    Object.entries<string[]>(task.notifiedProgress ?? {})
+      .filter(([key]) => /^\d{4}-/.test(key) && recent(key) && key !== due),
+  );
+  if (complete) done.push(due);
+  else progress[due] = sent;
+  return { notifiedFor: done, notifiedProgress: progress };
 }
 
 function schedule(label: string, work: () => Promise<void>) {

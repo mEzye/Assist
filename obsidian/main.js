@@ -109,6 +109,13 @@ module.exports = class AssistSync extends Plugin {
       new Notice('Could not connect to Assist. ' + e.message);
     }
   }
+  // Writes the body the server returned (it adds task ids). A file edited meanwhile is left alone.
+  async adopt(file, sent, saved, id) {
+    if (saved.body === sent || this.unpack(await this.app.vault.read(file)).body !== sent)
+      return sent;
+    await this.app.vault.modify(file, this.pack(saved.body, id));
+    return saved.body;
+  }
   async uniquePath(title) {
     let base = title.replace(/[\\/:*?"<>|#^[\]]/g, '-').trim() || 'Untitled';
     let path = normalizePath(`${this.settings.folder}/${base}.md`),
@@ -195,7 +202,7 @@ module.exports = class AssistSync extends Plugin {
             );
             entries[id] = {
               path: f.path,
-              body,
+              body: await this.adopt(f, body, updated, id),
               title,
               revision: updated.revision,
             };
@@ -283,7 +290,7 @@ module.exports = class AssistSync extends Plugin {
         await this.app.vault.modify(f, this.pack(body, n.id));
         entries[n.id] = {
           path: f.path,
-          body,
+          body: await this.adopt(f, body, n, n.id),
           title: f.basename,
           revision: n.revision,
         };
