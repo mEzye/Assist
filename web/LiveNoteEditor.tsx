@@ -218,7 +218,7 @@ export function toggleNoteList(view: EditorView, task: boolean) {
   view.focus();
 }
 
-export function LiveNoteEditor({ body, source, readOnly, editor, onChange, noteId, boardId, tasks, onTask, renderTimeline }: {
+export function LiveNoteEditor({ body, source, readOnly, autoFocus, editor, onChange, noteId, boardId, tasks, onTask, renderTimeline }: {
   body: string;
   noteId: string;
   boardId: string;
@@ -227,6 +227,7 @@ export function LiveNoteEditor({ body, source, readOnly, editor, onChange, noteI
   renderTimeline: (date: string, boardId: string) => ReactNode;
   source: boolean;
   readOnly: boolean;
+  autoFocus: boolean;
   editor: RefObject<EditorView | null>;
   onChange: (body: string) => void;
 }) {
@@ -276,6 +277,7 @@ export function LiveNoteEditor({ body, source, readOnly, editor, onChange, noteI
       ],
     });
     editor.current = view;
+    if (autoFocus) view.focus();
     return () => { editor.current = null; view.destroy(); };
   }, []);
 
