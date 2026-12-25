@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -31,6 +31,8 @@ import { silencePast, startWorker } from './worker.js';
 import { boardsOf } from './boards.js';
 import { HOME_BOARD } from '../shared/homeBoard.js';
 import { lockUser } from './locks.js';
+import { subscribe, unsubscribe } from './push.js';
+import { hash } from './hash.js';
 import { credentials, hashPassword, limitPasswordRequest, verifyPassword } from './passwords.js';
 import { minimumPasswordLength } from '../shared/passwordPolicy.js';
 import type { GoogleAuthResult } from '../shared/googleAuth.js';
@@ -63,7 +65,6 @@ const cookieOpts = {
   sameSite: 'lax' as const,
   path: '/',
 };
-const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 async function current(req: any) {
   const sid = req.cookies.assist_session;
   if (!sid) return null;
@@ -371,7 +372,15 @@ app.post('/api/push', async (req: any, reply) => {
   } catch {
     return reply.code(400).send(fail(req, 'invalidPushEndpoint'));
   }
-  await put(u.id, 'subscriptions', { id: hash(s.endpoint), subscription: s });
+  await subscribe(u.id, s, u.timeZone);
+  return {};
+});
+app.delete('/api/push', async (req: any, reply) => {
+  const u = await requireUser(req, reply);
+  if (!u) return;
+  if (typeof req.body?.endpoint !== 'string')
+    return reply.code(400).send(fail(req, 'invalidSubscription'));
+  await unsubscribe(u.id, req.body.endpoint);
   return {};
 });
 app.post('/api/obsidian/pair', async (req: any, reply) => {
