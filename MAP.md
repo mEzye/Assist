@@ -20,7 +20,7 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
 ## Main board screen `/`
 
 - Home, the first board, shows tasks and notes of all boards. `shared/homeBoard.ts`, `HOME_BOARD`; created and ordered in `server/boards.ts`, `boardsOf`
-- Top-left: the current board name. Clicking it opens the board switcher. `web/main.tsx`, `.workspace-controls`, `.board-trigger`, `h1.board-title`
+- Top-left: the current board name. Clicking it opens the board switcher; a double click on it, on the empty strip beside it or on the empty switcher panel goes to Home. `web/main.tsx`, `.workspace-controls`, `.board-trigger`, `h1.board-title`; `web/useHomeDoubleClick.ts`, `clickName`, `onTopStrip`
 - Top-right, `.workspace-actions` in `web/main.tsx`:
   - search button, opens the command palette, `openPalette`;
   - language switch, `web/LangToggle.tsx`; strings in `web/i18n.ts` and `web/strings/`;
@@ -29,7 +29,9 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
   - avatar with initials, `.avatar`.
 - Center: widget grid made of tiles. `web/main.tsx`, `.widget-grid`; layout maths `web/tiles.ts`, `layoutTiles`, `placeTile`; drag and throw `web/useWidgetDrag.ts`, `useWidgetDrag`
 - Center, timeline tile "Розклад дня": day navigation, "Зараз", "+", all-day row, hour grid with a now-line, "Без дати" backlog. `web/Timeline.tsx`, `Timeline`, `.all-day`, `.time-track`, `.now-line`, `.backlog`; wired in `web/main.tsx`, `timeline()`; lanes and dates `web/model.ts`, `lanesFor`, `dateKey`
-- On the timeline: tasks of different boards that overlap lie as a folded stack of ordinary cards with a count mark; a click unfolds it into lanes, a click on an unfolded card edits it, a click past it or Escape folds it. A new overlap shows a toast with "Show". `shared/overlaps.ts`, `overlapsOn`, `overlapStacks`, `newOverlaps`; `web/Timeline.tsx`, `opened`; `web/model.ts`, `lanesFor`; `web/main.tsx`, `announceOverlaps`, `showOverlap`; `web/overlaps.css`, `.stacked`
+- On the timeline: tasks of different boards that overlap lie as a folded stack of ordinary cards with a count mark; a click unfolds it into lanes, a click past it or Escape folds it. A new overlap shows a toast with "Show". `shared/overlaps.ts`, `overlapsOn`, `overlapStacks`, `newOverlaps`; `web/Timeline.tsx`, `opened`; `web/model.ts`, `lanesFor`; `web/main.tsx`, `announceOverlaps`, `showOverlap`; `web/overlaps.css`, `.stacked`
+- Selection: a click selects a task and outlines its linked notes, a double click opens it (a tap on touch); Ctrl and Shift select several tasks or notes; Delete, Enter, Escape. `web/selection.ts`, `nextPick`, `shownTasks`, `linkedNotes`; `web/Timeline.tsx`, `clickTask`, `openFirst`; `web/useSelection.ts`, `pick`; `web/main.tsx`, `pickedTasks`, `pickedNotes`; `web/selection.css`
+- Over the head of a widget with a selection: a bar with the count, "Move to…", delete and clear. `web/SelectionBar.tsx`; `web/main.tsx`, `selectionBar`, `movePicked`; `web/selection.css`
 - Center, notes tile "Замітки": "Створити замітку", the note list, the "Усі замітки" footer. `web/main.tsx`, `notesPanel()`, `.note-list`, `.note-row`, `.notes-footer`; excerpts `web/notePresentation.ts`, `noteExcerpt`
 - Between the tiles: a drag handle to resize them. `web/TileDivider.tsx`, `TileDivider`, `useTileCanvas`; `web/tiles.ts`, `resizeTiles`, `clampTileRatio`
 - Top edge of each tile: an invisible strip. Double-clicking it or throwing the tile left collapses the widget. `web/WidgetCollapseStrip.tsx`, `WidgetCollapseStrip`; `web/useWidgetDrag.ts`, `isLeftThrow`
@@ -42,12 +44,13 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
 
 ### Dialogs and popovers
 
-- New or edit task: a modal with title, date, time type (all day / range / point in time), reminder, done and delete. Also board and repeat rule. It opens from "+", a click on an empty spot of the timeline, `N`, or by clicking a task. `web/TaskForm.tsx`, `TaskForm`; `web/Modal.tsx`; saving in `web/taskRequests.ts`; `web/main.tsx`, `dialog === 'task'`
+- New or edit task: a modal with title, date, time type (all day / range / point in time), reminder, done and delete. Also board and repeat rule. It opens from "+", a click on an empty spot of the timeline, `N`, or by double-clicking a task. `web/TaskForm.tsx`, `TaskForm`; `web/Modal.tsx`; saving in `web/taskRequests.ts`; `web/main.tsx`, `dialog === 'task'`
+- Delete question for tasks and notes, one or several, with "This one" / "All" for repeating ones. `web/ConfirmDelete.tsx`; `web/main.tsx`, `askDeleteTasks`, `askDeleteNotes`
 - Command palette (`Ctrl+K`, `/`): search, quick add, list of shortcuts. `web/CommandPalette.tsx`; `web/paletteSearch.ts`, `search`; `shared/quickAdd.ts`, `parseQuickAdd`; `web/palette.css`; keys in `web/useShortcuts.ts`
 - New board: a modal with a name field, opened from "+" in the switcher. `web/main.tsx`, `dialog === 'board'`, `Modal`, `.modal`
 - Settings: a popover under the gear or the avatar, with these rows:
   - Obsidian link code, "Отримати код", `.pair-code`;
-  - browser notifications, when push is available;
+  - browser notifications switch, when push is available, `.switch`, `web/usePush.ts`;
   - widget layout and "Додати віджет";
   - account and "Вийти".
   - Code: `web/SettingsContent.tsx`, `.integration`; `web/Popover.tsx`; `web/main.tsx`, `openSettings`.
@@ -86,7 +89,7 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
   - Code: `server/index.ts`.
 - Repeating tasks: `shared/recurrence.ts`, `expandTasks`; `server/repeat.ts`, `patchOccurrence`, `settleSeries`
 - Note lines and tasks in step: `shared/noteTasks.ts`, `parseNoteLines`; `server/noteTasks.ts`, `planSync`, `syncTask`
-- Preferences and push subscription: `PATCH /api/preferences`, `POST /api/push`. Code: `server/index.ts`.
+- Preferences and push subscription: `PATCH /api/preferences`, `POST` and `DELETE /api/push`. Code: `server/index.ts`; `server/push.ts`, `subscribe`, `unsubscribe`.
 - Obsidian API:
   - `POST /api/obsidian/pair` and `POST /api/obsidian/claim`;
   - `/api/obsidian/notes` CRUD, authenticated by device token through `device`.

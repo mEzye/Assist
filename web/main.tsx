@@ -29,6 +29,14 @@ import { SettingsContent, widgetTitles } from './SettingsContent';
 import { useShortcuts } from './useShortcuts';
 import { deleteTask, saveTask } from './taskRequests';
 import { nextOccurrence } from '../shared/recurrence';
+import { linkedNotes, pickMode, shownTasks, taskKey } from './selection';
+import { useSelection } from './useSelection';
+import type { Selection } from './useSelection';
+import { SelectionBar } from './SelectionBar';
+import { usePush } from './usePush';
+import { useHomeDoubleClick } from './useHomeDoubleClick';
+import { ConfirmDelete } from './ConfirmDelete';
+import type { DeleteRequest } from './ConfirmDelete';
 import { Timeline } from './Timeline';
 import { animateNoteClose, noteExcerpt } from './notePresentation';
 import { useNoteAutosave } from './useNoteAutosave';
@@ -57,6 +65,7 @@ import './theme.css';
 import './style.css';
 import './overlaps.css';
 import './palette.css';
+import './selection.css';
 import { CommandPalette, paletteKey } from './CommandPalette';
 import { dateLabel } from './dateLabel';
 import type { QuickTask } from '../shared/quickAdd';
@@ -123,6 +132,8 @@ function App() {
   // The gear also reads as open (an x) when the popover was opened from the empty-board button.
   const gearOpen = settingsOpen !== undefined && settingsOpen !== 'avatar';
   const [task, setTask] = useState<Task | null>(null);
+  const { selection, setSelection, here, pick, clear: clearPicked } = useSelection(visibleBoardId);
+  const [deleting, setDeleting] = useState<DeleteRequest>();
   const [slot, setSlot] = useState<{ start: number; end: number }>();
   // The "Show" button of the toast with this text goes to that overlap.
   const [overlapAt, setOverlapAt] = useState<{
@@ -193,9 +204,6 @@ function App() {
     return () => cancelAnimationFrame(frame);
   }, [switcherOpen]);
   const [pairCode, setPairCode] = useState('');
-  const [pushActive, setPushActive] = useState(false);
-  const canUsePush = Boolean(session?.pushKey &&
-    'serviceWorker' in navigator && 'Notification' in window && 'PushManager' in window);
   const [focusMinute, setFocusMinute] = useState<{ minute: number }>();
   const layoutWrites = useRef(new Map<string, { layout: BoardLayout; request: Promise<Board> }>());
   const layoutEpoch = useRef(0);
@@ -213,6 +221,7 @@ function App() {
       setMessage(error instanceof Error ? error.message : String(error)),
     [],
   );
+  const push = usePush(session?.pushKey, report);
   const refresh = useCallback(async () => {
     const requestedEpoch = layoutEpoch.current;
     const result = await api<Workspace>('/workspace');
@@ -241,13 +250,6 @@ function App() {
 
   useEffect(() => {
     api<Session>('/session').then(setSession).catch(report);
-    if ('serviceWorker' in navigator) {
-      void navigator.serviceWorker
-        .getRegistration('/')
-        .then((registration) => registration?.pushManager.getSubscription())
-        .then((subscription) => setPushActive(Boolean(subscription)))
-        .catch(() => {});
-    }
   }, [report]);
 
   useEffect(() => {
@@ -290,6 +292,17 @@ function App() {
       target?.focus();
     }
   }, [selectedNote?.id]);
+
+  // Brings the first linked note into view by scrolling the list only.
+  useEffect(() => {
+    const list = notesList.current;
+    const row = list?.querySelector('.note-row.linked');
+    if (!list || !row) return;
+    const box = list.getBoundingClientRect();
+    const { top, bottom } = row.getBoundingClientRect();
+    if (top < box.top) list.scrollTop += top - box.top - 6;
+    else if (bottom > box.bottom) list.scrollTop += bottom - box.bottom + 6;
+  }, [selection, selectedNote?.id]);
 
   useEffect(() => {
     if (!boardsOpen) return;
@@ -338,18 +351,156 @@ function App() {
   const visibleBoard = boardPreviewId
     ? boards.find((item) => item.id === boardPreviewId)
     : board;
-  const notes =
-    workspace?.notes.filter((item) =>
-      allNotes || visibleBoardId === HOME_BOARD || item.boardId === visibleBoardId) ?? [];
   const syncedNote = workspace?.notes.find((item) => item.id === selectedNote?.id);
   const activeDraft = selectedNote && noteAutosave.drafts.get(selectedNote.id);
   const activeNote = activeDraft?.note ?? syncedNote ?? selectedNote;
+  /** All notes, with what is typed and not saved yet. */
+  const draftedNotes = () => workspace?.notes.map((item) => noteAutosave.drafts.get(item.id)?.note ?? item) ?? [];
   const removedWidgets = widgetIdsIn(visibleBoard?.layout?.removedWidgets);
   const collapsed = widgetIdsIn(visibleBoard?.layout?.collapsed).filter((id) => !removedWidgets.includes(id));
   const tileTree = readTiles(visibleBoard?.layout);
   const tiling = layoutTiles(tileTree, [...collapsed, ...removedWidgets], canvasSize, boardPreviewId ? undefined : tileResize);
+  // Only what is on the screen counts as selected, so Delete never reaches a hidden item.
+  const tasksShown = here?.kind === 'tasks' && (here.noteId
+    ? here.noteId === activeNote?.id && tiling.tiles.has('notes')
+    : here.day === date && tiling.tiles.has('timeline'));
+  const pickedTasks = !tasksShown ? []
+    : shownTasks(workspace?.tasks ?? [], here.noteId ? activeNote!.boardId : visibleBoardId, here.day!)
+      .filter((item) => here.keys.includes(taskKey(item)));
+  const linked = linkedNotes(
+    pickedTasks.length ? draftedNotes() : [],
+    pickedTasks,
+  );
+  // A linked note of another board joins the list while its task is selected, and stays while it is selected itself.
+  const notes = workspace?.notes.filter((item) =>
+    allNotes || visibleBoardId === HOME_BOARD || item.boardId === visibleBoardId || linked.has(item.id) ||
+    (here?.kind === 'notes' && here.keys.includes(item.id))) ?? [];
+  const pickedNotes = here?.kind !== 'notes' || activeNote || !tiling.tiles.has('notes') ? []
+    : notes.filter((item) => here.keys.includes(item.id));
   const verticalTiles = typeof tileTree !== 'string' && tileTree.axis === 'y';
 
+  /** Runs `action` for every item, also after one of them fails. Returns the last error. */
+  async function forEachItem<T>(items: T[], action: (item: T) => Promise<unknown>) {
+    let failure: unknown;
+    for (const item of items) await action(item).catch((error) => { failure = error; });
+    return failure;
+  }
+  /** Asks, then deletes the selected tasks or notes. */
+  function deletePicked() {
+    if (deleting) return;
+    if (pickedTasks.length) askDeleteTasks(pickedTasks);
+    else if (pickedNotes.length) askDeleteNotes(pickedNotes);
+  }
+  function askDeleteTasks(items: Task[]) {
+    const single = items.length === 1;
+    const fromNotes = items.some((item) => item.noteId);
+    setDeleting({
+      title: single ? t('remove.askTask', { name: items[0].title }) : t('remove.askTasks', { count: items.length }),
+      detail: fromNotes ? t(single ? 'remove.lineToo' : 'remove.linesToo') : undefined,
+      repeating: items.some((item) => item.occurrence),
+      fallback: '.widget-grid .timeline-view',
+      run: async (scope) => {
+        const whole = new Set<string>();
+        const failure = await forEachItem(items, async (item) => {
+          if (item.occurrence && scope === 'one') await deleteTask(item, 'one');
+          else if (!whole.has(item.id)) {
+            whole.add(item.id);
+            await deleteTask(item, item.occurrence ? 'all' : undefined);
+          }
+        });
+        if (failure) report(failure);
+        else setSelection(undefined);
+        await refresh().catch(report);
+      },
+    });
+  }
+  function askDeleteNotes(items: Note[]) {
+    const single = items.length === 1;
+    if (items.some((item) => noteAutosave.drafts.get(item.id)?.writing)) return setMessage(t('remove.saving'));
+    const name = noteAutosave.drafts.get(items[0].id)?.note.title ?? items[0].title;
+    setDeleting({
+      title: single ? t('remove.askNote', { name }) : t('remove.askNotes', { count: items.length }),
+      detail: workspace?.tasks.some((task) => items.some((item) => item.id === task.noteId))
+        ? t('remove.noteTasksToo') : undefined,
+      fallback: '.widget-grid .note-list button',
+      run: () => removeNotes(items),
+    });
+  }
+  async function removeNotes(items: Note[]) {
+    const open = activeNote && items.some((item) => item.id === activeNote.id) ? activeNote.id : undefined;
+    // The open note takes no other action meanwhile.
+    const request = open ? beginNoteRequest() : undefined;
+    if (open && request === undefined) return setMessage(t('remove.saving'));
+    try {
+      for (const note of items) {
+        if (!noteAutosave.pause(note.id)) {
+          setMessage(t('remove.saving'));
+          continue;
+        }
+        try {
+          await api('/notes/' + note.id, 'DELETE');
+        } catch (error) {
+          report(error);
+          void noteAutosave.save(note.id);
+          continue;
+        }
+        noteAutosave.discard(note.id);
+        setWorkspace((current) => current && { ...current, notes: current.notes.filter((item) => item.id !== note.id) });
+        if (note.id === open && request === noteSelection.current) leaveNote(true, true);
+      }
+      await refresh().catch(report);
+    } finally {
+      if (request !== undefined) endNoteRequest(request);
+    }
+  }
+  /** Moves the selected notes or tasks to another board. */
+  async function movePicked(kind: Selection['kind'], target: string) {
+    let moved = 0;
+    let unsaved = 0;
+    let fromNotes = 0;
+    const saved: [Task, Task][] = [];
+    let failure: unknown;
+    if (kind === 'notes') {
+      failure = await forEachItem(pickedNotes.filter((item) => item.boardId !== target), async (note) => {
+        await noteAutosave.save(note.id);
+        if (noteAutosave.drafts.has(note.id)) {
+          unsaved += 1;
+          return;
+        }
+        await api('/notes/' + note.id, 'PATCH', { boardId: target });
+        moved += 1;
+      });
+    } else {
+      // A task from a note follows its note. A repeating task moves as a whole, once.
+      fromNotes = pickedTasks.filter((item) => item.noteId).length;
+      const ids = new Set(pickedTasks.filter((item) => !item.noteId && item.boardId !== target).map((item) => item.id));
+      failure = await forEachItem(latestTasks.current.filter((task) => ids.has(task.id)), async (item) => {
+        saved.push([await api<Task>('/tasks/' + item.id, 'PATCH', { boardId: target }), item]);
+        moved += 1;
+      });
+    }
+    // Outside Home the moved items leave the view. After an error the selection stays for another try.
+    if (!failure && visibleBoardId !== HOME_BOARD && target !== visibleBoardId) setSelection(undefined);
+    await refresh().catch(report);
+    // All moved tasks are on their new board before any of them is checked.
+    latestTasks.current = latestTasks.current.map((task) => saved.find(([next]) => next.id === task.id)?.[0] ?? task);
+    if (!failure && saved.filter(([next, previous]) => announceOverlaps(next, previous)).length) return;
+    setMessage([
+      t('bulk.moved', { count: moved }),
+      fromNotes ? t('bulk.skippedNoteTasks', { count: fromNotes }) : '',
+      unsaved ? t('bulk.skippedUnsaved', { count: unsaved }) : '',
+      failure instanceof Error ? failure.message : failure ? String(failure) : '',
+    ].filter(Boolean).join(' '));
+  }
+  /** The bar of a selection, for the head of its widget. */
+  function selectionBar(kind: Selection['kind']): ReactNode {
+    const count = kind === 'tasks' ? pickedTasks.length : pickedNotes.length;
+    if (count < (kind === 'tasks' ? 2 : 1)) return null;
+    return (
+      <SelectionBar count={count} boards={boards} stuck={kind === 'tasks' && pickedTasks.every((item) => item.noteId)}
+        onMove={(target) => void movePicked(kind, target)} onDelete={deletePicked} onClear={clearPicked} />
+    );
+  }
   function commitBoard(id: string) {
     if (id === boardId) return;
     leaveNote();
@@ -652,27 +803,20 @@ function App() {
   }
   async function writeNote(action: 'copy' | 'delete') {
     const note = activeNote;
-    if (!note || activeDraft?.writing || (action === 'delete' && !confirm(t('notes.confirmDelete')))) return;
+    if (!note) return;
+    if (action === 'delete') return askDeleteNotes([note]);
+    if (activeDraft?.writing) return;
     const id = beginNoteRequest();
     if (id === undefined) return;
     try {
-      if (action === 'delete') {
-        if (!noteAutosave.pause(note.id)) return;
-        await api('/notes/' + note.id, 'DELETE');
-        noteAutosave.discard(note.id);
-        setWorkspace((current) => current && { ...current, notes: current.notes.filter((item) => item.id !== note.id) });
-        if (id === noteSelection.current) leaveNote(true, true);
-      } else {
-        const saved = await api<Note>('/notes', 'POST', {
-          body: note.body, boardId: note.boardId, title: note.title.slice(0, 492) + t('notes.copySuffix'),
-        });
-        noteAutosave.discard(note.id);
-        if (id === noteSelection.current) showNote(saved);
-      }
+      const saved = await api<Note>('/notes', 'POST', {
+        body: note.body, boardId: note.boardId, title: note.title.slice(0, 492) + t('notes.copySuffix'),
+      });
+      noteAutosave.discard(note.id);
+      if (id === noteSelection.current) showNote(saved);
       await refresh();
     } catch (error) {
       report(error);
-      if (action === 'delete') void noteAutosave.save(note.id);
     } finally {
       endNoteRequest(id);
     }
@@ -683,13 +827,17 @@ function App() {
     const target = workspace?.boards.find((item) => item.id === targetId);
     if (!target) return;
     selectBoard(targetId);
-    // A repeating task is shown at its next occurrence.
-    if (linked.repeat) linked = nextOccurrence(linked, dateKey()) ?? linked;
+    // A repeating task is shown at its next occurrence, a finished series at its first one.
+    if (linked.repeat) linked = nextOccurrence(linked, dateKey()) ?? nextOccurrence(linked, linked.date!) ?? linked;
     if (widgetIdsIn(target.layout?.removedWidgets).includes('timeline')) {
       editTask(linked);
       return;
     }
     if (linked.date) setDate(linked.date);
+    const day = linked.date ?? date;
+    const key = taskKey(linked);
+    setSelection({ kind: 'tasks', boardId: targetId, day, keys: [key], anchor: key });
+    setReveal({ date: day, id: linked.id });
     if (linked.start !== null) setFocusMinute({ minute: linked.start });
     if (Array.isArray(target.layout?.collapsed) && target.layout.collapsed.includes('timeline'))
       changeBoardLayout((layout) => ({
@@ -709,14 +857,27 @@ function App() {
     setPalette(undefined);
     if (restoreFocus) paletteReturn.current?.focus({ preventScroll: true });
   }
-  /** A task found by search: its day on the timeline; one without a day opens instead. */
+  /** A task found by search: outlined on its day or in the "No date" list, with its linked notes. */
   function jumpToTask(found: Task) {
+    const links = linkedNotes(draftedNotes(), [found]);
+    if (activeNote && links.size && !links.has(activeNote.id)) leaveNote();
     focusTask(found);
-    if (!found.date && !found.repeat) editTask(found);
-    else requestAnimationFrame(() => document
-      .querySelector<HTMLElement>(`.widget-grid [data-task="${CSS.escape(found.id)}"]`)
-      ?.focus({ preventScroll: true }));
+    // The "No date" list does not show a done task.
+    if (!found.date && !found.repeat && found.done) editTask(found);
+    else requestAnimationFrame(() => {
+      const shown = document.querySelector<HTMLElement>(`.widget-grid > .timeline [data-task="${CSS.escape(found.id)}"]`);
+      shown?.focus({ preventScroll: true });
+      if (!found.date) shown?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
   }
+  const homeClick = useHomeDoubleClick({
+    surface: boardSurface,
+    listOpen: Boolean(boardsOpen),
+    setListOpen: (open) => setBoardsOpen(open ? 'manual' : undefined),
+    goHome: () => {
+      if (boardId !== HOME_BOARD) switchBoard(HOME_BOARD);
+    },
+  });
   function switchBoard(id: string) {
     const index = boards.findIndex((item) => item.id === id);
     if (index < 0) return;
@@ -739,7 +900,7 @@ function App() {
         end: quick.end,
         done: false,
         // As the form does: a point in time reminds by default.
-        remind: Boolean(quick.start !== null && quick.end === null && canUsePush && pushActive),
+        remind: Boolean(quick.start !== null && quick.end === null && push.canUse && push.active),
         repeat: null,
       });
       setWorkspace((current) => current && {
@@ -770,32 +931,11 @@ function App() {
     newNote,
     goToNow,
     switchBoard,
+    picked: pickedTasks.length || pickedNotes.length,
+    deletePicked,
+    clearPicked,
+    openPicked: pickedTasks.length === 1 ? () => editTask(pickedTasks[0]) : undefined,
   });
-  async function enablePush() {
-    if (!canUsePush || !session?.pushKey)
-      return report(t('notifications.unavailable'));
-    try {
-      if ((await Notification.requestPermission()) !== 'granted')
-        return report(t('notifications.notGranted'));
-      await navigator.serviceWorker.register('/sw.js');
-      const registration = await navigator.serviceWorker.ready;
-      const key = session.pushKey.replace(/-/g, '+').replace(/_/g, '/');
-      const applicationServerKey = Uint8Array.from(atob(key), (char) =>
-        char.charCodeAt(0),
-      );
-      const subscription =
-        (await registration.pushManager.getSubscription()) ||
-        (await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey,
-        }));
-      await api('/push', 'POST', subscription.toJSON());
-      setPushActive(true);
-    } catch (error) {
-      report(error);
-    }
-  }
-
   function timeline(day = date, compact = false, widgetBoardId = boardId, tile?: TileRect) {
     return (
       <Timeline
@@ -815,6 +955,11 @@ function App() {
         onRevealed={() => setReveal(undefined)}
         onAdd={() => editTask(null)}
         onEdit={editTask}
+        selected={new Set(pickedTasks.map(taskKey))}
+        onSelect={(item, order, mode) =>
+          pick('tasks', taskKey(item), order, mode, pickedTasks.map(taskKey), compact ? { day, noteId: activeNote?.id } : { day })}
+        onDeselect={clearPicked}
+        selectionBar={compact ? undefined : selectionBar('tasks')}
         onToggle={toggleTask}
         onMove={moveTask}
         onCollapse={compact ? undefined : () => setCollapsed('timeline', true)}
@@ -864,8 +1009,9 @@ function App() {
               </button>
             </div>
           ) : null}
+          {!compact && selectionBar('notes')}
         </div>
-        <div className="notes-content">
+        <div className={'notes-content' + (note && linked.has(note.id) ? ' linked' : '')}>
           {note ? (
             <Suspense fallback={<p className="note-load" role="status">{t('note.loading')}</p>}>
             <NoteSheet
@@ -889,13 +1035,24 @@ function App() {
               {notes.map((item) => {
                 const draft = noteAutosave.drafts.get(item.id)?.note;
                 const excerpt = noteExcerpt(draft ?? item);
+                const selected = !compact && pickedNotes.includes(item);
+                const otherBoard = visibleBoardId === HOME_BOARD
+                  ? item.boardId !== HOME_BOARD : !allNotes && item.boardId !== visibleBoardId;
                 return (
-                  <button type="button" className="note-row" data-note-id={item.id} key={item.id} onClick={() => showNote(item)}>
+                  <button type="button" data-note-id={item.id} key={item.id} aria-pressed={selected || undefined}
+                    className={'note-row' + (linked.has(item.id) ? ' linked' : '') + (selected ? ' selected' : '')}
+                    onClick={(event) => {
+                      const mode = pickMode(event);
+                      if (!compact && (mode.toggle || mode.range))
+                        return pick('notes', item.id, notes.map((entry) => entry.id), mode, pickedNotes.map((entry) => entry.id));
+                      if (here?.kind === 'notes') clearPicked();
+                      showNote(item);
+                    }}>
                     <span className="note-file"><FileText size={16} /></span>
                     <span className="note-row-text">
                     <strong>{draft?.title || item.title}</strong>
                       {excerpt && <small>{excerpt}</small>}
-                      {visibleBoardId === HOME_BOARD && item.boardId !== HOME_BOARD && (
+                      {otherBoard && (
                         <span className="board-tag" style={{
                           '--board-color': boards.find((entry) => entry.id === item.boardId)?.color,
                         } as CSSProperties}>
@@ -953,7 +1110,11 @@ function App() {
   else if (session?.user)
     screen = (
     <div className="app">
-      <div className="board-surface" ref={boardSurface}>
+      <div
+        className="board-surface"
+        ref={boardSurface}
+        {...homeClick.stripHandlers}
+      >
         <header className="workspace-controls">
           <h1 className="board-title">
             <button
@@ -962,7 +1123,7 @@ function App() {
               aria-controls="board-options"
               aria-expanded={Boolean(boardsOpen)}
               aria-label={board ? t('board.current', { name: board.title }) : t('board.boards')}
-              onClick={() => setBoardsOpen(boardsOpen ? undefined : 'manual')}
+              onClick={homeClick.clickName}
             >
               {visibleBoardId === HOME_BOARD ? <House size={14} /> : <LayoutGrid size={14} />}
               <span>{visibleBoard?.title ?? t('board.workspace')}</span>
@@ -1132,6 +1293,7 @@ function App() {
         ref={boardSwitcher}
         className="board-switcher"
         aria-label={t('board.boards')}
+        {...homeClick.switcherHandlers}
         onPointerEnter={(event) => {
           if (event.pointerType === 'mouse' && !boardsOpen) {
             boardWheelDelta.current = 0;
@@ -1244,7 +1406,7 @@ function App() {
             boardId={task?.boardId ?? boardId}
             boards={boards}
             slot={slot}
-            remindersAvailable={canUsePush && pushActive}
+            remindersAvailable={push.canUse && push.active}
             save={(draft, scope) => {
               const series = workspace?.tasks.find((item) => item.id === task?.id) ?? task;
               let saved: Task | undefined;
@@ -1258,12 +1420,17 @@ function App() {
             }}
             remove={(scope) => {
               // With a scope the form has already asked.
-              if (task && (scope || confirm(t('task.confirmDelete'))))
-                void act(() => deleteTask(task, scope)).then(
-                  (ok) => {
-                    if (ok) setDialog(null);
-                  },
-                );
+              if (!task) return;
+              const erase = () => act(() => deleteTask(task, scope)).then((ok) => {
+                if (ok) setDialog(null);
+              });
+              if (scope) return void erase();
+              setDeleting({
+                title: t('remove.askTask', { name: task.title }),
+                detail: task.noteId ? t('remove.lineToo') : undefined,
+                fallback: '.widget-grid .timeline-view',
+                run: erase,
+              });
             }}
           />
         </Modal>
@@ -1314,9 +1481,10 @@ function App() {
             board={board}
             pairCode={pairCode}
             onPairCode={setPairCode}
-            canUsePush={canUsePush}
-            pushActive={pushActive}
-            onEnablePush={enablePush}
+            canUsePush={push.canUse}
+            pushActive={push.active}
+            pushBusy={push.busy}
+            onTogglePush={() => void push.toggle()}
             removedWidgets={removedWidgets}
             onAddWidget={(id) => setWidgetRemoved(id, false, true)}
             verticalTiles={verticalTiles}
@@ -1326,11 +1494,12 @@ function App() {
           />
         </Popover>
       )}
+      {deleting && <ConfirmDelete request={deleting} close={() => setDeleting(undefined)} />}
       {palette && workspace && (
         <CommandPalette
           boards={boards}
           tasks={workspace.tasks}
-          notes={workspace.notes.map((item) => noteAutosave.drafts.get(item.id)?.note ?? item)}
+          notes={draftedNotes()}
           boardId={boardId}
           help={palette.help}
           onClose={closePalette}

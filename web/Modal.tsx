@@ -13,7 +13,8 @@ export function Modal({
 }) {
   const t = useT();
   return (
-    <div className="overlay" onClick={close}>
+    // The second click of a double click that opened the dialog must not close it.
+    <div className="overlay" onClick={(event) => event.detail <= 1 && close()}>
       <section
         className="modal panel"
         role="dialog"

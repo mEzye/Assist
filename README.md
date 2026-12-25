@@ -16,16 +16,13 @@ npm run server
 
 Open `http://localhost:3000` and create an account with an email and password. The email is used as the login. The browser keeps the session for 30 days and can save the password in its password manager. Accounts, boards and sessions of the local server are stored in `.data/`. Set `ASSIST_DATA_DIR` to use a different folder.
 
-For Google sign-in, register the redirect URI `http://localhost:3000/auth/google/callback`, put the OAuth client ID and secret in `.env`, set `APP_URL=http://localhost:3000` in the same file and start the server with `node --env-file=.env --import tsx server/index.ts`.
-
 For frontend development, run the API with `PORT=3001` and `APP_URL=http://localhost:3000`, and start Vite with `npm run dev` in a separate terminal.
 
 ## Self-hosting
 
 1. Copy `.env.example` to `.env` and set the HTTPS URL, a random `APP_SECRET` and the PostgreSQL password. Keep server data on an encrypted disk and back it up.
-2. For Google sign-in, create a web application OAuth client in Google Cloud and register a redirect to `/auth/google/callback` on your domain.
-3. For browser reminders, generate Web Push keys with `npx web-push generate-vapid-keys` and fill in the `VAPID_*` variables.
-4. Run `docker compose up -d --build` and put an HTTPS reverse proxy in front of port 3000. Run a single instance of the app: background jobs start together with it.
+2. For browser reminders, generate Web Push keys with `npx web-push generate-vapid-keys` and fill in the `VAPID_*` variables.
+3. Run `docker compose up -d --build` and put an HTTPS reverse proxy in front of port 3000. Run a single instance of the app: background jobs start together with it.
 
 ## Obsidian
 

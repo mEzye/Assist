@@ -710,7 +710,7 @@ h1 {
   padding: 2px 3px;
 }
 .schedule-source {
-  cursor: grab;
+  cursor: default;
   touch-action: none;
 }
 .time-task.schedule-preview {
@@ -801,7 +801,7 @@ h1 {
   color: var(--task-blue-ink);
   z-index: 1;
   touch-action: pan-y;
-  cursor: grab;
+  cursor: default;
 }
 .time-task:hover {
   filter: brightness(0.97);

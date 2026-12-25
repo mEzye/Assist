@@ -1,0 +1,169 @@
+/* Selecting and the controls that came with it. Imported after style.css, whose rules these override. */
+
+/* Outlines of the selected tasks and of the notes linked to them; cursors over tasks. */
+.time-task.selected,
+.day-task.selected {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 0;
+}
+/* Keyboard focus stands apart from the card. */
+.time-task.selected:focus-visible {
+  outline-width: 3px;
+  outline-offset: 2px;
+}
+.note-row.linked,
+.notes-content.linked {
+  outline: 1.5px solid color-mix(in srgb, var(--accent-line) 75%, transparent);
+  outline-offset: -2px;
+}
+.day-items,
+.note-list {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.day-task > button:not(.checkbox) {
+  cursor: default;
+}
+/* Only while a task is being dragged. */
+.widget-grid > .timeline.moving,
+.widget-grid > .timeline.moving * {
+  cursor: grabbing;
+}
+
+/* The bar of a selection. */
+.panel-head:has(> .selection-bar) {
+  position: relative;
+}
+.panel-head:has(> .selection-bar) > :not(.selection-bar) {
+  visibility: hidden;
+}
+.selection-bar {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--widget-inset, 18px);
+  animation: selection-bar-in var(--motion-quick) var(--motion-ease) both;
+}
+@keyframes selection-bar-in {
+  from { opacity: 0; }
+}
+.selection-bar strong {
+  flex: none;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  corner-shape: squircle;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.selection-bar .selection-short {
+  display: none;
+}
+@container (max-width: 340px) {
+  .selection-bar .selection-full { display: none; }
+  .selection-bar .selection-short { display: inline; }
+}
+.selection-bar select {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 200px;
+  min-height: 34px;
+  font-size: 13px;
+}
+.selection-bar select:disabled {
+  opacity: 0.5;
+}
+.selection-bar .icon-button {
+  width: 32px;
+  height: 34px;
+}
+.selection-bar .selection-delete {
+  margin-left: auto;
+  color: var(--danger);
+}
+
+/* Selected notes. */
+.note-row.selected {
+  background: color-mix(in srgb, var(--accent-line) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--accent-line);
+}
+
+/* The delete question. */
+.confirm-overlay {
+  z-index: 25;
+}
+.modal.confirm-delete {
+  width: 360px;
+}
+.confirm-delete h2 {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.confirm-delete p {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.confirm-delete:focus-visible {
+  outline: none;
+}
+.confirm-delete .modal-actions {
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.confirm-delete .modal-actions > :first-child {
+  margin-right: auto;
+}
+
+/* The notifications switch. */
+.integration > .switch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--checkbox-border);
+  transition: var(--transition-colors);
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: translate var(--motion-quick) var(--motion-ease), background-color var(--motion-quick) var(--motion-ease);
+}
+.integration > .switch[aria-checked='true'] {
+  background: var(--reminder-fill);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%);
+}
+.switch[aria-checked='true']::after {
+  translate: 18px 0;
+  background: var(--on-solid);
+}
+.switch[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+/* A double click on the board name or beside the boards goes Home. */
+.board-trigger,
+.board-switcher {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
