@@ -81,8 +81,8 @@ export function TaskForm({
   const scopeQuestion = t(asking?.action === 'delete' ? 'repeat.deleteWhich' : 'repeat.saveWhich');
 
   function changeDay(next: string) {
-    // A single weekday that matched the date moves with it.
-    if (next && day && days?.length === 1 && days[0] === isoWeekday(day)) setDays([isoWeekday(next)]);
+    // A single weekday that matched the date moves with it. For an occurrence `saveTask` does that, once "All" is chosen.
+    if (!occurrence && next && day && days?.length === 1 && days[0] === isoWeekday(day)) setDays([isoWeekday(next)]);
     setDay(next);
   }
 

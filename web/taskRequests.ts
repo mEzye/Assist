@@ -1,9 +1,25 @@
 // Saving and deleting a task, including one occurrence or all of a repeating one.
 import { api } from './model';
-import type { Task, TaskDraft } from './model';
-import { addDays, daysBetween, givenByRule } from '../shared/recurrence';
+import type { Repeat, Task, TaskDraft } from './model';
+import { addDays, daysBetween, givenByRule, isoWeekday } from '../shared/recurrence';
 
 export type Scope = 'one' | 'all';
+
+/** The start and rule of the series after its occurrence `key` moved by `shift` days. */
+function moveSeries(series: Task, repeat: Repeat, key: string, shift: number) {
+  const next = addDays(key, shift);
+  const from = isoWeekday(key);
+  const to = isoWeekday(next);
+  let { days } = repeat;
+  const before = series.repeat?.unit === 'week' ? series.repeat.days ?? [isoWeekday(series.date!)] : [];
+  // The weekday moves with the date, unless other days were picked in the form.
+  if (days?.includes(from) && [...days].sort().join() === [...before].sort().join())
+    days = [...new Set(days.map((day) => (day === from ? to : day)))].sort();
+  // With several weekdays the others stay, so the start must not pass them.
+  const stays = days && days.length > 1 && from !== to;
+  const date = stays ? (next < series.date! ? next : series.date!) : addDays(series.date!, shift);
+  return { date, repeat: { ...repeat, days } };
+}
 
 /**
  * `series` is the stored task, `shown` what the form was opened with (an occurrence when
@@ -28,10 +44,10 @@ export async function saveTask(series: Task | null, shown: Task | null, draft: T
   const shift = date && shown.date ? daysBetween(shown.date, date) : 0;
   const saved = await api<Task>(path, 'PATCH', {
     ...edited,
-    ...(shift && series.date ? { date: addDays(series.date, shift) } : {}),
-    remind: draft.remind,
+    // An occurrence without a time has no reminder to choose.
+    ...(start === null && shown.start === null ? {} : { remind: draft.remind }),
     ...(draft.boardId === series.boardId ? {} : { boardId: draft.boardId }),
-    repeat: draft.repeat,
+    ...(shift && series.date ? moveSeries(series, draft.repeat, key, shift) : { repeat: draft.repeat }),
   });
   const next = shift ? addDays(key, shift) : key;
   if (!givenByRule(saved, next)) return saved;

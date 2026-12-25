@@ -270,7 +270,8 @@ export function LiveNoteEditor({ body, source, readOnly, editor, onChange, noteI
         EditorState.changeFilter.of((tr) => !tr.docChanged || tr.newDoc.length <= 500000 || tr.newDoc.length < tr.startState.doc.length || tr.annotation(external) === true),
         EditorView.updateListener.of((update) => {
           if (update.docChanged && !update.transactions.some((tr) => tr.annotation(external)))
-            callback.current(update.state.doc.toString());
+            // Another listener may have changed the text since this update.
+            callback.current(update.view.state.doc.toString());
         }),
       ],
     });

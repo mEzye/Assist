@@ -121,8 +121,38 @@ const dropIds = EditorState.transactionFilter.of((tr) => {
   return changes.length ? [tr, { changes, sequential: true }] : tr;
 });
 
+const trailingIds = /(?:[ \t]\^t-[a-z0-9]+)+$/;
+const onlyDate = /^\s*@\d{4}-\d\d-\d\d(?: \d\d:\d\d(?:-\d\d:\d\d)?)?$/;
+
+/** Undo skips the filters and takes back only typed text, not the id and date a save wrote into it. */
+export function strayIds(tr: Transaction) {
+  const changes: { from: number; to: number }[] = [];
+  if (!tr.isUserEvent('undo') && !tr.isUserEvent('redo')) return changes;
+  let done = -1;
+  tr.changes.iterChangedRanges((before, _toA, from, to) => {
+    if (within(tr.startState, before, -1, /^(FencedCode|CodeBlock)$/)) return;
+    for (let pos = Math.max(from, done + 1); pos <= to; pos = done + 1) {
+      const line = tr.newDoc.lineAt(pos);
+      done = line.to;
+      const ids = trailingIds.exec(line.text);
+      if (!ids) continue;
+      let start = ids.index;
+      // A checkbox keeps its first id.
+      if (readLine(line.text, dateKey())) start += /^[ \t]\^t-[a-z0-9]+/.exec(ids[0])![0].length;
+      else if (onlyDate.test(line.text.slice(0, start))) start = 0;
+      if (line.from + start < line.to) changes.push({ from: line.from + start, to: line.to });
+    }
+  });
+  return changes;
+}
+
+const cleanUndo = EditorView.updateListener.of(({ transactions, view }) => {
+  const changes = transactions.length === 1 ? strayIds(transactions[0]) : [];
+  if (changes.length) view.dispatch({ changes, filter: false, annotations: Transaction.addToHistory.of(false) });
+});
+
 // The later filter runs first, so `dropIds` sees the repaired edit.
-export const guardIds: Extension = [dropIds, keepIds];
+export const guardIds: Extension = [dropIds, keepIds, cleanUndo];
 
 /** Backspace right after a checkbox removes all of it. */
 export const removeCheckbox: StateCommand = ({ state, dispatch }) => {

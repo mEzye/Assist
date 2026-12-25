@@ -2,9 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { history, undo } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
-import { EditorSelection, EditorState } from '@codemirror/state';
-import type { Transaction } from '@codemirror/state';
-import { assistBlocks, external, guardIds, removeCheckbox } from './noteEditorTasks';
+import { EditorSelection, EditorState, Transaction } from '@codemirror/state';
+import { assistBlocks, external, guardIds, removeCheckbox, strayIds } from './noteEditorTasks';
 import { escapeSpec, fields, finishSpec, openSpec } from './NoteFields';
 
 const block = '```assist\n{"type":"timeline","date":"today"}\n```';
@@ -78,6 +77,28 @@ describe('hidden task ids', () => {
     expect(view.doc).toBe(left);
     view.undo();
     expect(view.doc).toBe(doc);
+  });
+
+  it.each([
+    ['a task', '', '- [ ] Buy', '- [ ] Buy ^t-a', ''],
+    ['a task with a date', '', '- [ ] Buy @tomorrow', '- [ ] Buy @2026-12-26 ^t-a', ''],
+    ['two tasks', 'intro', '\n- [ ] a\n- [ ] b', 'intro\n- [ ] a ^t-a\n- [ ] b ^t-b', 'intro'],
+    ['the second task', '- [ ] a ^t-a', '\n- [ ] b', '- [ ] a ^t-a\n- [ ] b ^t-b', '- [ ] a ^t-a'],
+  ])('go away when typing is undone after a save: %s', (_name, before, typed, saved, left) => {
+    let state = EditorState.create({ doc: before, extensions: [markdown(), history(), guardIds] });
+    state = state.update({ changes: { from: before.length, insert: typed }, userEvent: 'input' }).state;
+    // The save adds its text word by word, as `applyExternal` does.
+    const stamps = saved.split('\n').flatMap((line, index) => {
+      const own = state.doc.line(index + 1);
+      if (line === own.text) return [];
+      const date = own.text.indexOf('@');
+      return date < 0 ? [{ from: own.to, insert: line.slice(own.length) }]
+        : [{ from: own.from + date, to: own.to, insert: '@2026-12-26' + line.slice(line.indexOf(' ^')) }];
+    });
+    state = state.update({ changes: stamps, annotations: [external.of(true), Transaction.addToHistory.of(false)] }).state;
+    expect(state.doc.toString()).toBe(saved);
+    undo({ state, dispatch: (tr) => { state = tr.state.update({ changes: strayIds(tr), filter: false }).state; } });
+    expect(state.doc.toString()).toBe(left);
   });
 
   it('stay in a code block, where they are just code', () => {
