@@ -1,4 +1,7 @@
 // Selected tasks and notes: what a click selects, and the notes linked to a task. Pure.
+import { HOME_BOARD } from '../shared/homeBoard';
+import { overlapStacks } from '../shared/overlaps';
+import { expandTasks } from '../shared/recurrence';
 import { readAssist } from './AssistBlock';
 import type { Note, Task } from './model';
 
@@ -25,6 +28,15 @@ export function nextPick(picked: Picked | undefined, key: string, order: string[
   if (!toggle || !picked) return { keys: [key], anchor: key };
   const keys = picked.keys.includes(key) ? picked.keys.filter((item) => item !== key) : [...picked.keys, key];
   return { keys, anchor: key };
+}
+
+/** What a timeline of `boardId` shows on `day`: its own tasks, those without a date, and other boards' tasks stacked with its own. */
+export function shownTasks(tasks: Task[], boardId: string, day: string) {
+  const all = expandTasks(tasks, day);
+  const own = (task: Task) => boardId === HOME_BOARD || task.boardId === boardId;
+  const stacked = new Set(overlapStacks(all.filter((task) => task.date === day)).filter((stack) => stack.some(own)).flat());
+  return all.filter((task) =>
+    (own(task) || stacked.has(task)) && (task.date === day || (task.date === null && !task.done)));
 }
 
 const assistFence = /^[ \t]*(`{3,}|~{3,})[ \t]*assist\b[^\n]*\n([\s\S]*?)^[ \t]*\1[ \t]*$/gm;

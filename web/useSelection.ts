@@ -8,8 +8,8 @@ export type Selection = Picked & {
   kind: 'tasks' | 'notes';
   boardId: string;
   day?: string;
-  /** Made on a timeline inside the open note. */
-  inNote?: boolean;
+  /** The note whose timeline it was made on. */
+  noteId?: string;
 };
 
 export function useSelection(boardId: string) {
@@ -37,9 +37,9 @@ export function useSelection(boardId: string) {
    */
   function pick(
     kind: Selection['kind'], key: string, order: string[], mode: PickMode, shown: string[],
-    place: Pick<Selection, 'day' | 'inNote'> = {},
+    place: Pick<Selection, 'day' | 'noteId'> = {},
   ) {
-    const same = here?.kind === kind && here.day === place.day && Boolean(here.inNote) === Boolean(place.inNote);
+    const same = here?.kind === kind && here.day === place.day && here.noteId === place.noteId;
     setSelection({
       kind, boardId, ...place,
       ...nextPick(same ? { keys: shown, anchor: here.anchor } : undefined, key, order, mode),

@@ -28,8 +28,8 @@ import { Popover } from './Popover';
 import { SettingsContent, widgetTitles } from './SettingsContent';
 import { useShortcuts } from './useShortcuts';
 import { deleteTask, saveTask } from './taskRequests';
-import { expandTasks, nextOccurrence } from '../shared/recurrence';
-import { linkedNotes, pickMode, taskKey } from './selection';
+import { nextOccurrence } from '../shared/recurrence';
+import { linkedNotes, pickMode, shownTasks, taskKey } from './selection';
 import { useSelection } from './useSelection';
 import type { Selection } from './useSelection';
 import { SelectionBar } from './SelectionBar';
@@ -361,21 +361,30 @@ function App() {
   const tileTree = readTiles(visibleBoard?.layout);
   const tiling = layoutTiles(tileTree, [...collapsed, ...removedWidgets], canvasSize, boardPreviewId ? undefined : tileResize);
   // Only what is on the screen counts as selected, so Delete never reaches a hidden item.
-  const tasksShown = here?.kind === 'tasks' &&
-    (here.inNote ? Boolean(activeNote) : here.day === date && tiling.tiles.has('timeline'));
-  const pickedTasks = !tasksShown ? [] : expandTasks(workspace?.tasks ?? [], here.day!).filter((item) =>
-    here.keys.includes(taskKey(item)) && (item.date === here.day || (item.date === null && !item.done)));
+  const tasksShown = here?.kind === 'tasks' && (here.noteId
+    ? here.noteId === activeNote?.id && tiling.tiles.has('notes')
+    : here.day === date && tiling.tiles.has('timeline'));
+  const pickedTasks = !tasksShown ? []
+    : shownTasks(workspace?.tasks ?? [], here.noteId ? activeNote!.boardId : visibleBoardId, here.day!)
+      .filter((item) => here.keys.includes(taskKey(item)));
   const linked = linkedNotes(
     pickedTasks.length ? draftedNotes() : [],
     pickedTasks,
   );
-  // A linked note of another board joins the list while its task is selected.
+  // A linked note of another board joins the list while its task is selected, and stays while it is selected itself.
   const notes = workspace?.notes.filter((item) =>
-    allNotes || visibleBoardId === HOME_BOARD || item.boardId === visibleBoardId || linked.has(item.id)) ?? [];
+    allNotes || visibleBoardId === HOME_BOARD || item.boardId === visibleBoardId || linked.has(item.id) ||
+    (here?.kind === 'notes' && here.keys.includes(item.id))) ?? [];
   const pickedNotes = here?.kind !== 'notes' || activeNote || !tiling.tiles.has('notes') ? []
     : notes.filter((item) => here.keys.includes(item.id));
   const verticalTiles = typeof tileTree !== 'string' && tileTree.axis === 'y';
 
+  /** Runs `action` for every item, also after one of them fails. Returns the last error. */
+  async function forEachItem<T>(items: T[], action: (item: T) => Promise<unknown>) {
+    let failure: unknown;
+    for (const item of items) await action(item).catch((error) => { failure = error; });
+    return failure;
+  }
   /** Asks, then deletes the selected tasks or notes. */
   function deletePicked() {
     if (deleting) return;
@@ -391,19 +400,16 @@ function App() {
       repeating: items.some((item) => item.occurrence),
       fallback: '.widget-grid .timeline-view',
       run: async (scope) => {
-        try {
-          const whole = new Set<string>();
-          for (const item of items) {
-            if (item.occurrence && scope === 'one') await deleteTask(item, 'one');
-            else if (!whole.has(item.id)) {
-              whole.add(item.id);
-              await deleteTask(item, item.occurrence ? 'all' : undefined);
-            }
+        const whole = new Set<string>();
+        const failure = await forEachItem(items, async (item) => {
+          if (item.occurrence && scope === 'one') await deleteTask(item, 'one');
+          else if (!whole.has(item.id)) {
+            whole.add(item.id);
+            await deleteTask(item, item.occurrence ? 'all' : undefined);
           }
-          setSelection(undefined);
-        } catch (error) {
-          report(error);
-        }
+        });
+        if (failure) report(failure);
+        else setSelection(undefined);
         await refresh().catch(report);
       },
     });
@@ -453,41 +459,37 @@ function App() {
     let unsaved = 0;
     let fromNotes = 0;
     const saved: [Task, Task][] = [];
-    try {
-      if (kind === 'notes') {
-        for (const note of pickedNotes.filter((item) => item.boardId !== target)) {
-          await noteAutosave.save(note.id);
-          if (noteAutosave.drafts.has(note.id)) {
-            unsaved += 1;
-            continue;
-          }
-          await api('/notes/' + note.id, 'PATCH', { boardId: target });
-          moved += 1;
+    let failure: unknown;
+    if (kind === 'notes') {
+      failure = await forEachItem(pickedNotes.filter((item) => item.boardId !== target), async (note) => {
+        await noteAutosave.save(note.id);
+        if (noteAutosave.drafts.has(note.id)) {
+          unsaved += 1;
+          return;
         }
-      } else {
-        // A task from a note follows its note. A repeating task moves as a whole, once.
-        fromNotes = pickedTasks.filter((item) => item.noteId).length;
-        const ids = new Set(pickedTasks.filter((item) => !item.noteId && item.boardId !== target).map((item) => item.id));
-        for (const item of latestTasks.current.filter((task) => ids.has(task.id))) {
-          saved.push([await api<Task>('/tasks/' + item.id, 'PATCH', { boardId: target }), item]);
-          moved += 1;
-        }
-      }
-      // Outside Home the moved items leave the view.
-      if (visibleBoardId !== HOME_BOARD && target !== visibleBoardId) setSelection(undefined);
-    } catch (error) {
-      report(error);
-      await refresh().catch(report);
-      return;
+        await api('/notes/' + note.id, 'PATCH', { boardId: target });
+        moved += 1;
+      });
+    } else {
+      // A task from a note follows its note. A repeating task moves as a whole, once.
+      fromNotes = pickedTasks.filter((item) => item.noteId).length;
+      const ids = new Set(pickedTasks.filter((item) => !item.noteId && item.boardId !== target).map((item) => item.id));
+      failure = await forEachItem(latestTasks.current.filter((task) => ids.has(task.id)), async (item) => {
+        saved.push([await api<Task>('/tasks/' + item.id, 'PATCH', { boardId: target }), item]);
+        moved += 1;
+      });
     }
+    // Outside Home the moved items leave the view. After an error the selection stays for another try.
+    if (!failure && visibleBoardId !== HOME_BOARD && target !== visibleBoardId) setSelection(undefined);
     await refresh().catch(report);
     // All moved tasks are on their new board before any of them is checked.
     latestTasks.current = latestTasks.current.map((task) => saved.find(([next]) => next.id === task.id)?.[0] ?? task);
-    if (saved.filter(([next, previous]) => announceOverlaps(next, previous)).length) return;
+    if (!failure && saved.filter(([next, previous]) => announceOverlaps(next, previous)).length) return;
     setMessage([
       t('bulk.moved', { count: moved }),
       fromNotes ? t('bulk.skippedNoteTasks', { count: fromNotes }) : '',
       unsaved ? t('bulk.skippedUnsaved', { count: unsaved }) : '',
+      failure instanceof Error ? failure.message : failure ? String(failure) : '',
     ].filter(Boolean).join(' '));
   }
   /** The bar of a selection, for the head of its widget. */
@@ -825,8 +827,8 @@ function App() {
     const target = workspace?.boards.find((item) => item.id === targetId);
     if (!target) return;
     selectBoard(targetId);
-    // A repeating task is shown at its next occurrence.
-    if (linked.repeat) linked = nextOccurrence(linked, dateKey()) ?? linked;
+    // A repeating task is shown at its next occurrence, a finished series at its first one.
+    if (linked.repeat) linked = nextOccurrence(linked, dateKey()) ?? nextOccurrence(linked, linked.date!) ?? linked;
     if (widgetIdsIn(target.layout?.removedWidgets).includes('timeline')) {
       editTask(linked);
       return;
@@ -955,7 +957,7 @@ function App() {
         onEdit={editTask}
         selected={new Set(pickedTasks.map(taskKey))}
         onSelect={(item, order, mode) =>
-          pick('tasks', taskKey(item), order, mode, pickedTasks.map(taskKey), compact ? { day, inNote: true } : { day })}
+          pick('tasks', taskKey(item), order, mode, pickedTasks.map(taskKey), compact ? { day, noteId: activeNote?.id } : { day })}
         onDeselect={clearPicked}
         selectionBar={compact ? undefined : selectionBar('tasks')}
         onToggle={toggleTask}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Note, Task } from './model';
-import { linkedNotes, nextPick } from './selection';
+import { linkedNotes, nextPick, shownTasks } from './selection';
 
 const order = ['a', 'b', 'c', 'd'];
 const plain = { toggle: false, range: false };
@@ -21,6 +21,21 @@ describe('nextPick', () => {
 
   it('selects only the clicked one when the anchor is not shown', () => {
     expect(nextPick({ keys: ['x'], anchor: 'x' }, 'b', order, shift)).toEqual({ keys: ['b'], anchor: 'b' });
+  });
+});
+
+describe('shownTasks', () => {
+  const task = (id: string, boardId: string, start: number | null, date: string | null = '2027-03-01') =>
+    ({ id, title: id, boardId, date, start, end: start === null ? null : start + 60, done: false, repeat: null }) as Task;
+
+  it('takes another board only when its task is stacked with an own one', () => {
+    const tasks = [
+      task('own', 'work', 600), task('undated', 'work', null, null), task('stacked', 'study', 630),
+      task('far', 'study', 900), task('farUndated', 'study', null, null), task('nextDay', 'work', 600, '2027-03-02'),
+    ];
+    const ids = (boardId: string) => shownTasks(tasks, boardId, '2027-03-01').map((item) => item.id);
+    expect(ids('work')).toEqual(['own', 'undated', 'stacked']);
+    expect(ids('home')).toEqual(['own', 'undated', 'stacked', 'far', 'farUndated']);
   });
 });
 
