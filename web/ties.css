@@ -47,27 +47,6 @@
   font-size: 11px;
 }
 
-/* The lists under the time scale: each keeps whole rows and its own limit, and together they scroll. */
-.bottom-lists {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  max-height: 40%;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.widget-grid > .timeline > .bottom-lists > * {
-  flex: none;
-}
-.widget-grid > .timeline > .bottom-lists > .backlog {
-  max-height: 104px;
-  overflow: auto;
-}
-.widget-grid > .timeline > .bottom-lists > .before-events {
-  max-height: 96px;
-}
-
 /* On a card the event's name is cut with the rest of the time row. */
 .time-task-time .tie-of {
   display: inline;

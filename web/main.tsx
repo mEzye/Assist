@@ -68,14 +68,15 @@ import {
 import type { Board, Note, Session, Task, Workspace } from './model';
 import { googleAuthMessages, type GoogleAuthResult } from '../shared/googleAuth';
 import { Loader } from './Loader';
+import { isOverdue } from '../shared/overdue';
+import { defaultLead } from '../shared/reminders';
+import { withDateHeading } from './eventNote';
 import './theme.css';
 import './style.css';
 import './overlaps.css';
 import './eventNote.css';
 import './overdue.css';
 import './ties.css';
-import { defaultLead } from '../shared/reminders';
-import { withDateHeading } from './eventNote';
 import './palette.css';
 import './selection.css';
 import { CommandPalette, paletteKey } from './CommandPalette';
@@ -746,7 +747,7 @@ function App() {
         label, icon, run: () => {
           for (const item of items) {
             // The time of an overdue task may have passed today: it gets the whole day, as in the "Not done" list.
-            const late = day === today && item.date !== null && item.date < today;
+            const late = day === today && isOverdue(item, today);
             moveTask(item, day, late ? null : item.start, late ? null : item.end);
           }
         },

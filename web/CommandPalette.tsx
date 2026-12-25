@@ -8,11 +8,11 @@ import {
 } from 'lucide-react';
 import { HOME_BOARD } from '../shared/homeBoard';
 import { findBoard, parseQuickAdd, type QuickTask } from '../shared/quickAdd';
+import { tieEvents } from '../shared/ties';
 import { dateLabel } from './dateLabel';
 import { useT } from './i18n';
-import { tieEvents } from '../shared/ties';
 import { tieView } from './tieView';
-import { clockText, dateKey } from './model';
+import { clockText, dateKey, dayMinutes } from './model';
 import type { Board, Note, Task } from './model';
 import { search, searchIndex, type Hit, type Range } from './paletteSearch';
 
@@ -112,8 +112,7 @@ export function CommandPalette({
   const index = useMemo(() => searchIndex(boards, tasks, notes), [boards, tasks, notes]);
   const hits = useMemo(() => search(index, query), [index, query]);
   const text = query.trim();
-  const now = new Date();
-  const minutes = now.getHours() * 60 + now.getMinutes();
+  const minutes = dayMinutes();
   const quick = parseQuickAdd(text, dateKey(), boards, { tasks, minutes });
   const tied = quick.tie && tieView({ tie: quick.tie } as Task, tasks);
   const targetId = quick.boardId ?? boardId;
@@ -291,7 +290,8 @@ export function CommandPalette({
       setActive(0);
     });
     field.focus();
-    field.setSelectionRange(Math.min(at, query.trimEnd().length), Math.min(at, query.trimEnd().length));
+    const caret = Math.min(at, query.trimEnd().length);
+    field.setSelectionRange(caret, caret);
   }
   const hintButton = (words: string) => (
     <button type="button" className="palette-hint" key={words} tabIndex={-1} title={words}

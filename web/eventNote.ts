@@ -16,7 +16,8 @@ export function withDateHeading(body: string, date: string) {
   if (dated.some(({ key }) => key === date)) return body;
   if (newest && !(second && second.key > date)) {
     const rest = lines.slice(newest.line + 1);
-    const next = rest.findIndex((text) => /^#{1,6}\s/.test(text));
+    // A smaller heading belongs to the section.
+    const next = rest.findIndex((text) => /^#{1,2}\s/.test(text));
     // Nothing was written under it: it takes this date, also when it was opened for a later one.
     if (rest.slice(0, next < 0 ? rest.length : next).every((text) => !text.trim())) {
       lines[newest.line] = heading;

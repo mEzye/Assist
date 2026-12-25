@@ -97,6 +97,8 @@ export function dateKey(date = new Date()) {
     String(date.getDate()).padStart(2, '0'),
   ].join('-');
 }
+/** Minutes of the day that have passed. */
+export const dayMinutes = (date = new Date()) => date.getHours() * 60 + date.getMinutes();
 export const localDate = (key: string) => new Date(key + 'T12:00:00');
 export const moveDay = (key: string, delta: number) => {
   const date = localDate(key);

@@ -17,6 +17,11 @@ describe('withDateHeading', () => {
     expect(withDateHeading(body, '2026-12-28')).toBe(body);
   });
 
+  it('keeps the date of a section that has only smaller headings', () => {
+    expect(withDateHeading('## 18.12.2026\n\n### Warm-up\n\nbike', '2026-12-25'))
+      .toBe('## 25.12.2026\n\n## 18.12.2026\n\n### Warm-up\n\nbike');
+  });
+
   it('gives an empty newest section the new date', () => {
     expect(withDateHeading('## 18.12.2026\n\n\n## 11.12.2026\n\nlegs', '2026-12-25'))
       .toBe('## 25.12.2026\n\n\n## 11.12.2026\n\nlegs');

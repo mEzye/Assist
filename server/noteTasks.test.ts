@@ -88,6 +88,24 @@ describe('a line that is cut and pasted back', () => {
 });
 
 describe('a line tied to an event', () => {
+  const sync = task('t-e', 'Sync', { date: '2026-12-29', start: 600, end: 660 });
+  const read = (body: string) => notes.readTies(body, [sync], today, 0);
+
+  it('changes nothing but the tie: not the indentation, inline code or the text after it', () => {
+    expect(read('\t- [ ] Run `a  b` @before Sync, soon').body).toBe('\t- [ ] Run `a  b` @2026-12-29, soon');
+    expect(read('- [ ] Mail @2026-12-26 9:00 @after sync ^t-a').body).toBe('- [ ] Mail @2026-12-29 11:00 ^t-a');
+    expect(read('- [ ] `@before Sync` is code').ties.size).toBe(0);
+  });
+
+  it('keeps its words until it has a name, and no task is made of them', () => {
+    const body = '- [ ] @before Sync 2026-12-29';
+    const unnamed = read(body);
+    expect(notes.planSync(unnamed.body, '', [], today, () => 't-n', unnamed.ties)).toMatchObject({ body, create: [] });
+    const named = read(body + ' Slides');
+    expect(notes.planSync(named.body, body, [], today, () => 't-n', named.ties).create)
+      .toMatchObject([{ title: 'Slides', date: '2026-12-29', tie: { taskId: sync.id, when: 'before' } }]);
+  });
+
   it('links to an event of the same save, moves with it and keeps its date when it is gone', async () => {
     const { settleTies } = await import('./ties');
     const mine = async () => (await store.list('v', 'tasks')) as any[];

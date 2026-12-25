@@ -5,8 +5,8 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  LocateFixed,
   ListTodo,
+  LocateFixed,
   Plus,
   Repeat,
 } from 'lucide-react';
@@ -238,13 +238,37 @@ export function Timeline({
     const view = tieView(task, allTasks);
     return view && <TieOf view={view} />;
   };
-  const beforeMark = (open: Task[], size: number) => open.length > 0 && (
-    <span className="before-mark" title={t('ties.openBefore', { titles: open.map((item) => item.title).join(', ') })}>
-      <ListTodo size={size} aria-hidden="true" />{open.length}
+  const beforeTitle = (waiting: Task[]) => t('ties.openBefore', { titles: waiting.map((item) => item.title).join(', ') });
+  const beforeMark = (waiting: Task[], size: number) => waiting.length > 0 && (
+    <span className="before-mark" title={beforeTitle(waiting)}>
+      <ListTodo size={size} aria-hidden="true" />{waiting.length}
     </span>
   );
-  const chipClass = (task: Task) =>
-    'day-task' + (selected.has(itemKey(task)) ? ' selected' : kin(task) ? ' kin' : '');
+  /** A task in the all-day row or in a list under the time scale. `after` stands outside its button. */
+  const chip = (task: Task, details: ReactNode, after?: ReactNode) => (
+    <div
+      className={'day-task' + (selected.has(itemKey(task)) ? ' selected' : kin(task) ? ' kin' : '')}
+      data-item={itemKey(task)}
+      key={itemKey(task)}
+    >
+      <button
+        className={'checkbox' + (task.done ? ' checked' : '')}
+        aria-label={task.done ? t('timeline.markUndone') : t('timeline.markDone')}
+        onClick={() => onToggle(task)}
+      >
+        {task.done && <Check size={12} />}
+      </button>
+      <button
+        className={[!compact && 'schedule-source', task.done && 'struck'].filter(Boolean).join(' ')}
+        {...taskPointerHandlers(task)}
+      >
+        {task.title}
+        {details}
+        {boardTag(task)}
+      </button>
+      {after}
+    </div>
+  );
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -535,29 +559,11 @@ export function Timeline({
         <div className="all-day" key={label}>
           <span className="section-label">{label}</span>
           <div className="day-items">
-            {items.map((task) => (
-              <div className={chipClass(task)} data-item={itemKey(task)} key={itemKey(task)}>
-                <button
-                  className={'checkbox' + (task.done ? ' checked' : '')}
-                  aria-label={
-                    task.done ? t('timeline.markUndone') : t('timeline.markDone')
-                  }
-                  onClick={() => onToggle(task)}
-                >
-                  {task.done && <Check size={12} />}
-                </button>
-                <button
-                  className={`${compact ? '' : 'schedule-source'} ${task.done ? 'struck' : ''}`}
-                  {...taskPointerHandlers(task)}
-                >
-                  {task.title}
-                  {repeatMark(task, 11)}
-                  {beforeMark(openBefore(allTasks, task), 11)}
-                  {tieOf(task)}
-                  {boardTag(task)}
-                </button>
-              </div>
-            ))}
+            {items.map((task) => chip(task, <>
+              {repeatMark(task, 11)}
+              {beforeMark(openBefore(allTasks, task), 11)}
+              {tieOf(task)}
+            </>))}
             {items.length === 0 && (
               <span className="muted small">{t('timeline.noTasks')}</span>
             )}
@@ -683,7 +689,7 @@ export function Timeline({
                 } as CSSProperties}
                 title={[
                   task.title, board?.title, tied && tied.word + ' ' + tied.name,
-                  waiting.length > 0 && t('ties.openBefore', { titles: waiting.map((item) => item.title).join(', ') }),
+                  waiting.length > 0 && beforeTitle(waiting),
                   overlapText,
                 ].filter(Boolean).join('\n')}
                 data-start={task.start}
@@ -761,69 +767,47 @@ export function Timeline({
         </div>
       </div>
       {(ahead.length > 0 || overdue.length > 0 || !compact && backlog.length > 0) && <div className="bottom-lists">
-      {ahead.length > 0 && (
-        <div className="backlog before-events">
-          <span className="section-label">{t('ties.beforeList')}</span>
-          <div className="day-items">
-            {ahead.map((task) => {
-              const view = tieView(task, allTasks);
-              return (
-                <div className={chipClass(task)} data-item={itemKey(task)} key={task.id}>
-                  <button className="checkbox" aria-label={t('timeline.markDone')} onClick={() => onToggle(task)} />
-                  <button className="schedule-source" {...taskPointerHandlers(task)}>
-                    {task.title}
-                    {view && <span className="overdue-day">{view.name} · {dateLabel(view.day ?? task.date!)}</span>}
-                    {boardTag(task)}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-      {overdue.length > 0 && (
-        <div className="overdue">
-          <button type="button" className="overdue-head" aria-expanded={overdueOpen} onClick={toggleOverdue}>
-            {overdueOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            <span className="section-label">{t('timeline.overdue')}</span>
-            <span className="overdue-count">{overdue.length}</span>
-          </button>
-          {overdueOpen && (
+        {ahead.length > 0 && (
+          <div className="backlog before-events">
+            <span className="section-label">{t('ties.beforeList')}</span>
             <div className="day-items">
-              {overdue.map((task) => (
-                <div className={chipClass(task)} data-item={itemKey(task)} key={task.id}>
-                  <button className="checkbox" aria-label={t('timeline.markDone')} onClick={() => onToggle(task)} />
-                  <button className="schedule-source" {...taskPointerHandlers(task)}>
-                    {task.title}
+              {ahead.map((task) => {
+                const view = tieView(task, allTasks);
+                return chip(task, view && <span className="overdue-day">{view.name} · {dateLabel(view.day ?? task.date!)}</span>);
+              })}
+            </div>
+          </div>
+        )}
+        {overdue.length > 0 && (
+          <div className="overdue">
+            <button type="button" className="overdue-head" aria-expanded={overdueOpen} onClick={toggleOverdue}>
+              {overdueOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              <span className="section-label">{t('timeline.overdue')}</span>
+              <span className="overdue-count">{overdue.length}</span>
+            </button>
+            {overdueOpen && (
+              <div className="day-items">
+                {overdue.map((task) => chip(task,
+                  <>
                     <span className="overdue-day">{dateLabel(task.date!)}</span>
                     {tieOf(task)}
-                    {boardTag(task)}
-                  </button>
+                  </>,
                   <button type="button" className="to-today" onClick={() => onMove(task, today, null, null)}>
                     {t('timeline.toToday')}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {!compact && backlog.length > 0 && (
-        <div className="backlog">
-          <span className="section-label">{t('timeline.noDate')}</span>
-          <div className="day-items">
-            {backlog.map((task) => (
-              <div className={chipClass(task)} data-item={itemKey(task)} key={task.id}>
-                <button className="checkbox" aria-label={t('timeline.markDone')} onClick={() => onToggle(task)} />
-                <button className="schedule-source" {...taskPointerHandlers(task)}>
-                  {task.title}
-                  {boardTag(task)}
-                </button>
+                  </button>,
+                ))}
               </div>
-            ))}
+            )}
           </div>
-        </div>
-      )}
+        )}
+        {!compact && backlog.length > 0 && (
+          <div className="backlog">
+            <span className="section-label">{t('timeline.noDate')}</span>
+            <div className="day-items">
+              {backlog.map((task) => chip(task, null))}
+            </div>
+          </div>
+        )}
       </div>}
     </section>
   );

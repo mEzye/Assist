@@ -93,16 +93,6 @@
   pointer-events: none;
 }
 
-/* "No date": compact, scrolls when the list is long. */
-.widget-grid > .timeline > .backlog {
-  flex-wrap: nowrap;
-  max-height: min(30%, 104px);
-  padding-block: 8px;
-  overscroll-behavior: contain;
-}
-.widget-grid > .timeline > .backlog > .section-label {
-  line-height: 27px;
-}
 .backlog .day-items {
   min-width: 0;
   gap: 6px;

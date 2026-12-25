@@ -8,7 +8,7 @@ import type { EditorState, Extension, TransactionSpec } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view';
 import { blockAt, idStart, leaveBlocks, trailingId, valueLabel, within } from './noteEditorTasks';
 import { useT } from './i18n';
-import { clockText, dateKey, moveDay } from './model';
+import { clockText, dateKey, dayMinutes, moveDay } from './model';
 import type { Task } from './model';
 import { tieEvents, tieText } from '../shared/ties';
 import type { Tie } from '../shared/ties';
@@ -223,8 +223,7 @@ export function NoteFields({ view, element, tasks, noteId }: {
     const id = readLine(view.state.doc.lineAt(session.from).text, today)?.id?.value;
     return id && tasks.find((item) => item.noteId === noteId && item.blockId === id)?.id;
   });
-  const clock = new Date();
-  const events = tieEvents(tasks, today, clock.getHours() * 60 + clock.getMinutes()).filter((item) => item.id !== ownId);
+  const events = tieEvents(tasks, today, dayMinutes()).filter((item) => item.id !== ownId);
   const asked = events.length ? eventWords.exec(when) : null;
   const query = (asked?.[2] ?? '').trim().toLowerCase();
   const matches = asked ? events.filter((item) => item.title.toLowerCase().includes(query)) : [];
@@ -235,6 +234,8 @@ export function NoteFields({ view, element, tasks, noteId }: {
   const typed = dated ? asked![2] : when;
   const read = parseQuickAdd(typed, today, []);
   const exact = matches.find((item) => item.title.toLowerCase() === query);
+  // Typed words choose the nearest event that has them, without the arrows.
+  const at = row >= 0 || !query ? row : exact ? matches.indexOf(exact) : matches.length ? 0 : -1;
   const eventList = useRef<HTMLDivElement>(null);
   useEffect(() => {
     eventList.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest' });
@@ -284,14 +285,13 @@ export function NoteFields({ view, element, tasks, noteId }: {
       event.preventDefault();
       const by = event.key === 'ArrowDown' ? 1 : -1;
       if (side) {
-        if (matches.length) setRow(row < 0 ? (by > 0 ? 0 : matches.length - 1) : (row + by + matches.length) % matches.length);
+        if (matches.length) setRow(at < 0 ? (by > 0 ? 0 : matches.length - 1) : (at + by + matches.length) % matches.length);
       } else if (!read.date) setRow((row + by + days.length) % days.length);
       else if (read.start === null) pickStart(near);
       else pickStart(Math.min(LAST, Math.max(0, (by > 0 ? Math.floor(read.start / STEP) : Math.ceil(read.start / STEP)) * STEP + by * STEP)));
     } else if ((event.key === 'Enter' || event.key === 'Tab' && !event.shiftKey) && last && side) {
       event.preventDefault();
-      const chosen = matches[row] ?? exact;
-      if (chosen) finish(true, chosen);
+      if (matches[at]) finish(true, matches[at]);
       else setUnknown(true);
     } else if (event.key === 'Enter' && last && !read.date && row >= 0) {
       event.preventDefault();
@@ -360,7 +360,7 @@ export function NoteFields({ view, element, tasks, noteId }: {
                 {!matches.length && !unknown && <p>{t('ties.noMatch')}</p>}
                 {matches.map((item, index) => (
                   <button type="button" key={item.id + ':' + (item.occurrence ?? '')} tabIndex={-1}
-                    data-active={index === row || undefined}
+                    data-active={index === at || undefined}
                     onMouseDown={(event) => event.preventDefault()} onClick={() => finish(true, item)}>
                     <span>{item.title}</span><span>{valueLabel(item.date!, item.start, null)}</span>
                   </button>

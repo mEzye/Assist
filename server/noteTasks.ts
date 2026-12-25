@@ -3,8 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { id as newRecordId, get, list, put, remove, userById } from './store.js';
 import { clockOf, silencePast } from './worker.js';
 import { defaultLead } from '../shared/reminders.js';
-import { dateToken, parseNoteLines, removeLine, settleIds, splitLines, stampLine, writeLine } from '../shared/noteTasks.js';
-
+import { dateToken, parseNoteLines, readLine, removeLine, settleIds, splitLines, stampLine, writeLine } from '../shared/noteTasks.js';
 import { findTie } from '../shared/ties.js';
 import type { Tie } from '../shared/ties.js';
 import { tieAfterMove } from './ties.js';
@@ -46,30 +45,36 @@ function firstStart(old: any, next: any) {
   next.timed = true;
 }
 
-/** Replaces `@before Title` in checkbox lines with the date it means. The ties go by line index of `splitLines`. */
+/**
+ * Replaces `@before Title` in checkbox lines with the date it means. The ties go by line index of `splitLines`.
+ * Null is a line with no name yet: its words stay until there is a task to hold the tie.
+ */
 export function readTies(body: string, tasks: any[], today: string, minutes: number) {
   body = settleIds(body, today);
   const parts = splitLines(body);
-  const ties = new Map<number, Tie>();
+  const ties = new Map<number, Tie | null>();
   for (const line of parseNoteLines(body, today)) {
     let text = parts[line.index];
-    // An older date in the line gives way. Blanks keep the positions; inline code is not a tie.
-    if (line.token) text = text.slice(0, line.token.from) + ' '.repeat(line.token.to - line.token.from) + text.slice(line.token.to);
+    // An older date in the line gives way, with the space before it. Inline code is not a tie.
+    if (line.token) text = text.slice(0, line.token.from).replace(/(?<=\S)[ \t]+$/, '') + text.slice(line.token.to);
     const masked = text.replace(/`[^`]*`/g, (code) => '_'.repeat(code.length));
     const found = findTie(masked, tasks.filter((task) => !line.id || task.blockId !== line.id.value), today, minutes);
     if (!found) continue;
-    parts[line.index] = text.slice(0, found.from).replace(/[ \t]{2,}/g, ' ') + dateToken(found.place) + text.slice(found.to).trimEnd();
-    ties.set(line.index, found.tie);
+    const next = text.slice(0, found.from) + dateToken(found.place) + text.slice(found.to).trimEnd();
+    const named = Boolean(readLine(next, today)?.value);
+    if (named) parts[line.index] = next;
+    ties.set(line.index, named ? found.tie : null);
   }
   return { body: parts.join(''), ties };
 }
 
 /** Works out the new body and task writes for a saved note. Pure apart from new ids. */
-export function planSync(body: string, previous: string, tasks: any[], today: string, makeId = newBlockId, ties = new Map<number, Tie>()) {
+export function planSync(body: string, previous: string, tasks: any[], today: string, makeId = newBlockId, ties = new Map<number, Tie | null>()) {
   body = settleIds(body, today);
   const parts = splitLines(body);
   // Empty checkboxes are here too: a task whose line is being retyped must keep it.
-  const lines = parseNoteLines(body, today);
+  const lines = parseNoteLines(body, today)
+    .map((line) => ties.get(line.index) === null ? { ...line, title: '', value: null } : line);
   const oldIndex = new Map(parseNoteLines(previous, today).flatMap((line) => line.id ? [[line.id.value, line.index]] : []));
   const claimed = new Map<(typeof lines)[number], any>();
   const free = new Set(tasks);

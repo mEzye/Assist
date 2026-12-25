@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { dateLabel } from './dateLabel';
-import { placeBy, tieEvents } from '../shared/ties';
-import type { Tie } from '../shared/ties';
 import type { FormEvent } from 'react';
 import { Paperclip } from 'lucide-react';
-import { clockText, dateKey, timeValue } from './model';
+import { clockText, dateKey, dayMinutes, timeValue } from './model';
 import type { Repeat, Task, TaskDraft } from './model';
 import { useLang, useT, type StringKey } from './i18n';
 import type { Scope } from './taskRequests';
 import { addDays, isoWeekday, resolveOccurrence } from '../shared/recurrence';
 import { defaultLead, reminderLeads } from '../shared/reminders';
+import { placeBy, tieEvents } from '../shared/ties';
+import type { Tie } from '../shared/ties';
+import { dateLabel } from './dateLabel';
 
 const presets = {
   none: null,
@@ -85,27 +85,32 @@ export function TaskForm({
   // A link whose event was deleted counts as none here.
   const tie = task?.tie && task.tie.gone === undefined ? task.tie : null;
   const eventKey = (id: string, key?: string | null) => id + ':' + (key ?? '');
-  const [link, setLink] = useState<Tie['when'] | 'none'>(tie?.when ?? 'none');
+  const event = tie && tasks.find((item) => item.id === tie.taskId);
+  // An event that has lost its date holds nothing: the link shows as none and stays as it is stored.
+  const firstLink = event?.date ? tie!.when : 'none';
+  const [link, setLink] = useState<Tie['when'] | 'none'>(firstLink);
   const [linked, setLinked] = useState(tie ? eventKey(tie.taskId, tie.occurrence) : '');
   const [own, setOwn] = useState(Boolean(tie?.own));
   /** Where the event had put the task when its own date was asked for. */
   const [base, setBase] = useState<{ start: number | null }>();
   const [events] = useState(() => {
-    const now = new Date();
-    const found = tieEvents(tasks, dateKey(now), now.getHours() * 60 + now.getMinutes())
+    const found = tieEvents(tasks, dateKey(), dayMinutes())
       .filter((item) => item.id !== task?.id);
     // The current one stays in the list after it has ended.
-    const current = tie && tasks.find((item) => item.id === tie.taskId);
-    if (current && !found.some((item) => eventKey(item.id, item.occurrence) === eventKey(tie.taskId, tie.occurrence)))
-      found.unshift(current.repeat && tie.occurrence ? resolveOccurrence(current, tie.occurrence) : current);
+    if (event?.date && !found.some((item) => eventKey(item.id, item.occurrence) === linked))
+      found.unshift(event.repeat && tie!.occurrence ? resolveOccurrence(event, tie!.occurrence) : event);
     return found;
   });
   // Neither a series nor an event that has tasks of its own can be tied.
-  const linkable = !rule && preset === 'none' && (events.length > 0 || Boolean(task?.tie)) &&
+  const linkable = !rule && preset === 'none' && events.length > 0 &&
     !tasks.some((item) => item.tie && item.tie.gone === undefined && item.tie.taskId === task?.id);
   const tiedTo = linkable && link !== 'none'
     ? events.find((item) => eventKey(item.id, item.occurrence) === linked) : undefined;
-  const placed = tiedTo && !own && link !== 'none' ? placeBy(link, tiedTo) : null;
+  // Not touched here: the task stays where it is, which for a done or past one need not be by its event.
+  const kept = tie && task && link === firstLink && own === Boolean(tie.own) &&
+    (link === 'none' || linked === eventKey(tie.taskId, tie.occurrence));
+  const placed = !tiedTo || own || link === 'none' ? null
+    : kept && task.date ? { date: task.date, start: task.start, end: task.end } : placeBy(link, tiedTo);
   const timeKind = placed ? (placed.start === null ? 'day' : 'point') : kind;
   const when = (date: string, start: number | null) =>
     dateLabel(date) + ' · ' + (start === null ? t('task.allDay').toLowerCase() : clockText(start));
@@ -192,8 +197,8 @@ export function TaskForm({
       // Without a time or with the reminder off, the stored lead stays.
       remindBefore: start === null || reminder === 'off' ? task?.remindBefore : reminder,
       repeat,
-      // Sent only for a link that is chosen or taken away.
-      ...(tiedTo && link !== 'none'
+      // Sent only for a link that is chosen or taken away. A repeating task has none.
+      ...(kept && !repeat ? {} : tiedTo && link !== 'none'
         ? { tie: { taskId: tiedTo.id, occurrence: tiedTo.occurrence ?? null, when: link, ...(own && { own: true as const }) } }
         : link === 'none' && tie ? { tie: null } : {}),
     };
@@ -276,7 +281,7 @@ export function TaskForm({
       )}
       </>}
       {task?.tie?.gone !== undefined && <p className="tie-note">{t('ties.gone', { title: task.tie.gone })}</p>}
-      {linkable && events.length > 0 && (
+      {linkable && (
         <>
           <div className="form-row tie-row">
             <label>

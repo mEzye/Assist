@@ -883,8 +883,7 @@ h1 {
   font-weight: 700;
   white-space: nowrap;
 }
-.widget-grid > .timeline > .all-day,
-.widget-grid > .timeline > .backlog {
+.widget-grid > .timeline > .all-day {
   flex: none;
   max-height: 28%;
   overflow: auto;
