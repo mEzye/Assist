@@ -97,7 +97,7 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
   - encryption with `seal` and `open`.
   - Code: `server/store.ts`, `init`, `list`, `put`, `comparePut`.
 - Per-user write lock. `server/locks.ts`, `lockUser`
-- Background job that sends due reminders over Web Push. `server/worker.ts`, `reminders`, `startWorker`
+- Background job that sends due reminders over Web Push. `server/worker.ts`, `reminders`, `startWorker`; an edit never makes a past reminder due: `silencePast`
 - Tests (Vitest): `server/*.test.ts`, `web/*.test.ts`, `shared/*.test.ts`
 
 ## Obsidian plugin

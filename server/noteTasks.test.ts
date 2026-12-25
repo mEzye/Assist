@@ -67,3 +67,22 @@ describe('deleting a task', () => {
     expect(await store.get('u', 'notes', 'n')).toMatchObject({ body: '# List\n- [ ] B ^t-b\n', revision: 4 });
   });
 });
+
+describe('a line that is cut and pasted back', () => {
+  it('keeps its task, with the reminder switched off', async () => {
+    const note = { id: 'cut', boardId: 'b', body: '- [ ] Call @2099-01-01 9:00', revision: 1 };
+    const save = async (body: string, previous?: any) => {
+      const sync = await notes.prepareNote('u', { ...note, body }, previous);
+      await sync.apply();
+      return { ...note, body: sync.body };
+    };
+    const mine = async () => (await store.list('u', 'tasks')).filter((item: any) => item.noteId === 'cut');
+    const first = await save(note.body);
+    const [stored] = await mine();
+    await store.put('u', 'tasks', { ...stored, remind: false });
+    const without = await save('', first);
+    expect(await mine()).toEqual([]);
+    await save('Plan\n' + first.body, without);
+    expect(await mine()).toEqual([{ ...stored, remind: false }]);
+  });
+});

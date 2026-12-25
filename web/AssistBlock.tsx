@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import { ArrowUpRight, Check, Clock3 } from 'lucide-react';
-import { clockText } from './model';
+import { clockText, dateKey } from './model';
 import type { Task } from './model';
 import { useT } from './i18n';
 import { dateLabel } from './dateLabel';
+import { nextOccurrence } from '../shared/recurrence';
 import './noteTasks.css';
 
 export type AssistData = { type: 'task'; id: string } | { type: 'timeline'; date: string };
@@ -30,12 +31,14 @@ export function AssistBlock({ block, boardId, tasks, onTask, renderTimeline }: {
 }) {
   const t = useT();
   if (block.type === 'timeline') return <>{renderTimeline(block.date, boardId)}</>;
-  const task = tasks.find((item) => item.id === block.id);
-  if (!task) return <span className="note-task-card muted">{t('note.taskUnavailable')}</span>;
+  const stored = tasks.find((item) => item.id === block.id);
+  // A repeating task shows its next occurrence, the one a click leads to.
+  const task = stored?.repeat ? nextOccurrence(stored, dateKey()) ?? stored : stored;
+  if (!stored || !task) return <span className="note-task-card muted">{t('note.taskUnavailable')}</span>;
   const time = task.start === null ? '' :
     clockText(task.start) + (task.end !== null && task.end > task.start ? '–' + clockText(task.end) : '');
   return (
-    <button type="button" className="note-task-card" data-done={task.done || undefined} title={t('noteTasks.openTask')} onClick={() => onTask(task)}>
+    <button type="button" className="note-task-card" data-done={task.done || undefined} title={t('noteTasks.openTask')} onClick={() => onTask(stored)}>
       <span className="note-task-mark">{task.done ? <Check size={15} /> : <Clock3 size={15} />}</span>
       <span className="note-task-text">
         <strong>{task.title}</strong>

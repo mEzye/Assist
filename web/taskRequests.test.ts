@@ -35,6 +35,16 @@ describe('saving all of a repeating task', () => {
     expect(days.filter((day) => occurrencesOn(stored, day).length)).toEqual(expected);
   });
 
+  it.each([
+    ['2026-03-31', ['2026-03-31', '2026-05-31']],
+    ['2026-03-05', ['2026-02-05', '2026-03-05', '2026-04-05', '2026-05-05']],
+  ])('moves a monthly one to the chosen day: %s', async (date, expected) => {
+    const monthly: Task = { ...series, date: '2026-02-20', repeat: { unit: 'month', every: 1, days: null, until: null } };
+    const stored = await saveAll(monthly, '2026-03-20', { date });
+    const days = Array.from({ length: 120 }, (_, index) => new Date(Date.UTC(2026, 1, 1 + index)).toISOString().slice(0, 10));
+    expect(days.filter((day) => occurrencesOn(stored, day).length)).toEqual(expected);
+  });
+
   it('keeps the reminder when edited from an occurrence without a time', async () => {
     const changed = { ...series, changes: { '2026-12-28': { start: null, end: null } } };
     expect(await saveAll(changed, '2026-12-28', { title: 'Lab' })).toMatchObject({ title: 'Lab', start: 600, remind: true });

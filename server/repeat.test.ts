@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { occurrencesOn } from '../shared/recurrence';
 import { patchOccurrence, settleSeries } from './repeat';
 
@@ -32,8 +32,6 @@ describe('changing one occurrence', () => {
 });
 
 describe('settleSeries', () => {
-  afterEach(() => vi.useRealTimers());
-
   it('keeps the first occurrence done when a finished task starts repeating', () => {
     const record = settleSeries(series({ repeat: null, done: true }), series({ done: true }));
     expect(occurrencesOn(record, '2026-12-25')).toMatchObject([{ done: true }]);
@@ -44,13 +42,5 @@ describe('settleSeries', () => {
     const old = series({ changes: { '2027-01-01': { title: 'A' }, '2027-01-08': { title: 'B' } } });
     const record = settleSeries(old, { ...old, repeat: { ...weekly, every: 2 } });
     expect(Object.keys(record.changes)).toEqual(['2027-01-08']);
-  });
-
-  it('on the end of a series drops only a reminder whose time has passed for the user', () => {
-    vi.useFakeTimers({ now: new Date('2026-12-25T08:30:00Z') });
-    const stop = (timeZone: string) => settleSeries(series(), series({ repeat: null }), timeZone).notifiedFor;
-    // The task is at 10:00. It is 10:30 in Kyiv and 08:30 in UTC.
-    expect(stop('Europe/Kyiv')).toBe('2026-12-25:600');
-    expect(stop('UTC')).toBeUndefined();
   });
 });

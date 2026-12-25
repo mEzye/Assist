@@ -1,13 +1,25 @@
 // Saving and deleting a task, including one occurrence or all of a repeating one.
 import { api } from './model';
 import type { Repeat, Task, TaskDraft } from './model';
+import { isDate } from '../shared/dates';
 import { addDays, daysBetween, givenByRule, isoWeekday } from '../shared/recurrence';
 
 export type Scope = 'one' | 'all';
 
+/** A monthly start keeps the day of `next`, in the first month of the series that has such a day. */
+function monthlyStart(first: string, every: number, key: string, next: string) {
+  const months = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+  for (let at = months(first) + months(next) - months(key); at < months(next); at += every) {
+    const date = `${Math.floor(at / 12)}-${String(at % 12 + 1).padStart(2, '0')}-${next.slice(8)}`;
+    if (isDate(date)) return date;
+  }
+  return next;
+}
+
 /** The start and rule of the series after its occurrence `key` moved by `shift` days. */
 function moveSeries(series: Task, repeat: Repeat, key: string, shift: number) {
   const next = addDays(key, shift);
+  if (repeat.unit === 'month') return { date: monthlyStart(series.date!, repeat.every, key, next), repeat };
   const from = isoWeekday(key);
   const to = isoWeekday(next);
   let { days } = repeat;

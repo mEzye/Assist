@@ -3,27 +3,19 @@ import { comparePut, db, list, remove, userById } from './store.js';
 import { isLang, message } from './messages.js';
 import { addDays, occurrencesOn } from '../shared/recurrence.js';
 
+/** The user's current date and minutes after midnight. */
+export function clockOf(timeZone = 'UTC') {
+  // The locale gives `YYYY-MM-DD HH:MM:SS`.
+  const [today, clock] = new Date().toLocaleString('sv-SE', { timeZone }).split(' ');
+  return { today, minutes: Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5)) };
+}
+
 async function reminders() {
   const users = await db.query('SELECT id FROM users');
   for (const { id } of users.rows) {
     const user = await userById(id);
     if (!user) continue;
-    const formatter = new Intl.DateTimeFormat('en-CA', {
-      timeZone: user.timeZone || 'UTC',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    });
-    const parts = Object.fromEntries(
-      formatter
-        .formatToParts(new Date())
-        .map((part) => [part.type, part.value]),
-    );
-    const today = parts.year + '-' + parts.month + '-' + parts.day;
-    const minutes = Number(parts.hour) * 60 + Number(parts.minute);
+    const { today, minutes } = clockOf(user.timeZone);
     const subscriptions = await list(id, 'subscriptions');
     if (!subscriptions.length) continue;
     for (const stored of await list(id, 'tasks')) {
@@ -116,6 +108,18 @@ export function marks(task: any, due: string, complete: boolean, sent: string[],
   if (complete) done.push(due);
   else progress[due] = sent;
   return { notifiedFor: done, notifiedProgress: progress };
+}
+
+/**
+ * `task` as it should be stored after an edit of `old` (null for a new one). A reminder that is due only
+ * because of the edit, not because its time has come, counts as sent.
+ */
+export function silencePast(old: any, task: any, timeZone?: string) {
+  const { today, minutes } = clockOf(timeZone);
+  const before = new Set(old ? dueReminders(old, today, minutes).map(({ due }) => due) : []);
+  return dueReminders(task, today, minutes)
+    .filter(({ due }) => !before.has(due))
+    .reduce((record, { due }) => ({ ...record, ...marks(record, due, true, [], today) }), task);
 }
 
 function schedule(label: string, work: () => Promise<void>) {

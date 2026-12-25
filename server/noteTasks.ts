@@ -1,13 +1,34 @@
 // Keeps checkbox lines and their tasks in step. Callers hold the per-user lock.
 import { randomBytes } from 'node:crypto';
 import { id as newRecordId, get, list, put, remove, userById } from './store.js';
+import { clockOf, silencePast } from './worker.js';
 import { parseNoteLines, removeLine, settleIds, splitLines, stampLine, writeLine } from '../shared/noteTasks.js';
 
 const newBlockId = () => 't-' + randomBytes(4).toString('hex');
 
-async function todayOf(uid: string) {
-  const timeZone = (await userById(uid))?.timeZone || 'UTC';
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const zoneOf = async (uid: string): Promise<string | undefined> => (await userById(uid))?.timeZone;
+
+// A line that is cut and pasted is saved without it in between. Its task waits here, by user and block id,
+// so that it comes back as it was. Lost on a restart: then the line becomes a new task.
+const cut = new Map<string, { task: any; at: number }>();
+const KEEP = 60 * 60_000;
+
+function rememberCut(uid: string, task: any) {
+  for (const [key, { at }] of cut)
+    if (at < Date.now() - KEEP || cut.size >= 5000) cut.delete(key);
+  cut.set(uid + ':' + task.blockId, { task, at: Date.now() });
+}
+
+/** The task of a line that came back to `note`, or a new one. */
+function takeCut(uid: string, note: any, line: any) {
+  const key = uid + ':' + line.blockId;
+  const old = cut.get(key)?.task;
+  if (!old) return { id: newRecordId(), boardId: note.boardId, noteId: note.id, ...line };
+  cut.delete(key);
+  const { remind, timed, ...text } = line;
+  const task = { ...old, ...text, noteId: note.id, ...(old.noteId === note.id ? {} : { boardId: note.boardId }) };
+  firstStart(old, task);
+  return task;
 }
 
 /** Turns the reminder on when a task first gets a start time. `timed` remembers that it had one. */
@@ -90,15 +111,21 @@ const linkedTasks = async (uid: string, noteId: string) =>
  * once the note itself is saved. `previous` is the stored note, if there is one.
  */
 export async function prepareNote(uid: string, note: any, previous?: any) {
-  const plan = planSync(note.body, previous?.body ?? '', previous ? await linkedTasks(uid, note.id) : [], await todayOf(uid));
+  const timeZone = await zoneOf(uid);
+  const tasks = previous ? await linkedTasks(uid, note.id) : [];
+  const plan = planSync(note.body, previous?.body ?? '', tasks, clockOf(timeZone).today);
   const moved = previous && previous.boardId !== note.boardId;
   return {
     body: plan.body,
     async apply() {
-      for (const task of plan.remove) await remove(uid, 'tasks', task.id);
-      for (const task of plan.update) await put(uid, 'tasks', task);
-      for (const task of plan.create)
-        await put(uid, 'tasks', { id: newRecordId(), boardId: note.boardId, noteId: note.id, ...task });
+      for (const task of plan.remove) {
+        rememberCut(uid, task);
+        await remove(uid, 'tasks', task.id);
+      }
+      for (const task of plan.update)
+        await put(uid, 'tasks', silencePast(tasks.find((item) => item.id === task.id), task, timeZone));
+      for (const line of plan.create)
+        await put(uid, 'tasks', silencePast(null, takeCut(uid, note, line), timeZone));
       if (moved)
         for (const task of await linkedTasks(uid, note.id))
           await put(uid, 'tasks', { ...task, boardId: note.boardId });
@@ -109,7 +136,7 @@ export async function prepareNote(uid: string, note: any, previous?: any) {
 async function editNote(uid: string, task: any, change: (body: string, index: number, today: string) => string) {
   const note = await get(uid, 'notes', task.noteId);
   if (!note) return;
-  const today = await todayOf(uid);
+  const { today } = clockOf(await zoneOf(uid));
   const found = parseNoteLines(note.body, today).find((line) => line.id?.value === task.blockId);
   if (!found) return;
   const body = change(note.body, found.index, today);
@@ -122,11 +149,14 @@ async function editNote(uid: string, task: any, change: (body: string, index: nu
  */
 export async function syncTask(uid: string, old: any, task: any, choseRemind: boolean) {
   if (!task.noteId) return task;
-  const next = { ...task };
+  let next = { ...task };
   if (choseRemind) {
     if (next.start !== null) next.timed = true;
   } else firstStart(old, next);
-  if (next.remind !== task.remind || next.timed !== task.timed) await put(uid, 'tasks', next);
+  if (next.remind !== task.remind || next.timed !== task.timed) {
+    next = silencePast(old, next, await zoneOf(uid));
+    await put(uid, 'tasks', next);
+  }
   await editNote(uid, next, (body, index, today) => {
     const parts = splitLines(body);
     parts[index] = writeLine(parts[index], next, next.blockId, today);

@@ -23,15 +23,10 @@ export function validRepeat(task: any) {
 const sameRule = (a?: Repeat | null, b?: Repeat | null) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** Keeps `done` and `changes` consistent after the whole task was created or changed. */
-export function settleSeries(old: any, record: any, timeZone = 'UTC') {
+export function settleSeries(old: any, record: any) {
   if (!record.repeat) {
     if (old?.repeat) {
       delete record.changes;
-      // The anchor may be long past: do not remind for it now. The locale gives `YYYY-MM-DD HH:MM:SS`.
-      const [today, clock] = new Date().toLocaleString('sv-SE', { timeZone }).split(' ');
-      const minutes = Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
-      if (record.date && (record.date < today || (record.date === today && record.start <= minutes)))
-        record.notifiedFor = record.date + ':' + record.start;
       record.notifiedProgress = null;
     }
     return record;

@@ -27,7 +27,7 @@ import {
   exchange,
   googleCallbackPath,
 } from './google.js';
-import { startWorker } from './worker.js';
+import { silencePast, startWorker } from './worker.js';
 import { boardsOf } from './boards.js';
 import { HOME_BOARD } from '../shared/homeBoard.js';
 import { lockUser } from './locks.js';
@@ -247,7 +247,7 @@ for (const kind of ['boards', 'tasks', 'notes']) {
     const u = await requireUser(req, reply);
     if (!u) return;
     const b = req.body || {};
-    const record: any = {
+    let record: any = {
       id: id(),
       ...(kind === 'tasks'
         ? { date: null, start: null, end: null, done: false, remind: false }
@@ -260,7 +260,7 @@ for (const kind of ['boards', 'tasks', 'notes']) {
       return reply.code(400).send(fail(req, 'invalidData'));
     if (kind !== 'boards' && !(await get(u.id, 'boards', record.boardId)))
       return reply.code(404).send(fail(req, 'boardNotFound'));
-    if (kind === 'tasks') settleSeries(null, record);
+    if (kind === 'tasks') record = silencePast(null, settleSeries(null, record), u.timeZone);
     if (kind === 'boards') record.order = Date.now();
     const sync = kind === 'notes' ? await prepareNote(u.id, record) : undefined;
     if (sync) record.body = sync.body;
@@ -277,10 +277,11 @@ for (const kind of ['boards', 'tasks', 'notes']) {
       const patched = patchOccurrence(old, req.body);
       if (!patched || !valid(kind, { ...patched.occurrence, repeat: null }))
         return reply.code(400).send(fail(req, 'invalidData'));
-      await put(u.id, kind, patched.record);
-      return patched.record;
+      const next = silencePast(old, patched.record, u.timeZone);
+      await put(u.id, kind, next);
+      return next;
     }
-    const record = { ...old, ...clean(kind, req.body || {}) };
+    let record = { ...old, ...clean(kind, req.body || {}) };
     if (!valid(kind, record))
       return reply.code(400).send(fail(req, 'invalidData'));
     if (kind !== 'boards' && !(await get(u.id, 'boards', record.boardId)))
@@ -301,7 +302,10 @@ for (const kind of ['boards', 'tasks', 'notes']) {
           .code(409)
           .send({ ...fail(req, 'changed'), note: await get(u.id, kind, old.id) });
       await sync.apply();
-    } else await put(u.id, kind, kind === 'tasks' ? settleSeries(old, record, u.timeZone) : record);
+    } else {
+      if (kind === 'tasks') record = silencePast(old, settleSeries(old, record), u.timeZone);
+      await put(u.id, kind, record);
+    }
     return kind === 'tasks' ? syncTask(u.id, old, record, req.body?.remind !== undefined) : record;
   });
   app.delete(`/api/${kind}/:id`, async (req: any, reply) => {
