@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef } from 'react';
 import { api, ApiError } from './model';
 import type { Note } from './model';
+import { carryRewrites } from '../shared/noteTasks';
 
 type Draft = {
   saved: Note;
@@ -13,7 +14,7 @@ type Draft = {
 const sameText = (first: Note, second: Note) => first.title === second.title && first.body === second.body;
 const delay = 450;
 
-export function useNoteAutosave(onSaved: (note: Note) => void) {
+export function useNoteAutosave(onSaved: (note: Note, previous: Note) => void) {
   const drafts = useRef(new Map<string, Draft>());
   const [, refresh] = useReducer((value: number) => value + 1, 0);
 
@@ -46,9 +47,11 @@ export function useNoteAutosave(onSaved: (note: Note) => void) {
       const saved = await api<Note>('/notes/' + id, 'PATCH', {
         title: sent.title, body: sent.body, revision: draft.saved.revision,
       });
-      onSaved(saved);
+      onSaved(saved, draft.saved);
       draft.saved = saved;
       if (sameText(draft.note, sent)) drafts.current.delete(id);
+      // Typed on while saving: keep the ids and dates the server wrote into the sent text.
+      else draft.note = { ...draft.note, body: carryRewrites(sent.body, saved.body, draft.note.body) };
     } catch (error) {
       draft.error = error instanceof ApiError && error.status === 409 ? 'conflict' : 'failed';
     } finally {

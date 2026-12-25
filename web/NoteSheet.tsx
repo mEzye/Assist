@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Bold, Clock3, Code2, Eye, Italic, List, ListChecks, Plus, Trash2, Type } from 'lucide-react';
 import type { EditorView } from '@codemirror/view';
 import { LiveNoteEditor, toggleNoteList, toggleNoteStyle } from './LiveNoteEditor';
+import { blockAt } from './noteEditorTasks';
 import { readingBody } from './notePresentation';
 import type { Note, Task } from './model';
 import { useT } from './i18n';
@@ -34,7 +35,9 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
   function insert(block: { type: 'task'; id: string } | { type: 'timeline'; date: 'today' }) {
     const view = editor.current;
     if (!view || view.state.readOnly) return;
-    const from = view.state.doc.lineAt(view.state.selection.main.head).to;
+    const lineEnd = view.state.doc.lineAt(view.state.selection.main.head).to;
+    // Never into an element: the new one goes after it.
+    const from = blockAt(view.state, lineEnd)?.to ?? lineEnd;
     const content = `${from ? '\n\n' : ''}\`\`\`assist\n${JSON.stringify(block)}\n\`\`\`\n`;
     view.dispatch({ changes: { from, insert: content }, selection: { anchor: from + content.length }, userEvent: 'input' });
     view.focus();
@@ -42,7 +45,16 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
 
   return (
     <div className="note-stage">
-      <div className="note-sheet">
+      <div className="note-sheet" onMouseDown={(event) => {
+        // The margins around the text write too; past `clientWidth` is the scrollbar.
+        const sheet = event.currentTarget;
+        const view = editor.current;
+        if (event.target !== sheet || event.button || !view ||
+          event.clientX - sheet.getBoundingClientRect().left >= sheet.clientWidth) return;
+        event.preventDefault();
+        view.dispatch({ selection: { anchor: view.posAtCoords({ x: event.clientX, y: event.clientY }, false) } });
+        view.focus();
+      }}>
           <div className="note-form">
             {showTitle && <input
               className="note-title-input"
@@ -58,6 +70,11 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
             <LiveNoteEditor
               body={note.body}
               editor={editor}
+              noteId={note.id}
+              boardId={note.boardId}
+              tasks={tasks}
+              onTask={onTask}
+              renderTimeline={renderTimeline}
               source={source}
               readOnly={busy}
               onChange={(body) => onChange({ ...note, body })}

@@ -1,0 +1,96 @@
+.note-date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 1px;
+  padding: 0 8px;
+  min-height: 0;
+  height: 20px;
+  vertical-align: 1px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  box-shadow: var(--glass-ring);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 620;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--motion-quick) var(--motion-ease);
+}
+.note-date-chip:hover { transform: translateY(-1px); }
+.note-date-chip[data-done] { background: var(--subtle); color: var(--muted); text-decoration: line-through; }
+.note-md-done { color: var(--muted); }
+
+.note-widget {
+  /* Wide content (the timeline) scrolls inside instead of widening the editor. */
+  contain: inline-size;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 1px;
+  white-space: normal;
+  line-height: 1.45;
+  cursor: default;
+}
+.note-widget .panel { margin: 0; }
+.note-task-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px 9px 9px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 16px;
+  background: var(--glass-well);
+  box-shadow: var(--glass-ring), 0 8px 18px -14px var(--glass-shadow);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  transition: transform var(--motion-quick) var(--motion-ease), background var(--motion-quick) var(--motion-ease);
+}
+button.note-task-card:hover { transform: translateY(-1px); background: var(--accent-soft); }
+.note-task-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.note-task-text { display: grid; flex: 1; min-width: 0; }
+.note-task-text strong { overflow-wrap: anywhere; font-weight: 640; }
+.note-task-text small { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.note-task-card[data-done] strong { color: var(--muted); text-decoration: line-through; }
+.note-task-go { flex: none; color: var(--muted); }
+
+.cm-tooltip.cm-tooltip-autocomplete {
+  z-index: 40;
+  overflow: hidden;
+  padding: 4px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--paper) 82%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: var(--glass-ring), 0 18px 36px -18px var(--glass-shadow);
+  color: var(--ink);
+}
+.cm-tooltip.cm-tooltip.cm-tooltip-autocomplete > ul { min-width: 190px; max-height: 260px; font-family: inherit; }
+.cm-tooltip.cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.cm-tooltip.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--accent-soft); color: var(--accent-ink); }
+.cm-completionDetail { color: var(--muted); font-style: normal; font-size: 12px; }
+.note-date-input { position: fixed; z-index: 40; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; }
