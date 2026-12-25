@@ -52,7 +52,7 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
 - In the form, the "Browser reminder" select: off, at the start or ahead of it. `web/TaskForm.tsx`, `reminder`; `shared/reminders.ts`, `reminderLeads`, `defaultLead`
 - In the form, "Linked to an event": Before / After and the event; the date follows it until "Set own date". `web/TaskForm.tsx`, `tiedTo`, `placed`; `shared/ties.ts`, `tieEvents`, `placeBy`
 - Delete question for tasks and notes, one or several, with "This one" / "All" for repeating ones. `web/ConfirmDelete.tsx`; `web/main.tsx`, `askDeleteTasks`, `askDeleteNotes`
-- Command palette (`Ctrl+K`, `/`): search, quick add, list of shortcuts. `web/CommandPalette.tsx`; `web/paletteSearch.ts`, `search`; `shared/quickAdd.ts`, `parseQuickAdd` (`@before Event` ties); `web/palette.css`; keys in `web/useShortcuts.ts`
+- Command palette (`Ctrl+K`, `/`): search, quick add, list of shortcuts. `web/CommandPalette.tsx`; `web/paletteSearch.ts`, `search`; `shared/quickAdd.ts`, `parseQuickAdd` (`@before Event` ties); clickable hints of what the text understands `hints`, `.palette-hints`, `.palette-more`; `web/palette.css`; keys in `web/useShortcuts.ts`
 - New board: a modal with a name field, opened from "+" in the switcher. `web/main.tsx`, `dialog === 'board'`, `Modal`, `.modal`
 - Settings: a popover under the gear or the avatar, with these rows:
   - Obsidian link code, "Отримати код", `.pair-code`;
