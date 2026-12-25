@@ -123,6 +123,8 @@ function App() {
   const noteRequest = useRef<number | undefined>(undefined);
   const notesList = useRef<HTMLDivElement>(null);
   const returnNoteFocus = useRef<string | undefined>(undefined);
+  /** The note just created: its editor takes the cursor once, when it first opens. */
+  const writeNoteId = useRef<string>(undefined);
   const [allNotes, setAllNotes] = useState(false);
   const [dialog, setDialog] = useState<DialogType>(null);
   const [settingsAnchor, setSettingsAnchor] = useState<{ element: HTMLElement; key: number; from: SettingsSource }>();
@@ -738,8 +740,9 @@ function App() {
     changeBoardLayout((layout) => ({ ...layout, tiles: resizeTiles(readTiles(layout), resize) }),
       () => setTileResize(undefined), undefined, false);
   }
-  function showNote(note: Note) {
+  function showNote(note: Note, write = false) {
     noteSelection.current += 1;
+    writeNoteId.current = write ? note.id : undefined;
     setSelectedNote(note);
     setNoteBusy(false);
   }
@@ -772,7 +775,7 @@ function App() {
     try {
       const note = await api<Note>('/notes', 'POST', { boardId: target, title, body: '' });
       setWorkspace((current) => current && { ...current, notes: [...current.notes, note] });
-      if (id === noteSelection.current) openNote(note);
+      if (id === noteSelection.current) openNote(note, true);
       await refresh();
       return true;
     } catch (error) {
@@ -783,15 +786,15 @@ function App() {
     }
   }
   const newNote = () => void createNote(t('notes.newTitle'), boardId);
-  /** Shows a note of any board: goes to its board and brings the notes tile back. */
-  function openNote(note: Note) {
+  /** Shows a note of any board: goes to its board and brings the notes tile back. `write` puts the cursor in its text. */
+  function openNote(note: Note, write = false) {
     // Home already shows every note, so opening one does not leave it.
     const targetId = boardId === HOME_BOARD ? HOME_BOARD : note.boardId;
     const target = workspace?.boards.find((item) => item.id === targetId);
     if (!target) return;
     if (targetId !== boardId) selectBoard(targetId);
     else if (selectedNote && selectedNote.id !== note.id) leaveNote();
-    showNote(note);
+    showNote(note, write);
     const hidden = [target.layout?.collapsed, target.layout?.removedWidgets];
     if (hidden.some((value) => widgetIdsIn(value).includes('notes')))
       changeBoardLayout((layout) => ({
@@ -799,7 +802,7 @@ function App() {
         collapsed: widgetIdsIn(layout.collapsed).filter((item) => item !== 'notes'),
         removedWidgets: widgetIdsIn(layout.removedWidgets).filter((item) => item !== 'notes'),
       }), undefined, undefined, false, target);
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.widget-grid .notes-back')?.focus());
+    if (!write) requestAnimationFrame(() => document.querySelector<HTMLElement>('.widget-grid .notes-back')?.focus());
   }
   async function writeNote(action: 'copy' | 'delete') {
     const note = activeNote;
@@ -1021,6 +1024,11 @@ function App() {
               saving={Boolean(activeDraft?.writing)}
               error={activeDraft?.error}
               busy={noteBusy}
+              takeFocus={() => {
+                const take = writeNoteId.current === note.id;
+                writeNoteId.current = undefined;
+                return take;
+              }}
               onChange={(next) => noteAutosave.edit(syncedNote ?? note, next)}
               onRetry={() => void noteAutosave.save(note.id)}
               onCopy={() => void writeNote('copy')}

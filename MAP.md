@@ -52,7 +52,7 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
   - Obsidian link code, "Отримати код", `.pair-code`;
   - browser notifications switch, when push is available, `.switch`, `web/usePush.ts`;
   - widget layout and "Додати віджет";
-  - account and "Вийти".
+  - account with the email blurred until a click (`web/PrivateText.tsx`) and "Вийти".
   - Code: `web/SettingsContent.tsx`, `.integration`; `web/Popover.tsx`; `web/main.tsx`, `openSettings`.
 
 ### Note panel (inside the notes tile)

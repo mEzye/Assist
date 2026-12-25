@@ -1546,6 +1546,22 @@ textarea {
 .integration p {
   color: var(--muted);
 }
+.private-text {
+  border-radius: 4px;
+  cursor: pointer;
+  filter: blur(4px);
+  -webkit-user-select: none;
+  user-select: none;
+  /* Hides a little later, so a double click does not flash. */
+  transition: filter 0.15s 0.2s;
+}
+.private-text.shown {
+  cursor: text;
+  filter: none;
+  -webkit-user-select: text;
+  user-select: text;
+  transition-delay: 0s;
+}
 .pair-code {
   padding: 8px 0;
   overflow-wrap: anywhere;

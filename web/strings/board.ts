@@ -71,6 +71,8 @@ export const en = {
   'settings.horizontal': 'Horizontal',
   'settings.changeDirection': 'Change direction',
   'settings.signOut': 'Sign out',
+  'settings.showEmail': 'Show email',
+  'settings.hideEmail': 'Hide email',
 
   'notifications.unavailable': "Notifications aren't available.",
   'notifications.notGranted': "Notification permission wasn't granted.",
@@ -154,6 +156,8 @@ export const uk: Record<keyof typeof en, string> = {
   'settings.horizontal': 'Горизонтальне',
   'settings.changeDirection': 'Змінити напрям',
   'settings.signOut': 'Вийти',
+  'settings.showEmail': 'Показати пошту',
+  'settings.hideEmail': 'Приховати пошту',
 
   'notifications.unavailable': 'Сповіщення недоступні.',
   'notifications.notGranted': 'Дозвіл на сповіщення не надано.',

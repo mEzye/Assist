@@ -1,6 +1,7 @@
 // What the settings popover holds: Obsidian pairing, notifications, widgets and the account.
-import { Bell, CircleHelp, FileText, LayoutGrid, LogOut, Plus } from 'lucide-react';
+import { Bell, CircleUser, FileText, LayoutGrid, LogOut, Plus } from 'lucide-react';
 import { useT } from './i18n';
+import { PrivateText } from './PrivateText';
 import { api } from './model';
 import type { Board, Session } from './model';
 import type { WidgetId } from './tiles';
@@ -128,11 +129,11 @@ export function SettingsContent({
       </div>}
       <div className="integration">
         <span className="tile-icon blue">
-          <CircleHelp size={17} />
+          <CircleUser size={17} />
         </span>
         <div>
           <strong>{user.name}</strong>
-          <p>{user.email}</p>
+          <p><PrivateText text={user.email} /></p>
         </div>
         <button
           className="button subtle"

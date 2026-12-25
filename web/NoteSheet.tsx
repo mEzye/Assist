@@ -11,13 +11,15 @@ import { useT } from './i18n';
 
 const NotePreview = lazy(() => import('./NotePreview'));
 
-export function NoteSheet({ note, tasks, saving, error, busy, onChange,
+export function NoteSheet({ note, tasks, saving, error, busy, takeFocus, onChange,
   onRetry, onCopy, onDelete, onTask, onEditTask, renderTimeline }: {
   note: Note;
   tasks: Task[];
   saving: boolean;
   error?: 'conflict' | 'failed' | 'title';
   busy: boolean;
+  /** Asked when the editor appears: whether the cursor goes into the text. */
+  takeFocus: () => boolean;
   onChange: (note: Note) => void;
   onRetry: () => void;
   onCopy: () => void;
@@ -79,6 +81,7 @@ export function NoteSheet({ note, tasks, saving, error, busy, onChange,
               renderTimeline={renderTimeline}
               source={source}
               readOnly={busy}
+              takeFocus={takeFocus}
               onChange={(body) => onChange({ ...note, body })}
             />
             {error && (
