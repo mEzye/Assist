@@ -66,6 +66,7 @@ import './style.css';
 import './overlaps.css';
 import './eventNote.css';
 import './overdue.css';
+import './ties.css';
 import { defaultLead } from '../shared/reminders';
 import { withDateHeading } from './eventNote';
 import './palette.css';
@@ -574,7 +575,8 @@ function App() {
     api<Task>('/tasks/' + item.id, 'PATCH', { ...change, occurrence: key }).then((saved) => {
       settle(saved);
       announceOverlaps(saved, previous, day);
-      if (saved.noteId) return refresh();
+      // Tasks tied to the moved one have moved on the server.
+      if (saved.noteId || latestTasks.current.some((task) => task.tie?.taskId === item.id)) return refresh();
     }).catch((error) => {
       settle(previous);
       report(error);
@@ -943,6 +945,7 @@ function App() {
         remind: quick.start !== null,
         ...(quick.start === null ? {} : { remindBefore: defaultLead(quick.start, quick.end) }),
         repeat: null,
+        ...(quick.tie && { tie: quick.tie }),
       });
       setWorkspace((current) => current && {
         ...current, tasks: [...current.tasks.filter((item) => item.id !== saved.id), saved],
@@ -1450,6 +1453,7 @@ function App() {
             key={task ? task.id + ':' + (task.occurrence ?? '') : 'new'}
             task={task}
             series={workspace?.tasks.find((item) => item.id === task?.id) ?? task}
+            tasks={workspace?.tasks ?? []}
             date={date}
             boardId={task?.boardId ?? boardId}
             boards={boards}

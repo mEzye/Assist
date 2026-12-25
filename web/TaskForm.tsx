@@ -1,11 +1,14 @@
 import { useState } from 'react';
+import { dateLabel } from './dateLabel';
+import { placeBy, tieEvents } from '../shared/ties';
+import type { Tie } from '../shared/ties';
 import type { FormEvent } from 'react';
 import { Paperclip } from 'lucide-react';
-import { clockText, timeValue } from './model';
+import { clockText, dateKey, timeValue } from './model';
 import type { Repeat, Task, TaskDraft } from './model';
 import { useLang, useT, type StringKey } from './i18n';
 import type { Scope } from './taskRequests';
-import { addDays, isoWeekday } from '../shared/recurrence';
+import { addDays, isoWeekday, resolveOccurrence } from '../shared/recurrence';
 import { defaultLead, reminderLeads } from '../shared/reminders';
 
 const presets = {
@@ -39,6 +42,7 @@ export function TaskForm({
   date,
   task,
   series = task,
+  tasks,
   boards,
   slot,
   remindersAvailable,
@@ -52,6 +56,8 @@ export function TaskForm({
   task: Task | null;
   /** The stored task behind it. */
   series?: Task | null;
+  /** All stored tasks: the events to link to. */
+  tasks: Task[];
   boards: { id: string; title: string }[];
   /** The time picked on the timeline for a new task. */
   slot?: { start: number; end: number };
@@ -76,13 +82,54 @@ export function TaskForm({
   const [days, setDays] = useState<number[] | null>(
     rule?.unit === 'week' && series?.date ? rule.days ?? [isoWeekday(series.date)] : null,
   );
+  // A link whose event was deleted counts as none here.
+  const tie = task?.tie && task.tie.gone === undefined ? task.tie : null;
+  const eventKey = (id: string, key?: string | null) => id + ':' + (key ?? '');
+  const [link, setLink] = useState<Tie['when'] | 'none'>(tie?.when ?? 'none');
+  const [linked, setLinked] = useState(tie ? eventKey(tie.taskId, tie.occurrence) : '');
+  const [own, setOwn] = useState(Boolean(tie?.own));
+  /** Where the event had put the task when its own date was asked for. */
+  const [base, setBase] = useState<{ start: number | null }>();
+  const [events] = useState(() => {
+    const now = new Date();
+    const found = tieEvents(tasks, dateKey(now), now.getHours() * 60 + now.getMinutes())
+      .filter((item) => item.id !== task?.id);
+    // The current one stays in the list after it has ended.
+    const current = tie && tasks.find((item) => item.id === tie.taskId);
+    if (current && !found.some((item) => eventKey(item.id, item.occurrence) === eventKey(tie.taskId, tie.occurrence)))
+      found.unshift(current.repeat && tie.occurrence ? resolveOccurrence(current, tie.occurrence) : current);
+    return found;
+  });
+  // Neither a series nor an event that has tasks of its own can be tied.
+  const linkable = !rule && preset === 'none' && (events.length > 0 || Boolean(task?.tie)) &&
+    !tasks.some((item) => item.tie && item.tie.gone === undefined && item.tie.taskId === task?.id);
+  const tiedTo = linkable && link !== 'none'
+    ? events.find((item) => eventKey(item.id, item.occurrence) === linked) : undefined;
+  const placed = tiedTo && !own && link !== 'none' ? placeBy(link, tiedTo) : null;
+  const timeKind = placed ? (placed.start === null ? 'day' : 'point') : kind;
+  const when = (date: string, start: number | null) =>
+    dateLabel(date) + ' · ' + (start === null ? t('task.allDay').toLowerCase() : clockText(start));
+
+  function chooseLink(next: Tie['when'] | 'none') {
+    setLink(next);
+    if (next !== 'none' && !linked && events[0]) setLinked(eventKey(events[0].id, events[0].occurrence));
+  }
+
+  function ownDate() {
+    if (!placed) return;
+    setDay(placed.date);
+    setKind(placed.start === null ? 'day' : 'point');
+    setBase(placed);
+    setOwn(true);
+  }
+
   // Minutes before the start, or 'off'. Unset until the user picks.
   const [picked, setPicked] = useState<number | 'off'>();
   // On for whatever gets its first time, and then it follows the kind of time. An occurrence keeps the
   // choice of its series.
   const reminder = picked ?? (task && (occurrence || task.start !== null)
     ? (task.remind ? task.remindBefore ?? 0 : 'off')
-    : task?.remindBefore ?? defaultLead(0, kind === 'range' ? 1 : null));
+    : task?.remindBefore ?? defaultLead(0, timeKind === 'range' ? 1 : null));
   const reminderText = (lead: number) =>
     lead === 0 ? t('reminder.atStart') : lead === 60 ? t('reminder.hour') : lead === 1440 ? t('reminder.day')
       : t('reminder.minutes', { count: lead });
@@ -113,10 +160,10 @@ export function TaskForm({
     const scope = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value as Scope | '' | undefined;
     if (asking?.action === 'delete') return remove(scope || 'one');
     const values = new FormData(event.currentTarget);
-    const chosen = day || null;
-    const start =
-      kind === 'day' ? null : timeValue(String(values.get('start')));
-    const end = kind === 'range' ? timeValue(String(values.get('end'))) : null;
+    const chosen = placed ? placed.date : day || null;
+    const start = placed ? placed.start
+      : kind === 'day' ? null : timeValue(String(values.get('start')));
+    const end = placed ? placed.end : kind === 'range' ? timeValue(String(values.get('end'))) : null;
     if (!chosen && start !== null)
       return setError('task.errorDateRequired');
     if (start !== null && end !== null && end <= start)
@@ -145,6 +192,10 @@ export function TaskForm({
       // Without a time or with the reminder off, the stored lead stays.
       remindBefore: start === null || reminder === 'off' ? task?.remindBefore : reminder,
       repeat,
+      // Sent only for a link that is chosen or taken away.
+      ...(tiedTo && link !== 'none'
+        ? { tie: { taskId: tiedTo.id, occurrence: tiedTo.occurrence ?? null, when: link, ...(own && { own: true as const }) } }
+        : link === 'none' && tie ? { tie: null } : {}),
     };
     if (!occurrence || !task) return save(draft);
     if (scope) return save(draft, scope);
@@ -176,6 +227,7 @@ export function TaskForm({
           </select>
         </label>
       )}
+      {!placed && <>
       <div className="form-row">
         <label>
           {t('task.date')}
@@ -206,7 +258,7 @@ export function TaskForm({
               name="start"
               type="time"
               required
-              defaultValue={clockText(task?.start ?? slot?.start ?? 540)}
+              defaultValue={clockText(base?.start ?? task?.start ?? slot?.start ?? 540)}
             />
           </label>
           {kind === 'range' && (
@@ -222,7 +274,43 @@ export function TaskForm({
           )}
         </div>
       )}
-      {!task?.noteId && (
+      </>}
+      {task?.tie?.gone !== undefined && <p className="tie-note">{t('ties.gone', { title: task.tie.gone })}</p>}
+      {linkable && events.length > 0 && (
+        <>
+          <div className="form-row tie-row">
+            <label>
+              {t('ties.field')}
+              <select value={link} onChange={(change) => chooseLink(change.target.value as Tie['when'] | 'none')}>
+                <option value="none">{t('ties.none')}</option>
+                <option value="before">{t('ties.beforeOption')}</option>
+                <option value="after">{t('ties.afterOption')}</option>
+              </select>
+            </label>
+            {link !== 'none' && (
+              <label>
+                {t('ties.event')}
+                <select value={linked} onChange={(change) => setLinked(change.target.value)}>
+                  {events.map((item) => (
+                    <option value={eventKey(item.id, item.occurrence)} key={eventKey(item.id, item.occurrence)}>
+                      {item.title + ' · ' + when(item.date!, item.start)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          {tiedTo && (
+            <div className="tie-line">
+              {placed && <p className="tie-note" role="status">{t('ties.follows', { when: when(placed.date, placed.start) })}</p>}
+              <button type="button" className="tie-switch" onClick={() => (own ? setOwn(false) : ownDate())}>
+                {t(own ? 'ties.follow' : 'ties.ownDate')}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {!task?.noteId && link === 'none' && (
         <>
           <label>
             {t('repeat.label')}
@@ -277,7 +365,7 @@ export function TaskForm({
           )}
         </>
       )}
-      {kind !== 'day' && remindersAvailable && (
+      {timeKind !== 'day' && remindersAvailable && (
         <label>
           {t('task.reminder')}
           <select value={reminder} onChange={(event) =>

@@ -3,7 +3,11 @@ import { randomBytes } from 'node:crypto';
 import { id as newRecordId, get, list, put, remove, userById } from './store.js';
 import { clockOf, silencePast } from './worker.js';
 import { defaultLead } from '../shared/reminders.js';
-import { parseNoteLines, removeLine, settleIds, splitLines, stampLine, writeLine } from '../shared/noteTasks.js';
+import { dateToken, parseNoteLines, removeLine, settleIds, splitLines, stampLine, writeLine } from '../shared/noteTasks.js';
+
+import { findTie } from '../shared/ties.js';
+import type { Tie } from '../shared/ties.js';
+import { tieAfterMove } from './ties.js';
 
 const newBlockId = () => 't-' + randomBytes(4).toString('hex');
 
@@ -21,10 +25,10 @@ function rememberCut(uid: string, task: any) {
 }
 
 /** The task of a line that came back to `note`, or a new one. */
-function takeCut(uid: string, note: any, line: any) {
+function takeCut(uid: string, note: any, line: any, id: string = newRecordId()) {
   const key = uid + ':' + line.blockId;
   const old = cut.get(key)?.task;
-  if (!old) return { id: newRecordId(), boardId: note.boardId, noteId: note.id, ...line };
+  if (!old) return { id, boardId: note.boardId, noteId: note.id, ...line };
   cut.delete(key);
   const { remind, timed, remindBefore, ...text } = line;
   const task = { ...old, ...text, noteId: note.id, ...(old.noteId === note.id ? {} : { boardId: note.boardId }) };
@@ -42,8 +46,26 @@ function firstStart(old: any, next: any) {
   next.timed = true;
 }
 
+/** Replaces `@before Title` in checkbox lines with the date it means. The ties go by line index of `splitLines`. */
+export function readTies(body: string, tasks: any[], today: string, minutes: number) {
+  body = settleIds(body, today);
+  const parts = splitLines(body);
+  const ties = new Map<number, Tie>();
+  for (const line of parseNoteLines(body, today)) {
+    let text = parts[line.index];
+    // An older date in the line gives way. Blanks keep the positions; inline code is not a tie.
+    if (line.token) text = text.slice(0, line.token.from) + ' '.repeat(line.token.to - line.token.from) + text.slice(line.token.to);
+    const masked = text.replace(/`[^`]*`/g, (code) => '_'.repeat(code.length));
+    const found = findTie(masked, tasks.filter((task) => !line.id || task.blockId !== line.id.value), today, minutes);
+    if (!found) continue;
+    parts[line.index] = text.slice(0, found.from).replace(/[ \t]{2,}/g, ' ') + dateToken(found.place) + text.slice(found.to).trimEnd();
+    ties.set(line.index, found.tie);
+  }
+  return { body: parts.join(''), ties };
+}
+
 /** Works out the new body and task writes for a saved note. Pure apart from new ids. */
-export function planSync(body: string, previous: string, tasks: any[], today: string, makeId = newBlockId) {
+export function planSync(body: string, previous: string, tasks: any[], today: string, makeId = newBlockId, ties = new Map<number, Tie>()) {
   body = settleIds(body, today);
   const parts = splitLines(body);
   // Empty checkboxes are here too: a task whose line is being retyped must keep it.
@@ -90,6 +112,8 @@ export function planSync(body: string, previous: string, tasks: any[], today: st
       const next = line.value
         ? { ...task, ...line.value, title: line.title, done: line.done }
         : { ...task, done: line.done };
+      const tie = ties.get(line.index) ?? (line.value ? tieAfterMove(task, next) : task.tie);
+      if (tie !== task.tie) next.tie = tie;
       firstStart(task, next);
       if (JSON.stringify(next) !== JSON.stringify(task)) update.push(next);
       parts[line.index] = stampLine(parts[line.index], line, task.blockId);
@@ -100,6 +124,7 @@ export function planSync(body: string, previous: string, tasks: any[], today: st
       create.push({
         title: line.title, ...line.value, done: line.done, remind: line.value.start !== null, blockId,
         ...(line.value.start === null ? {} : { timed: true, remindBefore: defaultLead(line.value.start, line.value.end) }),
+        ...(ties.has(line.index) ? { tie: ties.get(line.index) } : {}),
       });
       parts[line.index] = stampLine(parts[line.index], line, blockId);
     }
@@ -117,7 +142,19 @@ const linkedTasks = async (uid: string, noteId: string) =>
 export async function prepareNote(uid: string, note: any, previous?: any) {
   const timeZone = await zoneOf(uid);
   const tasks = previous ? await linkedTasks(uid, note.id) : [];
-  const plan = planSync(note.body, previous?.body ?? '', tasks, clockOf(timeZone).today);
+  const { today, minutes } = clockOf(timeZone);
+  const all = await list(uid, 'tasks');
+  const { body, ties } = readTies(note.body, all, today, minutes);
+  let plan = planSync(body, previous?.body ?? '', tasks, today, newBlockId, ties);
+  // An event written in the same save as what is tied to it: it needs its id before it is stored.
+  const ids = new Map<string, string>(plan.create.map(({ blockId }) =>
+    [blockId, cut.get(uid + ':' + blockId)?.task.id ?? newRecordId()]));
+  const added = plan.create.filter(({ date, tie }) => date && !tie).map((line) => ({ ...line, id: ids.get(line.blockId) }));
+  if (added.length) {
+    const again = readTies(plan.body, [...all, ...added], today, minutes);
+    if (again.ties.size)
+      plan = planSync(again.body, previous?.body ?? '', tasks, today, newBlockId, new Map([...ties, ...again.ties]));
+  }
   const moved = previous && previous.boardId !== note.boardId;
   return {
     body: plan.body,
@@ -129,7 +166,7 @@ export async function prepareNote(uid: string, note: any, previous?: any) {
       for (const task of plan.update)
         await put(uid, 'tasks', silencePast(tasks.find((item) => item.id === task.id), task, timeZone));
       for (const line of plan.create)
-        await put(uid, 'tasks', silencePast(null, takeCut(uid, note, line), timeZone));
+        await put(uid, 'tasks', silencePast(null, takeCut(uid, note, line, ids.get(line.blockId)), timeZone));
       if (moved)
         for (const task of await linkedTasks(uid, note.id))
           await put(uid, 'tasks', { ...task, boardId: note.boardId });

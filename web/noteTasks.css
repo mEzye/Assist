@@ -175,3 +175,10 @@ button.note-task-card:hover { transform: translateY(-1px); background: var(--acc
   .note-fields-times { height: 180px; }
 }
 @media (prefers-reduced-motion: reduce) { .note-fields-choices { animation: none; } }
+.note-chip-name { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
+.note-date-chip svg { flex: none; }
+.note-date-chip[data-gone] .note-chip-name { text-decoration: line-through; }
+.note-date-chip .note-chip-tie { display: inline-flex; gap: 3px; }
+.note-fields-events { position: relative; display: flex; flex-direction: column; max-height: 160px; overflow-y: auto; scrollbar-width: thin; }
+.note-fields-events button > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; font-size: inherit; }
+.note-fields-events button > span:last-child { flex: none; }

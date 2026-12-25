@@ -4,6 +4,7 @@ import { isLang, message } from './messages.js';
 import type { Lang } from './messages.js';
 import { addDays, daysBetween, occurrencesOn } from '../shared/recurrence.js';
 import { clockText } from '../shared/dates.js';
+import { openBefore } from '../shared/ties.js';
 
 /** The user's current date and minutes after midnight. */
 export function clockOf(timeZone = 'UTC') {
@@ -20,7 +21,8 @@ async function reminders() {
     const { today, minutes } = clockOf(user.timeZone);
     const subscriptions = await list(id, 'subscriptions');
     if (!subscriptions.length) continue;
-    for (const stored of await list(id, 'tasks')) {
+    const tasks = await list(id, 'tasks');
+    for (const stored of tasks) {
       let task = stored;
       for (const { item, due } of dueReminders(task, today, minutes)) {
         const sent = new Set(sentFor(task, due));
@@ -32,7 +34,7 @@ async function reminders() {
               subscription.subscription,
               JSON.stringify({
                 title: message(lang, 'reminder'),
-                body: reminderBody(lang, item, today, minutes),
+                body: reminderBody(lang, item, today, minutes, openBefore(tasks, item)),
                 tag: task.id + ':' + due,
               }),
               { timeout: 8000 },
@@ -58,12 +60,14 @@ async function reminders() {
   }
 }
 
-/** Ahead of time the text of a reminder says when the task starts. */
-export function reminderBody(lang: Lang, item: any, today: string, minutes: number) {
+/** Ahead of time the text of a reminder says when the task starts. `open` is what is not done before it. */
+export function reminderBody(lang: Lang, item: any, today: string, minutes: number, open: { title: string }[] = []) {
   const params = { time: clockText(item.start ?? 0), title: item.title };
-  if (item.date > today) return message(lang, 'reminderTomorrow', params);
-  if (item.date === today && item.start > minutes) return message(lang, 'reminderAt', params);
-  return item.title;
+  const text = item.date > today ? message(lang, 'reminderTomorrow', params)
+    : item.date === today && item.start > minutes ? message(lang, 'reminderAt', params) : item.title;
+  if (!open.length) return text;
+  const list = open.slice(0, 4).map((task) => task.title).join(', ') + (open.length > 4 ? ` +${open.length - 4}` : '');
+  return text + '\n' + message(lang, 'reminderOpen', { list });
 }
 
 /**

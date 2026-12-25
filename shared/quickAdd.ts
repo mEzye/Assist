@@ -1,7 +1,10 @@
 // Plain text to a task: `Lab report tomorrow 14:00-15:30 #Uni`. No DOM or Node imports.
-// What is not recognized stays in the title.
+// `Charts @before Team sync` ties the task to that event. What is not recognized stays in the title.
 import { isDate } from './dates';
 import { addDays, isoWeekday } from './recurrence';
+import type { Repeatable } from './recurrence';
+import { findTie } from './ties';
+import type { Tie } from './ties';
 
 export type QuickTask = {
   title: string;
@@ -10,6 +13,8 @@ export type QuickTask = {
   end: number | null;
   /** Set when the text names a board with `#`. */
   boardId: string | null;
+  /** Set when the text names an event: `own` when it also has its own date or time. */
+  tie?: Tie;
 };
 
 const weekdays = [
@@ -89,7 +94,13 @@ export function findBoard(text: string, boards: { id: string; title: string }[])
   return null;
 }
 
-export function parseQuickAdd(input: string, today: string, boards: { id: string; title: string }[]): QuickTask {
+export function parseQuickAdd(
+  input: string,
+  today: string,
+  boards: { id: string; title: string }[],
+  /** What the task can be tied to, and the minutes of today that have passed. */
+  events?: { tasks: (Repeatable & { id: string; tie?: Tie | null })[]; minutes: number },
+): QuickTask {
   let text = input;
   const cut = (part: { from: number; to: number } | null) => {
     if (part) text = text.slice(0, part.from) + ' ' + text.slice(part.to);
@@ -97,15 +108,21 @@ export function parseQuickAdd(input: string, today: string, boards: { id: string
   // The board goes first, so a board called "Friday" is not read as a day.
   const board = findBoard(text, boards);
   cut(board);
+  // Before the date and time: an event's name may hold either.
+  const tied = events && findTie(text, events.tasks, today, events.minutes);
+  cut(tied ?? null);
   const time = lastValid(text, timePattern, readTime);
   cut(time);
   const day = lastValid(text, dayPattern, (match) => readDay(match[1], today));
   cut(day);
-  return {
+  const quick = {
     title: text.replace(/\s{2,}/g, ' ').trim(),
     date: day?.value ?? (time ? today : null),
     start: time?.value.start ?? null,
     end: time?.value.end ?? null,
     boardId: board?.value ?? null,
   };
+  if (!tied) return quick;
+  if (!day && !time) return { ...quick, ...tied.place, tie: tied.tie };
+  return { ...quick, date: day?.value ?? tied.place.date, tie: { ...tied.tie, own: true } };
 }

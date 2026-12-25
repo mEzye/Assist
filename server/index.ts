@@ -39,6 +39,7 @@ import { minimumPasswordLength } from '../shared/passwordPolicy.js';
 import type { GoogleAuthResult } from '../shared/googleAuth.js';
 import { fail, isLang, langOf } from './messages.js';
 import { isDate } from '../shared/dates.js';
+import { applyTie, settleTies } from './ties.js';
 import { dropBoardLinks, dropNoteTasks, prepareNote, syncTask, unlinkTask } from './noteTasks.js';
 import { isOccurrence, patchOccurrence, settleSeries, validRepeat, withChange } from './repeat.js';
 
@@ -111,12 +112,29 @@ app.addHook('onRequest', async (req, reply) => {
 app.addHook('preHandler', async (req: any) => {
   if (/^\/api\/obsidian\/notes(?:[/?]|$)/.test(req.url)) {
     const d = await deviceOf(req);
-    if (d) req.assistRelease = await lockUser(d.user_id);
+    if (d) {
+      req.assistRelease = await lockUser(d.user_id);
+      await rememberTasks(req, d.user_id);
+    }
   } else if (/^\/api\/(workspace|(tasks|notes)(?:[/?]|$))/.test(req.url) ||
       (req.method === 'DELETE' && req.url.startsWith('/api/boards/'))) {
     const u = await current(req);
-    if (u) req.assistRelease = await lockUser(u.id);
+    if (u) {
+      req.assistRelease = await lockUser(u.id);
+      await rememberTasks(req, u.id);
+    }
   }
+});
+async function rememberTasks(req: any, userId: string) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') req.assistBefore = { userId, tasks: await list(userId, 'tasks') };
+}
+// Any of these routes can change an event: directly, by a note line or with its board.
+app.addHook('preSerialization', async (req: any, reply, payload: any) => {
+  if (!req.assistBefore || reply.statusCode >= 400) return payload;
+  const { userId, tasks } = req.assistBefore;
+  if (!(await settleTies(userId, tasks)) || !payload?.id) return payload;
+  // The answer itself may have changed: a note can hold both the event and what is tied to it.
+  return (await get(userId, /\/notes/.test(req.url) ? 'notes' : 'tasks', payload.id)) ?? payload;
 });
 app.addHook('onResponse', async (req: any) => {
   req.assistRelease?.();
@@ -241,6 +259,7 @@ function valid(kind: string, v: any) {
       typeof v.remind !== 'boolean' ||
       !(v.remindBefore === undefined || reminderLeads.includes(v.remindBefore)) ||
       !validRepeat(v) ||
+      (v.tie && v.repeat) ||
       !(v.eventNoteId == null || (typeof v.eventNoteId === 'string' && v.eventNoteId.length <= 64)))
   )
     return false;
@@ -260,7 +279,8 @@ for (const kind of ['boards', 'tasks', 'notes']) {
           : {}),
       ...clean(kind, b),
     };
-    if (!valid(kind, record))
+    if (kind === 'tasks') record = await applyTie(u.id, null, record, b.tie);
+    if (!record || !valid(kind, record))
       return reply.code(400).send(fail(req, 'invalidData'));
     if (kind !== 'boards' && !(await get(u.id, 'boards', record.boardId)))
       return reply.code(404).send(fail(req, 'boardNotFound'));
@@ -286,6 +306,8 @@ for (const kind of ['boards', 'tasks', 'notes']) {
       return next;
     }
     let record = { ...old, ...clean(kind, req.body || {}) };
+    if (kind === 'tasks') record = await applyTie(u.id, old, record, req.body?.tie);
+    if (!record) return reply.code(400).send(fail(req, 'invalidData'));
     // A task dragged to its first time reminds by default. Note tasks have their own rule in `syncTask`.
     if (kind === 'tasks' && !old.noteId && old.start === null && record.start !== null && req.body?.remind === undefined) {
       record.remind = true;

@@ -32,9 +32,13 @@ export function nextPick(picked: Picked | undefined, key: string, order: string[
   return { keys, anchor: key };
 }
 
+/** Open, to be done before an event and dated after `day`: listed under "Before events". */
+export const isAheadBefore = ({ tie, done, date }: Task, day: string) =>
+  !done && tie?.when === 'before' && tie.gone === undefined && date !== null && date > day;
+
 /**
  * What a timeline of `boardId` shows on `day`: its own tasks, those without a date, other boards' tasks
- * stacked with its own, and on today its overdue ones.
+ * stacked with its own, on today its overdue ones, and from today on those to do before a later event.
  */
 export function shownTasks(tasks: Task[], boardId: string, day: string, today = dateKey()) {
   const all = expandTasks(tasks, day);
@@ -42,7 +46,8 @@ export function shownTasks(tasks: Task[], boardId: string, day: string, today = 
   const stacked = new Set(overlapStacks(all.filter((task) => task.date === day)).filter((stack) => stack.some(own)).flat());
   return all.filter((task) =>
     (own(task) || stacked.has(task)) && (task.date === day || (task.date === null && !task.done)) ||
-    day === today && own(task) && isOverdue(task, today));
+    day === today && own(task) && isOverdue(task, today) ||
+    day >= today && own(task) && isAheadBefore(task, day));
 }
 
 const assistFence = /^[ \t]*(`{3,}|~{3,})[ \t]*assist\b[^\n]*\n([\s\S]*?)^[ \t]*\1[ \t]*$/gm;

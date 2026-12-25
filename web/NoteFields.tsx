@@ -9,6 +9,9 @@ import { Decoration, EditorView, WidgetType } from '@codemirror/view';
 import { blockAt, idStart, leaveBlocks, trailingId, valueLabel, within } from './noteEditorTasks';
 import { useT } from './i18n';
 import { clockText, dateKey, moveDay } from './model';
+import type { Task } from './model';
+import { tieEvents, tieText } from '../shared/ties';
+import type { Tie } from '../shared/ties';
 import { dateToken, readLine } from '../shared/noteTasks';
 import type { NoteLine } from '../shared/noteTasks';
 import { parseQuickAdd } from '../shared/quickAdd';
@@ -72,18 +75,18 @@ export function openSpec(state: EditorState, at: number | null): TransactionSpec
   return { effects: open.of({ key: ++opened, from: line.from, at, head, name: title, when }), scrollIntoView: true };
 }
 
-/** Writes the checkbox line. `move` puts the cursor after its text. */
-export function finishSpec(state: EditorState, name: string, when: string, move: boolean): TransactionSpec {
+/** Writes the checkbox line. `move` puts the cursor after its text. `tied` is a `tieText` in place of a date. */
+export function finishSpec(state: EditorState, name: string, when: string, move: boolean, tied?: string): TransactionSpec {
   const session = state.field(fields)!;
   const line = state.doc.lineAt(session.from);
   const today = dateKey();
-  const read = parseQuickAdd(when, today, []);
+  const read = parseQuickAdd(tied ? '' : when, today, []);
   const now = lineParts(line.text, today);
   // Words the date field did not understand join the name, so nothing typed is lost.
   const title = [name, read.title].map((part) => part.trim()).filter(Boolean).join(' ');
   // Another device may have removed or rewritten the line: then ours goes above, over nothing.
   const same = now.title === session.name;
-  const token = dateToken(read);
+  const token = tied ?? dateToken(read);
   const text = (same ? now.head : session.head) + (title ? title + (token && ' ' + token) : token && token + ' ');
   return {
     // The hidden id is left where it is.
@@ -193,7 +196,15 @@ function TimeList({ label, none, from, value, near, pick }: {
   );
 }
 
-export function NoteFields({ view, element }: { view: EditorView; element: HTMLElement }) {
+/** "before …", "до …": the field asks for an event, not a date. */
+const eventWords = /^\s*@?(before|after|до|після)(?:\s+(.*))?$/iu;
+
+export function NoteFields({ view, element, tasks, noteId }: {
+  view: EditorView;
+  element: HTMLElement;
+  tasks: Task[];
+  noteId: string;
+}) {
   const t = useT();
   const [session] = useState(() => view.state.field(fields)!);
   const [name, setName] = useState(session.name);
@@ -207,12 +218,32 @@ export function NoteFields({ view, element }: { view: EditorView; element: HTMLE
   const picker = useRef<HTMLInputElement>(null);
   const today = dateKey();
   const tomorrow = moveDay(today, 1);
-  const read = parseQuickAdd(when, today, []);
+  // The task of this line cannot be its own event.
+  const [ownId] = useState(() => {
+    const id = readLine(view.state.doc.lineAt(session.from).text, today)?.id?.value;
+    return id && tasks.find((item) => item.noteId === noteId && item.blockId === id)?.id;
+  });
+  const clock = new Date();
+  const events = tieEvents(tasks, today, clock.getHours() * 60 + clock.getMinutes()).filter((item) => item.id !== ownId);
+  const asked = events.length ? eventWords.exec(when) : null;
+  const query = (asked?.[2] ?? '').trim().toLowerCase();
+  const matches = asked ? events.filter((item) => item.title.toLowerCase().includes(query)) : [];
+  const word = asked && (/^(before|до)$/i.test(asked[1]) ? 'before' : 'after');
+  // "before tomorrow" is a date, unless an event is called so.
+  const dated = word === 'before' && !matches.length && parseQuickAdd(query, today, []).date !== null;
+  const side: Tie['when'] | null = dated ? null : word;
+  const typed = dated ? asked![2] : when;
+  const read = parseQuickAdd(typed, today, []);
+  const exact = matches.find((item) => item.title.toLowerCase() === query);
+  const eventList = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    eventList.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest' });
+  }, [row]);
   const current = () => view.state.field(fields, false)?.key === session.key;
 
-  function finish(move: boolean) {
+  function finish(move: boolean, event = exact) {
     if (!current() || view.state.readOnly) return;
-    view.dispatch(finishSpec(view.state, name, when, move));
+    view.dispatch(finishSpec(view.state, name, typed, move, side && event ? tieText(side, event) : undefined));
     if (move) view.focus();
   }
 
@@ -252,9 +283,16 @@ export function NoteFields({ view, element }: { view: EditorView; element: HTMLE
     } else if (last && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault();
       const by = event.key === 'ArrowDown' ? 1 : -1;
-      if (!read.date) setRow((row + by + days.length) % days.length);
+      if (side) {
+        if (matches.length) setRow(row < 0 ? (by > 0 ? 0 : matches.length - 1) : (row + by + matches.length) % matches.length);
+      } else if (!read.date) setRow((row + by + days.length) % days.length);
       else if (read.start === null) pickStart(near);
       else pickStart(Math.min(LAST, Math.max(0, (by > 0 ? Math.floor(read.start / STEP) : Math.ceil(read.start / STEP)) * STEP + by * STEP)));
+    } else if ((event.key === 'Enter' || event.key === 'Tab' && !event.shiftKey) && last && side) {
+      event.preventDefault();
+      const chosen = matches[row] ?? exact;
+      if (chosen) finish(true, chosen);
+      else setUnknown(true);
     } else if (event.key === 'Enter' && last && !read.date && row >= 0) {
       event.preventDefault();
       days[row].run();
@@ -291,6 +329,14 @@ export function NoteFields({ view, element }: { view: EditorView; element: HTMLE
     { label: t('noteTasks.pickDate'), detail: '', run: () => {
       try { picker.current?.showPicker(); } catch { picker.current?.focus(); }
     } },
+    ...(events.length ? (['ties.beforeEvent', 'ties.afterEvent'] as const).map((key) => ({
+      label: t(key), detail: '', run: () => {
+        setWhen(t(key === 'ties.beforeEvent' ? 'ties.wordBefore' : 'ties.wordAfter') + ' ');
+        setRow(-1);
+        setUnknown(false);
+        whenField.current?.focus();
+      },
+    })) : []),
   ];
 
   return (
@@ -306,8 +352,19 @@ export function NoteFields({ view, element }: { view: EditorView; element: HTMLE
           onChange={(event) => { setWhen(event.target.value); setUnknown(false); setRow(-1); }} onKeyDown={(event) => keys(event, true)} />
         {(inWhen || unknown) && (
           <div className="note-fields-choices">
-            {unknown && <p role="alert">{t('noteTasks.unknownDate')}</p>}
-            {read.date ? <>
+            {unknown && <p role="alert">{t(side ? 'ties.noMatch' : 'noteTasks.unknownDate')}</p>}
+            {side ? (
+              <div className="note-fields-events" ref={eventList}>
+                {!matches.length && !unknown && <p>{t('ties.noMatch')}</p>}
+                {matches.map((item, index) => (
+                  <button type="button" key={item.id + ':' + (item.occurrence ?? '')} tabIndex={-1}
+                    data-active={index === row || undefined}
+                    onMouseDown={(event) => event.preventDefault()} onClick={() => finish(true, item)}>
+                    <span>{item.title}</span><span>{valueLabel(item.date!, item.start, null)}</span>
+                  </button>
+                ))}
+              </div>
+            ) : read.date ? <>
               <p role="status" className={read.date === today || read.date === tomorrow ? 'visually-hidden' : undefined}>
                 {valueLabel(read.date, read.start, read.end)}
               </p>

@@ -1,0 +1,106 @@
+/* Tasks tied to an event: the quiet name of the event, the mark of its open tasks and the form's field. */
+.tie-of {
+  display: inline-flex;
+  gap: 3px;
+  min-width: 0;
+  margin-left: 7px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tie-name {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tie-of[data-gone] .tie-name {
+  text-decoration: line-through;
+}
+/* Tied to the selected event: quieter than the selection itself. */
+.time-task.kin,
+.day-task.kin {
+  outline: 1.5px dashed color-mix(in srgb, var(--accent-line) 75%, transparent);
+  outline-offset: 1px;
+}
+.before-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  font-weight: 700;
+}
+/* The time gives way to the mark on a narrow card. */
+.time-task-time.marked {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.time-task-time.marked > .time-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.day-task .before-mark {
+  margin-left: 7px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* The lists under the time scale: each keeps whole rows and its own limit, and together they scroll. */
+.bottom-lists {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 40%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.widget-grid > .timeline > .bottom-lists > * {
+  flex: none;
+}
+.widget-grid > .timeline > .bottom-lists > .backlog {
+  max-height: 104px;
+  overflow: auto;
+}
+.widget-grid > .timeline > .bottom-lists > .before-events {
+  max-height: 96px;
+}
+
+/* On a card the event's name is cut with the rest of the time row. */
+.time-task-time .tie-of {
+  display: inline;
+  margin-left: 6px;
+  color: inherit;
+  font-size: inherit;
+  opacity: 0.75;
+}
+.time-task-time .tie-name {
+  max-width: none;
+}
+/* The event's name needs more room than "before" and "after". */
+.form-row.tie-row {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.tie-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.tie-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.tie-switch {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 650;
+}

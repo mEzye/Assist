@@ -22,6 +22,7 @@ const en = {
   reminder: 'Reminder',
   reminderAt: '{time} {title}',
   reminderTomorrow: 'tomorrow {time} {title}',
+  reminderOpen: 'Not done: {list}',
 };
 const uk: Record<keyof typeof en, string> = {
   signInRequired: 'Потрібен вхід до акаунта.',
@@ -46,6 +47,7 @@ const uk: Record<keyof typeof en, string> = {
   reminder: 'Нагадування',
   reminderAt: '{time} {title}',
   reminderTomorrow: 'завтра {time} {title}',
+  reminderOpen: 'Не зроблено: {list}',
 };
 
 export type Lang = 'en' | 'uk';

@@ -86,3 +86,27 @@ describe('a line that is cut and pasted back', () => {
     expect(await mine()).toEqual([{ ...stored, remind: false }]);
   });
 });
+
+describe('a line tied to an event', () => {
+  it('links to an event of the same save, moves with it and keeps its date when it is gone', async () => {
+    const { settleTies } = await import('./ties');
+    const mine = async () => (await store.list('v', 'tasks')) as any[];
+    const line = async () => (await store.get('v', 'notes', 'n')).body.split('\n')[1];
+    const save = async (body: string) => {
+      const before = await mine();
+      const old = await store.get('v', 'notes', 'n');
+      const note = { id: 'n', boardId: 'b', title: 'N', body, revision: (old?.revision ?? 0) + 1 };
+      const sync = await notes.prepareNote('v', note, old ?? undefined);
+      await store.put('v', 'notes', { ...note, body: sync.body });
+      await sync.apply();
+      await settleTies('v', before);
+      return (await store.get('v', 'notes', 'n')).body as string;
+    };
+    let body = await save('- [ ] Demo @2099-03-02 10:00-11:00\n- [ ] Slides @до demo');
+    expect(await line()).toMatch(/^- \[ \] Slides @2099-03-02 \^t-/);
+    body = await save(body.replace('Demo @2099-03-02', 'Demo @2099-03-05'));
+    expect(await line()).toContain('Slides @2099-03-05 ^t-');
+    await save(body.split('\n')[1]);
+    expect(await mine()).toMatchObject([{ title: 'Slides', date: '2099-03-05', tie: { when: 'before', gone: 'Demo' } }]);
+  });
+});

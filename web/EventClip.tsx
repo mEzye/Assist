@@ -45,7 +45,7 @@ export function EventClip({ title, has, className, style, onClick }: {
     const clip = button.current!;
     const card = clip.previousElementSibling as HTMLElement;
     if (!card.classList.contains('point')) return;
-    const ends = [...card.querySelectorAll<HTMLElement>(':scope > .board-tag, :scope > .time-task-title')]
+    const ends = [...card.querySelectorAll<HTMLElement>(':scope > .board-tag, :scope > .time-task-title, .time-text')]
       .map((text) => text.offsetLeft + text.offsetWidth);
     clip.style.setProperty('--clip-pull', `${Math.max(0, card.offsetWidth - Math.max(...ends) - 27)}px`);
   });

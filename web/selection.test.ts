@@ -38,6 +38,17 @@ describe('shownTasks', () => {
     expect(ids('home')).toEqual(['own', 'undated', 'stacked', 'far', 'farUndated']);
   });
 
+  it('adds the open tasks to do before a later event, from today on', () => {
+    const tie = { taskId: 'e', occurrence: null, when: 'before' as const };
+    const tasks = [
+      { ...task('prep', 'work', null, '2027-03-04'), tie },
+      { ...task('after', 'work', 600, '2027-03-04'), tie: { ...tie, when: 'after' as const } },
+      { ...task('lost', 'work', null, '2027-03-04'), tie: { ...tie, gone: 'Sync' } },
+    ];
+    expect(shownTasks(tasks, 'work', '2027-03-02', '2027-03-01').map((item) => item.id)).toEqual(['prep']);
+    expect(shownTasks(tasks, 'work', '2027-02-28', '2027-03-01')).toEqual([]);
+  });
+
   it('adds the overdue tasks of the board on today only', () => {
     const tasks = [
       task('late', 'work', 600, '2027-02-27'), { ...task('done', 'work', 600, '2027-02-27'), done: true },

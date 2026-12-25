@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   LocateFixed,
+  ListTodo,
   Plus,
   Repeat,
 } from 'lucide-react';
@@ -25,11 +26,13 @@ import { HOME_BOARD } from '../shared/homeBoard';
 import { overlapItem } from './overlapText';
 import { expandTasks } from '../shared/recurrence';
 import type { TileRect } from './tiles';
-import { pickMode, taskKey as itemKey } from './selection';
+import { isAheadBefore, pickMode, taskKey as itemKey } from './selection';
 import type { PickMode } from './selection';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
 import { EventClip, EventClipDefs } from './EventClip';
 import { isOverdue } from '../shared/overdue';
+import { openBefore } from '../shared/ties';
+import { TieOf, tieView } from './tieView';
 import { dateLabel } from './dateLabel';
 import { useLang, useT } from './i18n';
 
@@ -173,6 +176,10 @@ export function Timeline({
     ? tasks.filter((task) => isOverdue(task, today))
       .sort((a, b) => b.date!.localeCompare(a.date!) || (a.start ?? -1) - (b.start ?? -1))
     : [];
+  // Nearest first.
+  const ahead = !compact && date >= today
+    ? tasks.filter((task) => isAheadBefore(task, date)).sort((a, b) => a.date!.localeCompare(b.date!))
+    : [];
   /** A chip of a list, not a card on this day's scale: a drag gives it the time under the pointer. */
   const unplaced = (task: Task) => task.start === null || task.date !== date;
   const everything = expandTasks(allTasks, date);
@@ -223,6 +230,21 @@ export function Timeline({
 
   const repeatMark = (task: Task, size: number) =>
     task.repeat && <Repeat size={size} className="repeat-mark" aria-label={t('repeat.mark')} />;
+
+  /** Tied to one of the selected events. */
+  const kin = ({ tie }: Task) =>
+    Boolean(tie && tie.gone === undefined && selected.has(tie.taskId + ':' + (tie.occurrence ?? '')));
+  const tieOf = (task: Task) => {
+    const view = tieView(task, allTasks);
+    return view && <TieOf view={view} />;
+  };
+  const beforeMark = (open: Task[], size: number) => open.length > 0 && (
+    <span className="before-mark" title={t('ties.openBefore', { titles: open.map((item) => item.title).join(', ') })}>
+      <ListTodo size={size} aria-hidden="true" />{open.length}
+    </span>
+  );
+  const chipClass = (task: Task) =>
+    'day-task' + (selected.has(itemKey(task)) ? ' selected' : kin(task) ? ' kin' : '');
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -399,6 +421,7 @@ export function Timeline({
     const order = [
       ...dayGroups.flatMap((group) => group.items),
       ...entries.map((entry) => entry.task),
+      ...ahead,
       ...(overdueOpen ? overdue : []),
       ...(compact ? [] : backlog),
     ].map(itemKey);
@@ -513,7 +536,7 @@ export function Timeline({
           <span className="section-label">{label}</span>
           <div className="day-items">
             {items.map((task) => (
-              <div className={'day-task' + (selected.has(itemKey(task)) ? ' selected' : '')} key={itemKey(task)}>
+              <div className={chipClass(task)} key={itemKey(task)}>
                 <button
                   className={'checkbox' + (task.done ? ' checked' : '')}
                   aria-label={
@@ -529,6 +552,8 @@ export function Timeline({
                 >
                   {task.title}
                   {repeatMark(task, 11)}
+                  {beforeMark(openBefore(allTasks, task), 11)}
+                  {tieOf(task)}
                   {boardTag(task)}
                 </button>
               </div>
@@ -637,6 +662,8 @@ export function Timeline({
             const board = boardOf(task);
             const stacked = size > 1;
             const unfolded = openKeys.has(itemKey(task));
+            const waiting = openBefore(allTasks, task);
+            const tied = tieView(task, allTasks);
             const hasNote = Boolean(task.noteId || (task.eventNoteId && noteIds.has(task.eventNoteId)));
             const clip = !compact && (hasNote || width >= CLIP_ROOM);
             // A folded stack has one clip, on its top card, beside the count mark.
@@ -647,14 +674,18 @@ export function Timeline({
                 className={[
                   'time-task color-' + place % 3, point && 'point', task.done && 'done',
                   stacked && 'stacked', layer > 0 && 'under', unfolded && 'open',
-                  selected.has(itemKey(task)) && 'selected', clip && hasNote && !tucked && 'noted',
+                  selected.has(itemKey(task)) ? 'selected' : kin(task) && 'kin', clip && hasNote && !tucked && 'noted',
                 ].filter(Boolean).join(' ')}
                 style={{
                   left: start * SCALE, top: 52 + lane * LANE, width,
                   ...(board && { '--board-color': board.color }),
                   ...(stacked && { '--layer': layer, zIndex: size - layer + 1 }),
                 } as CSSProperties}
-                title={[task.title, board?.title, overlapText].filter(Boolean).join('\n')}
+                title={[
+                  task.title, board?.title, tied && tied.word + ' ' + tied.name,
+                  waiting.length > 0 && t('ties.openBefore', { titles: waiting.map((item) => item.title).join(', ') }),
+                  overlapText,
+                ].filter(Boolean).join('\n')}
                 data-start={task.start}
                 data-board={board ? true : undefined}
                 data-overlap={stacked && layer === 0 ? true : undefined}
@@ -667,10 +698,14 @@ export function Timeline({
                 )}
                 {boardTag(task)}
                 <span className="time-task-title">{task.title}</span>
-                <span className="time-task-time">
-                  {clockText(start)}
-                  {!point && ' – ' + clockText(start + task.end! - task.start!)}
-                  {repeatMark(task, 10)}
+                <span className={'time-task-time' + (waiting.length ? ' marked' : '')}>
+                  <span className="time-text">
+                    {clockText(start)}
+                    {!point && ' – ' + clockText(start + task.end! - task.start!)}
+                    {repeatMark(task, 10)}
+                    {tied && <TieOf view={tied} />}
+                  </span>
+                  {beforeMark(waiting, 10)}
                 </span>
                 {stacked && layer === 0 && <span className="overlap-count" aria-hidden="true">{size}</span>}
                 {others.length > 0 && <span className="visually-hidden">{overlapText}</span>}
@@ -723,6 +758,27 @@ export function Timeline({
           )}
         </div>
       </div>
+      {(ahead.length > 0 || overdue.length > 0 || !compact && backlog.length > 0) && <div className="bottom-lists">
+      {ahead.length > 0 && (
+        <div className="backlog before-events">
+          <span className="section-label">{t('ties.beforeList')}</span>
+          <div className="day-items">
+            {ahead.map((task) => {
+              const view = tieView(task, allTasks);
+              return (
+                <div className={chipClass(task)} key={task.id}>
+                  <button className="checkbox" aria-label={t('timeline.markDone')} onClick={() => onToggle(task)} />
+                  <button className="schedule-source" {...taskPointerHandlers(task)}>
+                    {task.title}
+                    {view && <span className="overdue-day">{view.name} · {dateLabel(view.day ?? task.date!)}</span>}
+                    {boardTag(task)}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {overdue.length > 0 && (
         <div className="overdue">
           <button type="button" className="overdue-head" aria-expanded={overdueOpen} onClick={toggleOverdue}>
@@ -733,11 +789,12 @@ export function Timeline({
           {overdueOpen && (
             <div className="day-items">
               {overdue.map((task) => (
-                <div className={'day-task' + (selected.has(itemKey(task)) ? ' selected' : '')} key={task.id}>
+                <div className={chipClass(task)} key={task.id}>
                   <button className="checkbox" aria-label={t('timeline.markDone')} onClick={() => onToggle(task)} />
                   <button className="schedule-source" {...taskPointerHandlers(task)}>
                     {task.title}
                     <span className="overdue-day">{dateLabel(task.date!)}</span>
+                    {tieOf(task)}
                     {boardTag(task)}
                   </button>
                   <button type="button" className="to-today" onClick={() => onMove(task, today, null, null)}>
@@ -765,6 +822,7 @@ export function Timeline({
           </div>
         </div>
       )}
+      </div>}
     </section>
   );
 }

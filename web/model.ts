@@ -6,6 +6,7 @@ export type Board = {
   layout?: Record<string, unknown>;
 };
 import type { OccurrenceChange, Repeat } from '../shared/recurrence';
+import type { Tie } from '../shared/ties';
 export type { OccurrenceChange, Repeat };
 export type Task = {
   id: string;
@@ -24,6 +25,8 @@ export type Task = {
   changes?: Record<string, OccurrenceChange>;
   /** Set on the client for an expanded occurrence: its key in `changes`. */
   occurrence?: string;
+  /** The event this task is to be done before or after. */
+  tie?: Tie | null;
   /** The note whose checkbox line owns this task. Set by the server. */
   noteId?: string | null;
   /** The `^t-…` id of that line. */

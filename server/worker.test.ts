@@ -68,6 +68,7 @@ describe('a reminder ahead of time', () => {
     expect(days(lead(), 600)).toEqual([today]);
     expect(reminderBody('en', lead(), today, 600)).toBe('10:15 Pills');
     expect(reminderBody('en', lead(), today, 615)).toBe('Pills');
+    expect(reminderBody('uk', lead(), today, 600, [{ title: 'A' }, { title: 'B' }])).toBe('10:15 Pills\nНе зроблено: A, B');
   });
 
   it('of one day reaches across midnight, once per occurrence', () => {

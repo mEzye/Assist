@@ -2,13 +2,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import {
-  CalendarDays, CircleCheck, Clock3, FileText, House, Keyboard, LayoutGrid, LocateFixed, Plus, Search,
+  CalendarDays, CircleCheck, Clock3, FileText, House, Keyboard, LayoutGrid, Link2, LocateFixed, Plus, Search,
   Square, SquarePen, X,
 } from 'lucide-react';
 import { HOME_BOARD } from '../shared/homeBoard';
 import { findBoard, parseQuickAdd, type QuickTask } from '../shared/quickAdd';
 import { dateLabel } from './dateLabel';
 import { useT } from './i18n';
+import { tieView } from './tieView';
 import { clockText, dateKey } from './model';
 import type { Board, Note, Task } from './model';
 import { search, searchIndex, type Hit, type Range } from './paletteSearch';
@@ -109,7 +110,9 @@ export function CommandPalette({
   const index = useMemo(() => searchIndex(boards, tasks, notes), [boards, tasks, notes]);
   const hits = useMemo(() => search(index, query), [index, query]);
   const text = query.trim();
-  const quick = parseQuickAdd(text, dateKey(), boards);
+  const now = new Date();
+  const quick = parseQuickAdd(text, dateKey(), boards, { tasks, minutes: now.getHours() * 60 + now.getMinutes() });
+  const tied = quick.tie && tieView({ tie: quick.tie } as Task, tasks);
   const targetId = quick.boardId ?? boardId;
   const boardOf = (id: string) => boards.find((item) => item.id === id);
   // A note keeps dates in its name: only the board tag is taken out.
@@ -259,6 +262,7 @@ export function CommandPalette({
       {quick.start !== null && (
         <span className="palette-chip"><Clock3 size={13} /> {timeText(quick.start, quick.end)}</span>
       )}
+      {tied && <span className="palette-chip"><Link2 size={13} /> {tied.word} {tied.name}</span>}
       <span className="palette-chip">{boardChip(targetId)}</span>
     </div>
   );

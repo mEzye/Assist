@@ -3,7 +3,7 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  max-height: min(30%, 132px);
+  max-height: 132px;
   padding: 4px var(--widget-inset);
   border-top: 1px solid var(--line);
 }
@@ -76,6 +76,6 @@
 /* Stacked tiles are short: the time scale keeps its room. */
 @media (max-width: 540px) {
   .overdue {
-    max-height: min(24%, 104px);
+    max-height: 104px;
   }
 }
