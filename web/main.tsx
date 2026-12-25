@@ -123,7 +123,7 @@ function App() {
   const noteRequest = useRef<number | undefined>(undefined);
   const notesList = useRef<HTMLDivElement>(null);
   const returnNoteFocus = useRef<string | undefined>(undefined);
-  /** The note just created: its editor takes the cursor when it opens. */
+  /** The note just created: its editor takes the cursor once, when it first opens. */
   const writeNoteId = useRef<string>(undefined);
   const [allNotes, setAllNotes] = useState(false);
   const [dialog, setDialog] = useState<DialogType>(null);
@@ -1024,7 +1024,11 @@ function App() {
               saving={Boolean(activeDraft?.writing)}
               error={activeDraft?.error}
               busy={noteBusy}
-              autoFocus={writeNoteId.current === note.id}
+              takeFocus={() => {
+                const take = writeNoteId.current === note.id;
+                writeNoteId.current = undefined;
+                return take;
+              }}
               onChange={(next) => noteAutosave.edit(syncedNote ?? note, next)}
               onRetry={() => void noteAutosave.save(note.id)}
               onCopy={() => void writeNote('copy')}
