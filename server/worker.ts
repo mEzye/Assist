@@ -64,7 +64,7 @@ async function reminders() {
 }
 
 /** What of a task is due now and not yet sent. A repeating task only fires for yesterday and today. */
-function dueReminders(task: any, today: string, minutes: number) {
+export function dueReminders(task: any, today: string, minutes: number) {
   if (!task.remind) return [];
   const items: any[] = task.repeat
     ? [addDays(today, -1), today].flatMap((day) => occurrencesOn(task, day))
@@ -95,7 +95,7 @@ function sentFor(task: any, due: string): string[] {
 }
 
 /** The fields to store after sending `due`. */
-function marks(task: any, due: string, complete: boolean, sent: string[], today: string) {
+export function marks(task: any, due: string, complete: boolean, sent: string[], today: string) {
   if (!task.repeat)
     return {
       notifiedFor: complete ? due : task.notifiedFor,
