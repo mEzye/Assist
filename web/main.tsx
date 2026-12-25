@@ -65,6 +65,8 @@ import './theme.css';
 import './style.css';
 import './overlaps.css';
 import './eventNote.css';
+import './overdue.css';
+import { defaultLead } from '../shared/reminders';
 import { withDateHeading } from './eventNote';
 import './palette.css';
 import './selection.css';
@@ -550,7 +552,7 @@ function App() {
     if (collapsed.includes('timeline')) setCollapsed('timeline', false);
   }
   /** Shows the task in its new place at once, so it does not jump back while the server saves it. */
-  function moveTask(item: Task, day: string, start: number, end: number | null) {
+  function moveTask(item: Task, day: string, start: number | null, end: number | null) {
     const previous = workspace?.tasks.find((task) => task.id === item.id) ?? item;
     const key = item.occurrence;
     const change = { ...(item.date === day ? {} : { date: day }), start, end };
@@ -939,6 +941,7 @@ function App() {
         done: false,
         // As the form does: a task with a time reminds by default.
         remind: quick.start !== null,
+        ...(quick.start === null ? {} : { remindBefore: defaultLead(quick.start, quick.end) }),
         repeat: null,
       });
       setWorkspace((current) => current && {

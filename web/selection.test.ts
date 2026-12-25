@@ -37,6 +37,15 @@ describe('shownTasks', () => {
     expect(ids('work')).toEqual(['own', 'undated', 'stacked']);
     expect(ids('home')).toEqual(['own', 'undated', 'stacked', 'far', 'farUndated']);
   });
+
+  it('adds the overdue tasks of the board on today only', () => {
+    const tasks = [
+      task('late', 'work', 600, '2027-02-27'), { ...task('done', 'work', 600, '2027-02-27'), done: true },
+      task('elsewhere', 'study', null, '2027-02-27'),
+    ];
+    expect(shownTasks(tasks, 'work', '2027-03-01', '2027-03-01').map((item) => item.id)).toEqual(['late']);
+    expect(shownTasks(tasks, 'work', '2027-03-01', '2027-03-02')).toEqual([]);
+  });
 });
 
 describe('linkedNotes', () => {

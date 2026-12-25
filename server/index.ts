@@ -29,6 +29,7 @@ import {
 } from './google.js';
 import { silencePast, startWorker } from './worker.js';
 import { boardsOf } from './boards.js';
+import { defaultLead, reminderLeads } from '../shared/reminders.js';
 import { HOME_BOARD } from '../shared/homeBoard.js';
 import { lockUser } from './locks.js';
 import { subscribe, unsubscribe } from './push.js';
@@ -214,7 +215,7 @@ app.get('/api/workspace', async (req, reply) => {
 });
 const allowed: any = {
   boards: ['title', 'color', 'layout'],
-  tasks: ['boardId', 'title', 'date', 'start', 'end', 'done', 'remind', 'repeat', 'eventNoteId'],
+  tasks: ['boardId', 'title', 'date', 'start', 'end', 'done', 'remind', 'remindBefore', 'repeat', 'eventNoteId'],
   notes: ['boardId', 'title', 'body'],
 };
 function clean(kind: string, b: any) {
@@ -238,6 +239,7 @@ function valid(kind: string, v: any) {
       ) ||
       typeof v.done !== 'boolean' ||
       typeof v.remind !== 'boolean' ||
+      !(v.remindBefore === undefined || reminderLeads.includes(v.remindBefore)) ||
       !validRepeat(v) ||
       !(v.eventNoteId == null || (typeof v.eventNoteId === 'string' && v.eventNoteId.length <= 64)))
   )
@@ -285,8 +287,10 @@ for (const kind of ['boards', 'tasks', 'notes']) {
     }
     let record = { ...old, ...clean(kind, req.body || {}) };
     // A task dragged to its first time reminds by default. Note tasks have their own rule in `syncTask`.
-    if (kind === 'tasks' && !old.noteId && old.start === null && record.start !== null && req.body?.remind === undefined)
+    if (kind === 'tasks' && !old.noteId && old.start === null && record.start !== null && req.body?.remind === undefined) {
       record.remind = true;
+      record.remindBefore ??= defaultLead(record.start, record.end);
+    }
     if (!valid(kind, record))
       return reply.code(400).send(fail(req, 'invalidData'));
     if (kind !== 'boards' && !(await get(u.id, 'boards', record.boardId)))

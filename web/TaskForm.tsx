@@ -6,6 +6,7 @@ import type { Repeat, Task, TaskDraft } from './model';
 import { useLang, useT, type StringKey } from './i18n';
 import type { Scope } from './taskRequests';
 import { addDays, isoWeekday } from '../shared/recurrence';
+import { defaultLead, reminderLeads } from '../shared/reminders';
 
 const presets = {
   none: null,
@@ -75,8 +76,16 @@ export function TaskForm({
   const [days, setDays] = useState<number[] | null>(
     rule?.unit === 'week' && series?.date ? rule.days ?? [isoWeekday(series.date)] : null,
   );
-  // On for whatever gets its first time. An occurrence keeps the choice of its series.
-  const remindDefault = task && (occurrence || task.start !== null) ? task.remind : true;
+  // Minutes before the start, or 'off'. Unset until the user picks.
+  const [picked, setPicked] = useState<number | 'off'>();
+  // On for whatever gets its first time, and then it follows the kind of time. An occurrence keeps the
+  // choice of its series.
+  const reminder = picked ?? (task && (occurrence || task.start !== null)
+    ? (task.remind ? task.remindBefore ?? 0 : 'off')
+    : task?.remindBefore ?? defaultLead(0, kind === 'range' ? 1 : null));
+  const reminderText = (lead: number) =>
+    lead === 0 ? t('reminder.atStart') : lead === 60 ? t('reminder.hour') : lead === 1440 ? t('reminder.day')
+      : t('reminder.minutes', { count: lead });
   const [error, setError] = useState<StringKey | ''>('');
   const [asking, setAsking] = useState<{ action: 'save' | 'delete'; allOnly: boolean } | null>(null);
 
@@ -132,15 +141,16 @@ export function TaskForm({
       start,
       end,
       done: values.has('done'),
-      remind: Boolean(
-        start !== null && (remindersAvailable ? values.has('remind') : remindDefault),
-      ),
+      remind: start !== null && reminder !== 'off',
+      // Without a time or with the reminder off, the stored lead stays.
+      remindBefore: start === null || reminder === 'off' ? task?.remindBefore : reminder,
       repeat,
     };
     if (!occurrence || !task) return save(draft);
     if (scope) return save(draft, scope);
     const allOnly = draft.boardId !== series!.boardId || ruleText(repeat, series!.date) !== ruleText(rule, series!.date) ||
-      draft.remind !== Boolean(task.remind && start !== null);
+      draft.remind !== Boolean(task.remind && start !== null) ||
+      draft.remind && (draft.remindBefore ?? 0) !== (task.remindBefore ?? 0);
     const edited = title !== task.title || chosen !== task.date || start !== task.start || end !== task.end;
     if (allOnly || edited) return setAsking({ action: 'save', allOnly });
     save(draft);
@@ -268,13 +278,13 @@ export function TaskForm({
         </>
       )}
       {kind !== 'day' && remindersAvailable && (
-        <label className="check-label">
-          <input
-            name="remind"
-            type="checkbox"
-            defaultChecked={remindDefault}
-          />{' '}
+        <label>
           {t('task.reminder')}
+          <select value={reminder} onChange={(event) =>
+            setPicked(event.target.value === 'off' ? 'off' : Number(event.target.value))}>
+            <option value="off">{t('reminder.off')}</option>
+            {reminderLeads.map((lead) => <option value={lead} key={lead}>{reminderText(lead)}</option>)}
+          </select>
         </label>
       )}
       {task && (!rule || occurrence) && (

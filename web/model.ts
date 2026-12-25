@@ -16,6 +16,8 @@ export type Task = {
   end: number | null;
   done: boolean;
   remind: boolean;
+  /** Minutes before the start to remind; missing means at the start. */
+  remindBefore?: number;
   googleId?: string | null;
   repeat?: Repeat | null;
   /** Keyed by the date the repeat rule gives for the occurrence. */

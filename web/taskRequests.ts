@@ -57,7 +57,7 @@ export async function saveTask(series: Task | null, shown: Task | null, draft: T
   const saved = await api<Task>(path, 'PATCH', {
     ...edited,
     // An occurrence without a time has no reminder to choose.
-    ...(start === null && shown.start === null ? {} : { remind: draft.remind }),
+    ...(start === null && shown.start === null ? {} : { remind: draft.remind, remindBefore: draft.remindBefore }),
     ...(draft.boardId === series.boardId ? {} : { boardId: draft.boardId }),
     ...(shift && series.date ? moveSeries(series, draft.repeat, key, shift) : { repeat: draft.repeat }),
   });

@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { id as newRecordId, get, list, put, remove, userById } from './store.js';
 import { clockOf, silencePast } from './worker.js';
+import { defaultLead } from '../shared/reminders.js';
 import { parseNoteLines, removeLine, settleIds, splitLines, stampLine, writeLine } from '../shared/noteTasks.js';
 
 const newBlockId = () => 't-' + randomBytes(4).toString('hex');
@@ -25,7 +26,7 @@ function takeCut(uid: string, note: any, line: any) {
   const old = cut.get(key)?.task;
   if (!old) return { id: newRecordId(), boardId: note.boardId, noteId: note.id, ...line };
   cut.delete(key);
-  const { remind, timed, ...text } = line;
+  const { remind, timed, remindBefore, ...text } = line;
   const task = { ...old, ...text, noteId: note.id, ...(old.noteId === note.id ? {} : { boardId: note.boardId }) };
   firstStart(old, task);
   return task;
@@ -34,7 +35,10 @@ function takeCut(uid: string, note: any, line: any) {
 /** Turns the reminder on when a task first gets a start time. `timed` remembers that it had one. */
 function firstStart(old: any, next: any) {
   if (next.start === null || old.timed) return;
-  if (old.start === null) next.remind = true;
+  if (old.start === null) {
+    next.remind = true;
+    next.remindBefore ??= defaultLead(next.start, next.end);
+  }
   next.timed = true;
 }
 
@@ -95,7 +99,7 @@ export function planSync(body: string, previous: string, tasks: any[], today: st
       used.add(blockId);
       create.push({
         title: line.title, ...line.value, done: line.done, remind: line.value.start !== null, blockId,
-        ...(line.value.start === null ? {} : { timed: true }),
+        ...(line.value.start === null ? {} : { timed: true, remindBefore: defaultLead(line.value.start, line.value.end) }),
       });
       parts[line.index] = stampLine(parts[line.index], line, blockId);
     }

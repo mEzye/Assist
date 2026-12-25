@@ -1,6 +1,8 @@
 // Selected tasks and notes: what a click selects, and the notes linked to a task. Pure.
 import { HOME_BOARD } from '../shared/homeBoard';
 import { overlapStacks } from '../shared/overlaps';
+import { isOverdue } from '../shared/overdue';
+import { dateKey } from './model';
 import { expandTasks } from '../shared/recurrence';
 import { readAssist } from './AssistBlock';
 import type { Note, Task } from './model';
@@ -30,13 +32,17 @@ export function nextPick(picked: Picked | undefined, key: string, order: string[
   return { keys, anchor: key };
 }
 
-/** What a timeline of `boardId` shows on `day`: its own tasks, those without a date, and other boards' tasks stacked with its own. */
-export function shownTasks(tasks: Task[], boardId: string, day: string) {
+/**
+ * What a timeline of `boardId` shows on `day`: its own tasks, those without a date, other boards' tasks
+ * stacked with its own, and on today its overdue ones.
+ */
+export function shownTasks(tasks: Task[], boardId: string, day: string, today = dateKey()) {
   const all = expandTasks(tasks, day);
   const own = (task: Task) => boardId === HOME_BOARD || task.boardId === boardId;
   const stacked = new Set(overlapStacks(all.filter((task) => task.date === day)).filter((stack) => stack.some(own)).flat());
   return all.filter((task) =>
-    (own(task) || stacked.has(task)) && (task.date === day || (task.date === null && !task.done)));
+    (own(task) || stacked.has(task)) && (task.date === day || (task.date === null && !task.done)) ||
+    day === today && own(task) && isOverdue(task, today));
 }
 
 const assistFence = /^[ \t]*(`{3,}|~{3,})[ \t]*assist\b[^\n]*\n([\s\S]*?)^[ \t]*\1[ \t]*$/gm;

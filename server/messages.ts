@@ -20,6 +20,8 @@ const en = {
   invalidNote: 'Invalid note data.',
   defaultBoard: 'Today',
   reminder: 'Reminder',
+  reminderAt: '{time} {title}',
+  reminderTomorrow: 'tomorrow {time} {title}',
 };
 const uk: Record<keyof typeof en, string> = {
   signInRequired: 'Потрібен вхід до акаунта.',
@@ -42,6 +44,8 @@ const uk: Record<keyof typeof en, string> = {
   invalidNote: 'Некоректні дані замітки.',
   defaultBoard: 'Сьогодні',
   reminder: 'Нагадування',
+  reminderAt: '{time} {title}',
+  reminderTomorrow: 'завтра {time} {title}',
 };
 
 export type Lang = 'en' | 'uk';

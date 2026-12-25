@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   LocateFixed,
@@ -28,6 +29,8 @@ import { pickMode, taskKey as itemKey } from './selection';
 import type { PickMode } from './selection';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
 import { EventClip, EventClipDefs } from './EventClip';
+import { isOverdue } from '../shared/overdue';
+import { dateLabel } from './dateLabel';
 import { useLang, useT } from './i18n';
 
 // The height of a lane, and how far each next card of a folded stack sticks out. The CSS gets both.
@@ -38,6 +41,7 @@ const HOURS = Array.from({ length: 24 }, (_, index) => index);
 const DOUBLE_CLICK = 1000;
 // A narrower card has no room to offer a note it does not have yet.
 const CLIP_ROOM = 60;
+const OVERDUE_KEY = 'assist-overdue';
 
 export function Timeline({
   date,
@@ -82,7 +86,7 @@ export function Timeline({
   onDeselect: () => void;
   selectionBar?: ReactNode;
   onToggle: (task: Task) => void;
-  onMove: (task: Task, date: string, start: number, end: number | null) => void;
+  onMove: (task: Task, date: string, start: number | null, end: number | null) => void;
   /** The notes that exist: a card linked to one of them shows its clip. */
   noteIds: ReadonlySet<string>;
   /** A click on the clip of a card. */
@@ -122,6 +126,13 @@ export function Timeline({
   // The first click can move cards, so a double click opens the task of the first one.
   const firstClick = useRef<{ task: Task; at: number }>(undefined);
   const touch = useRef(false);
+  const [overdueOpen, setOverdueOpen] = useState(() => {
+    try {
+      return localStorage.getItem(OVERDUE_KEY) !== 'closed';
+    } catch {
+      return true;
+    }
+  });
   const [moving, setMoving] = useState(false);
   const press = useRef<{ x: number; y: number } | null>(null);
   // The unfolded stack, known by the keys of its cards so that it survives an edit of one of them.
@@ -140,6 +151,12 @@ export function Timeline({
   const minutes =
     now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
   const today = dateKey();
+  // Left open past midnight, the timeline of today goes on to the new day.
+  const lastToday = useRef(today);
+  useEffect(() => {
+    if (!compact && date === lastToday.current && date !== today) setDate(today);
+    lastToday.current = today;
+  }, [today]);
   const shown = expandTasks(tasks, date);
   const withoutTime = shown.filter(
     (task) => task.date === date && task.start === null,
@@ -151,6 +168,13 @@ export function Timeline({
     ...(importedDateOnly.length ? [{ label: t('timeline.noTime'), items: importedDateOnly }] : []),
   ];
   const backlog = shown.filter((task) => task.date === null && !task.done);
+  // Newest day first.
+  const overdue = !compact && date === today
+    ? tasks.filter((task) => isOverdue(task, today))
+      .sort((a, b) => b.date!.localeCompare(a.date!) || (a.start ?? -1) - (b.start ?? -1))
+    : [];
+  /** A chip of a list, not a card on this day's scale: a drag gives it the time under the pointer. */
+  const unplaced = (task: Task) => task.start === null || task.date !== date;
   const everything = expandTasks(allTasks, date);
   const dayTasks = shown.filter((task) => task.date === date && task.start !== null);
   const ownKeys = new Set(dayTasks.map(itemKey));
@@ -265,6 +289,17 @@ export function Timeline({
     };
   }, [open !== undefined]);
 
+  function toggleOverdue() {
+    // A hidden task must not stay selected.
+    if (overdueOpen && overdue.some((task) => selected.has(itemKey(task)))) onDeselect();
+    setOverdueOpen(!overdueOpen);
+    try {
+      localStorage.setItem(OVERDUE_KEY, overdueOpen ? 'closed' : 'open');
+    } catch {
+      // The list just opens again next time.
+    }
+  }
+
   function pointerDown(event: PointerEvent<HTMLButtonElement>, task: Task) {
     if (event.button !== 0 || compact || drag.current) return;
     drag.current = {
@@ -285,20 +320,20 @@ export function Timeline({
   }
 
   function moveStart(event: PointerEvent<HTMLButtonElement>, task: Task, startX: number) {
-    if (task.start === null) return dropMinute(event);
+    if (unplaced(task)) return dropMinute(event);
     const end = task.end ?? task.start;
     const delta = Math.max(
-      -task.start,
-      Math.min(1439 - end, Math.round((event.clientX - startX) / SCALE / 5) * 5),
+      -task.start!,
+      Math.min(1439 - end!, Math.round((event.clientX - startX) / SCALE / 5) * 5),
     );
-    return task.start + delta;
+    return task.start! + delta;
   }
 
   function pointerMove(event: PointerEvent<HTMLButtonElement>) {
     const active = drag.current;
     if (!active || active.pointerId !== event.pointerId) return;
     const x = event.clientX - active.startX;
-    const y = active.task.start === null ? event.clientY - active.startY : 0;
+    const y = unplaced(active.task) ? event.clientY - active.startY : 0;
     if (!active.moved && Math.hypot(x, y) < 7) return;
     active.moved = true;
     firstClick.current = undefined;
@@ -323,8 +358,9 @@ export function Timeline({
       suppressClick.current = true;
       const { task } = active;
       const start = moveStart(event, task, active.startX);
-      if (start !== null && start !== task.start) {
-        const end = task.start === null || task.end === null ? null : task.end + start - task.start;
+      if (start !== null && (unplaced(task) || start !== task.start)) {
+        // The duration stays, as far as the day has room for it.
+        const end = task.start === null || task.end === null ? null : Math.min(1439, task.end + start - task.start);
         onMove(task, date, start, end);
       }
       window.setTimeout(() => {
@@ -363,6 +399,7 @@ export function Timeline({
     const order = [
       ...dayGroups.flatMap((group) => group.items),
       ...entries.map((entry) => entry.task),
+      ...(overdueOpen ? overdue : []),
       ...(compact ? [] : backlog),
     ].map(itemKey);
     onSelect(task, order, mode);
@@ -658,7 +695,7 @@ export function Timeline({
               </Fragment>
             );
           })}
-          {dragging?.task.start === null && (
+          {dragging && unplaced(dragging.task) && (
             <div
               className="time-task point schedule-preview"
               style={{ left: dragging.start * SCALE, top: 52, width: taskWidth(dragging.task) }}
@@ -686,6 +723,32 @@ export function Timeline({
           )}
         </div>
       </div>
+      {overdue.length > 0 && (
+        <div className="overdue">
+          <button type="button" className="overdue-head" aria-expanded={overdueOpen} onClick={toggleOverdue}>
+            {overdueOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            <span className="section-label">{t('timeline.overdue')}</span>
+            <span className="overdue-count">{overdue.length}</span>
+          </button>
+          {overdueOpen && (
+            <div className="day-items">
+              {overdue.map((task) => (
+                <div className={'day-task' + (selected.has(itemKey(task)) ? ' selected' : '')} key={task.id}>
+                  <button className="checkbox" aria-label={t('timeline.markDone')} onClick={() => onToggle(task)} />
+                  <button className="schedule-source" {...taskPointerHandlers(task)}>
+                    {task.title}
+                    <span className="overdue-day">{dateLabel(task.date!)}</span>
+                    {boardTag(task)}
+                  </button>
+                  <button type="button" className="to-today" onClick={() => onMove(task, today, null, null)}>
+                    {t('timeline.toToday')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {!compact && backlog.length > 0 && (
         <div className="backlog">
           <span className="section-label">{t('timeline.noDate')}</span>

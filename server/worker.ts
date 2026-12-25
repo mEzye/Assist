@@ -1,7 +1,9 @@
 import * as webpush from 'web-push';
 import { comparePut, db, list, remove, userById } from './store.js';
 import { isLang, message } from './messages.js';
-import { addDays, occurrencesOn } from '../shared/recurrence.js';
+import type { Lang } from './messages.js';
+import { addDays, daysBetween, occurrencesOn } from '../shared/recurrence.js';
+import { clockText } from '../shared/dates.js';
 
 /** The user's current date and minutes after midnight. */
 export function clockOf(timeZone = 'UTC') {
@@ -22,14 +24,15 @@ async function reminders() {
       let task = stored;
       for (const { item, due } of dueReminders(task, today, minutes)) {
         const sent = new Set(sentFor(task, due));
+        const lang = isLang(user.lang) ? user.lang : 'en';
         for (const subscription of subscriptions) {
           if (sent.has(subscription.id)) continue;
           try {
             await webpush.sendNotification(
               subscription.subscription,
               JSON.stringify({
-                title: message(isLang(user.lang) ? user.lang : 'en', 'reminder'),
-                body: item.title,
+                title: message(lang, 'reminder'),
+                body: reminderBody(lang, item, today, minutes),
                 tag: task.id + ':' + due,
               }),
               { timeout: 8000 },
@@ -55,15 +58,26 @@ async function reminders() {
   }
 }
 
-/** What of a task is due now and not yet sent. A repeating task only fires for yesterday and today. */
+/** Ahead of time the text of a reminder says when the task starts. */
+export function reminderBody(lang: Lang, item: any, today: string, minutes: number) {
+  const params = { time: clockText(item.start ?? 0), title: item.title };
+  if (item.date > today) return message(lang, 'reminderTomorrow', params);
+  if (item.date === today && item.start > minutes) return message(lang, 'reminderAt', params);
+  return item.title;
+}
+
+/**
+ * What of a task is due now, `remindBefore` minutes ahead of its start, and not yet sent. A repeating task
+ * only fires from yesterday to tomorrow.
+ */
 export function dueReminders(task: any, today: string, minutes: number) {
   if (!task.remind) return [];
   const items: any[] = task.repeat
-    ? [addDays(today, -1), today].flatMap((day) => occurrencesOn(task, day))
+    ? [addDays(today, -1), today, addDays(today, 1)].flatMap((day) => occurrencesOn(task, day))
     : [task];
   return items.flatMap((item) => {
     if (item.done || !item.date || item.start === null) return [];
-    if (item.date > today || (item.date === today && minutes < item.start)) return [];
+    if (daysBetween(today, item.date) * 1440 + item.start - (task.remindBefore ?? 0) > minutes) return [];
     const time = item.date + ':' + item.start;
     // The date comes first so that old marks of a series can be dropped by comparing strings.
     const due = task.repeat ? time + ':' + item.occurrence : time;
@@ -111,13 +125,14 @@ export function marks(task: any, due: string, complete: boolean, sent: string[],
 }
 
 /**
- * `task` as it should be stored after an edit of `old` (null for a new one). A reminder that is due only
- * because of the edit, not because its time has come, counts as sent.
+ * `task` as it should be stored after an edit of `old` (null for a new one). A reminder whose start has
+ * passed and that is due only because of the edit counts as sent. One inside its lead time is still sent.
  */
 export function silencePast(old: any, task: any, timeZone?: string) {
   const { today, minutes } = clockOf(timeZone);
-  const before = new Set(old ? dueReminders(old, today, minutes).map(({ due }) => due) : []);
-  return dueReminders(task, today, minutes)
+  const started = (record: any) => dueReminders({ ...record, remindBefore: 0 }, today, minutes);
+  const before = new Set(old ? started(old).map(({ due }) => due) : []);
+  return started(task)
     .filter(({ due }) => !before.has(due))
     .reduce((record, { due }) => ({ ...record, ...marks(record, due, true, [], today) }), task);
 }
