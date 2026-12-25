@@ -1,10 +1,14 @@
 import type { Stage } from './stage';
-import { account, actions, boards } from './content';
+import { account, actions, homeBoard } from './content';
 
 /** The recorded steps, in order. Pauses are in milliseconds and set the pace of the GIF. */
-export async function scenario({ page, click, moveTo, type, pause, doubleClick }: Stage) {
+export async function scenario({ page, click, moveTo, type, pause }: Stage) {
   const timeline = page.locator('.widget-grid .timeline');
   const notes = page.locator('.widget-grid .notes-panel');
+  // By its title: a card's hidden text also names the tasks it overlaps.
+  const taskCard = (title: string) => timeline.locator('.time-task', {
+    has: page.locator('.time-task-title', { hasText: title }),
+  });
 
   // Sign in and watch the loader
   await pause(500);
@@ -17,53 +21,73 @@ export async function scenario({ page, click, moveTo, type, pause, doubleClick }
   await page.locator('.loader').waitFor({ state: 'detached' });
   await pause(600);
 
-  // Add a task
-  const form = page.locator('.modal');
-  await click(timeline.locator('.panel-head .icon-button').last());
-  await pause(400);
-  await type(actions.newTask.title);
-  await pause(250);
-  const kind = form.locator('select');
-  await moveTo(kind);
-  await kind.selectOption('range'); // the native list is not part of the page, so it is never recorded
-  await pause(250);
-  await form.locator('[name=start]').fill(actions.newTask.start);
-  await pause(250);
-  await form.locator('[name=end]').fill(actions.newTask.end);
-  await pause(250);
-  await click(form.locator('[type=submit]'));
-  await form.waitFor({ state: 'detached' });
+  // Quick add: one line of text becomes a task that joins a stack
+  const palette = page.locator('.palette');
+  await click(page.locator('.workspace-actions button').first());
+  await palette.waitFor();
+  await pause(350);
+  await type(actions.quickTask.text, 60);
   await pause(700);
+  await page.keyboard.press('Enter');
+  await palette.waitFor({ state: 'detached' });
+  await pause(900);
 
-  // Complete an all-day task
-  await click(page.locator('.day-task', { hasText: actions.completeTask }).locator('.checkbox'));
-  await pause(700);
+  // Unfold the stack of overlapping tasks. The next click outside the timeline folds it
+  await click(taskCard(actions.quickTask.title));
+  await pause(1300);
+  await click(page.locator('.toast button').last()); // close the message about the overlap
+  await pause(350);
 
-  // Edit a note
+  // `@` in a note opens the name and date fields; the finished line is a task on the timeline
   await click(notes.locator('.note-row', { hasText: actions.openNote }));
   const line = notes.locator('.cm-line', { hasText: actions.noteLine });
   await line.waitFor();
-  await pause(500);
-  await click(line, { x: 0.6 });
-  await page.keyboard.press('End');
+  await pause(450);
+  await click(line, { x: 0.9 }); // past the text, so the cursor goes to its end
+  await page.keyboard.press('Enter'); // the editor continues the checklist by itself
+  await pause(250);
+  await page.keyboard.type('@');
+  const fields = notes.locator('.note-fields');
+  await fields.waitFor();
+  await pause(450);
+  await type(actions.noteTask.title, 65);
   await page.keyboard.press('Enter');
-  // The editor continues the checklist by itself, so replace the prefix it adds.
-  await page.keyboard.press('Shift+Home');
-  await type(actions.noteAddition, 70);
-  await page.keyboard.press('ArrowDown'); // leaving the line turns the Markdown into a checkbox
-  await pause(700);
-  await click(notes.locator('.notes-back'));
-  await pause(700);
-
-  // Collapse the timeline, preview it from the dock, restore it
-  await doubleClick(timeline.locator('.collapse-widget'));
-  const dock = page.locator('.dock-item');
-  await dock.waitFor();
-  await pause(500);
-  await moveTo(dock);
-  await pause(900);
-  await click(dock);
+  await pause(300);
+  await click(fields.locator('.note-fields-choices button').first()); // today
+  await pause(300);
+  await type(' ' + actions.noteTask.time, 70);
   await pause(400);
+  await page.keyboard.press('Enter');
+  await taskCard(actions.noteTask.title).waitFor();
+  await pause(900);
+  await click(notes.locator('.notes-back'));
+  await pause(400);
+
+  // Add a repeating task and find it on the next day
+  const form = page.locator('.modal');
+  await click(timeline.locator('.panel-head .icon-button').last());
+  await pause(350);
+  await type(actions.repeatingTask.title, 65);
+  // The native lists are not part of the page, so they are never recorded.
+  const choose = async (value: string) => {
+    const list = form.locator('select', { has: page.locator(`option[value="${value}"]`) });
+    await moveTo(list);
+    await list.selectOption(value);
+    await pause(300);
+  };
+  await choose('point');
+  await form.locator('[name=start]').fill(actions.repeatingTask.start);
+  await pause(250);
+  await choose(actions.repeatingTask.repeat);
+  await click(form.locator('[type=submit]'));
+  await form.waitFor({ state: 'detached' });
+  const nextDay = timeline.locator('.panel-head .icon-button').nth(1);
+  await moveTo(nextDay);
+  await pause(700);
+  await click(nextDay);
+  await pause(1100);
+  await click(timeline.locator('.now-button'));
+  await pause(500);
 
   // Switch boards and come back
   const switchTo = async (title: string) => {
@@ -76,13 +100,11 @@ export async function scenario({ page, click, moveTo, type, pause, doubleClick }
     await pause(400);
   };
   await switchTo(actions.otherBoard);
-  await switchTo(boards[0].title);
+  await switchTo(homeBoard);
 
-  // Switch the language and the theme, both ways
-  for (const button of ['.lang-toggle', '.theme-toggle']) {
-    await click(page.locator(button));
+  // Switch the theme, both ways
+  for (let i = 0; i < 2; i++) {
+    await click(page.locator('.theme-toggle'));
     await pause(750);
-    await click(page.locator(button));
-    await pause(700);
   }
 }

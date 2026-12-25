@@ -7,11 +7,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, type Browser } from 'playwright-core';
 import ffmpegPath from 'ffmpeg-static';
-import { account, boards, now } from './content';
+import { account, boards, homeBoard, now } from './content';
+import { HOME_BOARD } from '../shared/homeBoard';
 import { scenario } from './scenario';
 import { createStage, drawCursor } from './stage';
 
-const size = { width: 1100, height: 653 };
+const size = { width: 1100, height: 700 };
 const fps = 25;
 const speed = 1.2; // playback speed of the whole GIF, 1 is real time
 const lastFrameSeconds = 0.6;
@@ -62,7 +63,8 @@ async function seed(origin: string) {
   }
   await call('POST', '/auth/register', account);
   const { boards: created } = await call('GET', '/workspace');
-  for (const board of created) await call('DELETE', `/boards/${board.id}`);
+  // Home stays: the server creates it and does not let it go.
+  for (const board of created) if (board.id !== HOME_BOARD) await call('DELETE', `/boards/${board.id}`);
   for (const { tasks, notes, ...board } of boards) {
     const { id: boardId } = await call('POST', '/boards', board);
     for (const task of tasks) await call('POST', '/tasks', { date: now.date, ...task, boardId });
@@ -72,7 +74,7 @@ async function seed(origin: string) {
 
 async function openBrowser() {
   // Headless browsers render on the CPU by default, which makes the blurred transitions stutter.
-  const args = ['--enable-gpu', '--ignore-gpu-blocklist'];
+  const args = ['--enable-gpu', '--ignore-gpu-blocklist', '--lang=en-GB'];
   const executablePath = process.env.DEMO_BROWSER;
   if (executablePath) return chromium.launch({ executablePath, args });
   for (const channel of ['chrome', 'msedge', 'chromium'])
@@ -87,6 +89,7 @@ async function openBrowser() {
 async function openDemo(browser: Browser, origin: string) {
   const context = await browser.newContext({ viewport: size, locale: 'en-GB' });
   const page = await context.newPage();
+  page.setDefaultTimeout(8000); // a step that does not work fails soon
   await page.clock.setFixedTime(new Date(`${now.date}T${now.time}:00`));
   await page.addInitScript(() => {
     if (!localStorage.getItem('assist-theme')) localStorage.setItem('assist-theme', 'dark');
@@ -104,7 +107,7 @@ async function warmUp(browser: Browser, origin: string) {
   await page.locator('[name=password]').fill(account.password);
   await page.locator('.login-form [type=submit]').click();
   await page.locator('.loader').waitFor({ state: 'detached' });
-  for (const { title } of [boards[1], boards[0]]) {
+  for (const title of [boards[0].title, homeBoard]) {
     await page.locator('.board-trigger').click();
     await page.locator('.board-scroll button', { hasText: title }).click();
     await page.waitForTimeout(1200);

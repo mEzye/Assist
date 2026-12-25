@@ -109,5 +109,5 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
 - Docker image and Compose with PostgreSQL 16. `Dockerfile`, `compose.yaml`
 - Environment variables: `APP_URL`, `APP_SECRET`, `POSTGRES_PASSWORD`, `GOOGLE_*`, `VAPID_*`. `.env.example`
 - Scripts: dev, server, build, typecheck, test, build:obsidian. `package.json`
-- Demo GIF recorder (`npm run demo`), a separate package: sample data `demo/content.ts`, steps `demo/scenario.ts`, mouse and typing `demo/stage.ts`, server, capture and encoding `demo/record.ts`
+- Demo GIF recorder (`npm run demo`), a separate package: sample data `demo/content.ts`, steps (sign-in, quick add, overlap stack, `@` in a note, repeating task, boards, theme) `demo/scenario.ts`, mouse and typing `demo/stage.ts`, server, capture and encoding `demo/record.ts`
 - Project plan and an agent skill. `planning/PLAN.md`, `planning/luna-agent/SKILL.md`
