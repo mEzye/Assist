@@ -63,6 +63,19 @@ export async function scenario({ page, click, moveTo, type, pause }: Stage) {
   await click(notes.locator('.notes-back'));
   await pause(400);
 
+  // The paperclip on an event opens its note
+  const event = taskCard(actions.clippedEvent);
+  await moveTo(event);
+  await pause(120);
+  const clip = event.locator('xpath=following-sibling::*[1]'); // the clip follows its card
+  await moveTo(clip); // it lifts under the pointer
+  await pause(150);
+  await click(clip);
+  await notes.locator('.cm-line').first().waitFor();
+  await pause(1100);
+  await click(notes.locator('.notes-back'));
+  await pause(200);
+
   // Add a repeating task and find it on the next day
   const form = page.locator('.modal');
   await click(timeline.locator('.panel-head .icon-button').last());
