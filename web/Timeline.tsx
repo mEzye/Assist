@@ -536,7 +536,7 @@ export function Timeline({
           <span className="section-label">{label}</span>
           <div className="day-items">
             {items.map((task) => (
-              <div className={chipClass(task)} key={itemKey(task)}>
+              <div className={chipClass(task)} data-item={itemKey(task)} key={itemKey(task)}>
                 <button
                   className={'checkbox' + (task.done ? ' checked' : '')}
                   aria-label={
@@ -687,6 +687,7 @@ export function Timeline({
                   overlapText,
                 ].filter(Boolean).join('\n')}
                 data-start={task.start}
+                data-item={itemKey(task)}
                 data-board={board ? true : undefined}
                 data-overlap={stacked && layer === 0 ? true : undefined}
                 {...taskPointerHandlers(task)}
@@ -712,6 +713,7 @@ export function Timeline({
               </button>
               {clip && (
                 <EventClip
+                  item={itemKey(task)}
                   title={task.title}
                   has={hasNote}
                   className={[stacked && 'stacked', unfolded && 'open', tucked && 'tucked'].filter(Boolean).join(' ')}
@@ -766,7 +768,7 @@ export function Timeline({
             {ahead.map((task) => {
               const view = tieView(task, allTasks);
               return (
-                <div className={chipClass(task)} key={task.id}>
+                <div className={chipClass(task)} data-item={itemKey(task)} key={task.id}>
                   <button className="checkbox" aria-label={t('timeline.markDone')} onClick={() => onToggle(task)} />
                   <button className="schedule-source" {...taskPointerHandlers(task)}>
                     {task.title}
@@ -789,7 +791,7 @@ export function Timeline({
           {overdueOpen && (
             <div className="day-items">
               {overdue.map((task) => (
-                <div className={chipClass(task)} key={task.id}>
+                <div className={chipClass(task)} data-item={itemKey(task)} key={task.id}>
                   <button className="checkbox" aria-label={t('timeline.markDone')} onClick={() => onToggle(task)} />
                   <button className="schedule-source" {...taskPointerHandlers(task)}>
                     {task.title}
@@ -811,7 +813,7 @@ export function Timeline({
           <span className="section-label">{t('timeline.noDate')}</span>
           <div className="day-items">
             {backlog.map((task) => (
-              <div className={'day-task' + (selected.has(itemKey(task)) ? ' selected' : '')} key={task.id}>
+              <div className={chipClass(task)} data-item={itemKey(task)} key={task.id}>
                 <button className="checkbox" aria-label={t('timeline.markDone')} onClick={() => onToggle(task)} />
                 <button className="schedule-source" {...taskPointerHandlers(task)}>
                   {task.title}

@@ -4,8 +4,11 @@ import { createRoot } from 'react-dom/client';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
 import {
   ArrowLeftRight,
+  CalendarArrowUp,
+  CalendarCheck,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
   Clock3,
   Columns2,
   FileText,
@@ -14,12 +17,14 @@ import {
   LayoutGrid,
   PanelLeftClose,
   PanelLeftOpen,
+  Paperclip,
   Plus,
   Rows2,
   Search,
   Settings2,
   SquarePen,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import { TaskForm } from './TaskForm';
@@ -28,7 +33,7 @@ import { Popover } from './Popover';
 import { SettingsContent, widgetTitles } from './SettingsContent';
 import { useShortcuts } from './useShortcuts';
 import { deleteTask, saveTask } from './taskRequests';
-import { nextOccurrence } from '../shared/recurrence';
+import { expandTasks, nextOccurrence } from '../shared/recurrence';
 import { linkedNotes, pickMode, shownTasks, taskKey } from './selection';
 import { useSelection } from './useSelection';
 import type { Selection } from './useSelection';
@@ -52,11 +57,13 @@ import type { TileRect, TileResize, WidgetId } from './tiles';
 import { useWidgetDrag } from './useWidgetDrag';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
 import { WidgetContextMenu } from './WidgetContextMenu';
+import type { MenuAction } from './WidgetContextMenu';
 import {
   api,
   clockText,
   dateKey,
   localDate,
+  moveDay,
 } from './model';
 import type { Board, Note, Session, Task, Workspace } from './model';
 import { googleAuthMessages, type GoogleAuthResult } from '../shared/googleAuth';
@@ -93,6 +100,9 @@ type WidgetMenu = {
   x: number;
   y: number;
   keyboard: boolean;
+  /** What was under the pointer: the menu is about it, not the widget. */
+  tasks?: Task[];
+  notes?: Note[];
 };
 
 function widgetIdsIn(value: unknown): WidgetId[] {
@@ -710,17 +720,72 @@ function App() {
       };
     });
   }
+  /** The task or note of a row or card, or the whole selection when it is a part of it. */
+  function itemsAt(row: HTMLElement): Pick<WidgetMenu, 'tasks' | 'notes'> | undefined {
+    const noteId = row.dataset.noteId;
+    if (noteId) {
+      const note = notes.find((item) => item.id === noteId);
+      return note && { notes: pickedNotes.includes(note) ? pickedNotes : [note] };
+    }
+    const key = row.dataset.item;
+    if (pickedTasks.some((item) => taskKey(item) === key)) return { tasks: pickedTasks };
+    const day = row.closest<HTMLElement>('[data-day]')?.dataset.day ?? date;
+    const found = expandTasks(workspace?.tasks ?? [], day).find((item) => taskKey(item) === key);
+    if (!found || !key) return;
+    const inside = row.closest('.note-sheet') ? activeNote?.id : undefined;
+    pick('tasks', key, [key], { toggle: false, range: false }, [], inside ? { day, noteId: inside } : { day });
+    return { tasks: [found] };
+  }
+  function taskActions(items: Task[]): MenuAction[] {
+    const [first] = items;
+    const single = items.length === 1;
+    const done = items.every((item) => item.done);
+    const today = dateKey();
+    const toDay = (day: string, label: string, icon: MenuAction['icon']): MenuAction[] =>
+      items.every((item) => item.date === day) ? [] : [{
+        label, icon, run: () => {
+          for (const item of items) {
+            // The time of an overdue task may have passed today: it gets the whole day, as in the "Not done" list.
+            const late = day === today && item.date !== null && item.date < today;
+            moveTask(item, day, late ? null : item.start, late ? null : item.end);
+          }
+        },
+      }];
+    return [
+      ...(single ? [{ label: t('menu.open'), icon: SquarePen, run: () => editTask(first) }] : []),
+      {
+        label: t(done ? 'timeline.markUndone' : 'timeline.markDone'), icon: done ? Undo2 : CircleCheck,
+        run: () => void act(async () => {
+          const failure = await forEachItem(items.filter((item) => item.done === done), (item) =>
+            api('/tasks/' + item.id, 'PATCH', { done: !done, occurrence: item.occurrence }));
+          if (failure) report(failure);
+        }),
+      },
+      ...toDay(today, t('timeline.toToday'), CalendarCheck),
+      ...toDay(moveDay(today, 1), t('menu.toTomorrow'), CalendarArrowUp),
+      ...(single ? [{ label: t('eventNote.button'), icon: Paperclip, run: () => openEventNote(first) }] : []),
+      { label: t('common.delete'), icon: Trash2, danger: true, run: () => askDeleteTasks(items) },
+    ];
+  }
+  const noteActions = (items: Note[]): MenuAction[] => [
+    ...(items.length === 1 ? [{ label: t('menu.open'), icon: SquarePen, run: () => showNote(items[0]) }] : []),
+    { label: t('common.delete'), icon: Trash2, danger: true, run: () => askDeleteNotes(items) },
+  ];
   function openWidgetMenu(event: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>, keyboard: boolean) {
     const target = event.target;
-    if (!(target instanceof HTMLElement || target instanceof SVGElement) ||
-      target.closest('input, textarea, select, a[href], [contenteditable="true"]')) return;
+    if (!(target instanceof HTMLElement || target instanceof SVGElement)) return;
+    const row = target.closest<HTMLElement>('[data-item], [data-note-id]');
+    const items = row && itemsAt(row);
+    // A timeline inside a note is a part of its text.
+    if (!items && target.closest('input, textarea, select, a[href], [contenteditable="true"]')) return;
     const widget = target.closest<HTMLElement>('.widget-grid > [data-widget], .widget-dock > [data-widget]');
     if (widget?.parentElement !== event.currentTarget || !isWidgetId(widget.dataset.widget)) return;
     const selection = window.getSelection();
-    if (!keyboard && selection && !selection.isCollapsed && widget.contains(selection.anchorNode)) return;
+    if (!items && !keyboard && selection && !selection.isCollapsed && widget.contains(selection.anchorNode)) return;
 
     event.preventDefault();
-    const anchor = target instanceof HTMLElement && target.matches('button, [tabindex]')
+    const anchor = items ? (row.matches('button') ? row : row.querySelector('[data-task]'))
+      : target instanceof HTMLElement && target.matches('button, [tabindex]')
       ? target
       : widget.querySelector('.collapse-widget') ?? widget;
     if (!(anchor instanceof HTMLElement)) return;
@@ -735,8 +800,10 @@ function App() {
       x: 'clientX' in event ? event.clientX : bounds.left,
       y: 'clientY' in event ? event.clientY : bounds.bottom,
       keyboard,
+      ...items,
     });
   }
+  const menuItems = widgetMenu?.tasks ?? widgetMenu?.notes;
   const widgetMenuEvents = {
     onContextMenu: (event: MouseEvent<HTMLElement>) => openWidgetMenu(event, false),
     onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -1307,12 +1374,14 @@ function App() {
       {widgetMenu && widgetMenu.boardId === boardId && !boardPreviewId && !dialog && (
         <WidgetContextMenu
           key={widgetMenu.key}
-          title={t('widget.actionsFor', { name: t(widgetTitles[widgetMenu.widget]) })}
+          title={menuItems ? menuItems.length > 1 ? t('bulk.actions') : t('menu.actionsFor', { name: menuItems[0].title })
+            : t('widget.actionsFor', { name: t(widgetTitles[widgetMenu.widget]) })}
           x={widgetMenu.x}
           y={widgetMenu.y}
           anchor={widgetMenu.anchor}
           onClose={() => setWidgetMenu((current) => current === widgetMenu ? undefined : current)}
-          actions={[...(collapsed.includes(widgetMenu.widget) ? [{
+          actions={widgetMenu.tasks ? taskActions(widgetMenu.tasks) : widgetMenu.notes ? noteActions(widgetMenu.notes)
+            : [...(collapsed.includes(widgetMenu.widget) ? [{
             label: t('widget.expand'),
             icon: PanelLeftOpen,
             run: () => setCollapsed(widgetMenu.widget, false, undefined, widgetMenu.keyboard),

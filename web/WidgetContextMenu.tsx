@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
-type MenuAction = { label: string; icon: LucideIcon; run: () => void; danger?: boolean };
+export type MenuAction = { label: string; icon: LucideIcon; run: () => void; danger?: boolean };
 
 export function WidgetContextMenu({ title, x, y, anchor, actions, onClose }: {
   title: string;

@@ -29,7 +29,9 @@ function Wire({ className, d }: { className?: string; d: string[] }) {
 }
 
 /** The paperclip on the corner of a card: opens the note of the event, or creates it. */
-export function EventClip({ title, has, className, style, onClick }: {
+export function EventClip({ item, title, has, className, style, onClick }: {
+  /** The key of the task: a right click here is a right click on its card. */
+  item: string;
   title: string;
   has: boolean;
   className?: string;
@@ -53,6 +55,7 @@ export function EventClip({ title, has, className, style, onClick }: {
     <button
       ref={button}
       type="button"
+      data-item={item}
       className={['event-clip', !has && 'empty', className].filter(Boolean).join(' ')}
       style={style}
       aria-label={label}

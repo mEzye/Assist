@@ -39,7 +39,8 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
 - Between the tiles: a drag handle to resize them. `web/TileDivider.tsx`, `TileDivider`, `useTileCanvas`; `web/tiles.ts`, `resizeTiles`, `clampTileRatio`
 - Top edge of each tile: an invisible strip. Double-clicking it or throwing the tile left collapses the widget. `web/WidgetCollapseStrip.tsx`, `WidgetCollapseStrip`; `web/useWidgetDrag.ts`, `isLeftThrow`
 - Left edge: tabs for collapsed widgets. Hover shows a preview, click restores the widget. `web/main.tsx`, `.widget-dock-zone`, `.dock-item`, `.widget-preview`
-- Right-click on a widget opens a menu: collapse, swap, stack vertically, remove from board. `web/WidgetContextMenu.tsx`, `WidgetContextMenu`; actions built in `web/main.tsx` near `<WidgetContextMenu`
+- Right-click on a task (chip, card, its clip) or a note row opens its own menu: open, done, to today, to tomorrow, note, delete; on a part of a selection, for all of it. `web/main.tsx`, `itemsAt`, `taskActions`, `noteActions`; `data-item` in `web/Timeline.tsx`
+- Right-click on the rest of a widget opens a menu: collapse, swap, stack vertically, remove from board. `web/WidgetContextMenu.tsx`, `WidgetContextMenu`; actions built in `web/main.tsx` near `<WidgetContextMenu`
 - Bottom: a grab handle. Hovering it opens the board switcher, with one button per board and "+". `web/main.tsx`, `nav.board-switcher`, `.board-options`, `.board-indicator`, `.board-add`; scroll and swipe `web/boardTransition.ts`, `startBoardScroll`, `animateBoardSwitch`
 - Empty grid: the "Додати віджет" button (not seen in the browser). `web/main.tsx`, `.empty-widget-grid`
 - Bottom: toast messages (not seen in the browser). `web/main.tsx`, `.toast`

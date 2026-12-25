@@ -343,13 +343,15 @@ export function NoteFields({ view, element, tasks, noteId }: {
     <>
       <span className="note-fields-box" aria-hidden="true" />
       <div className="note-fields-body">
-        <input ref={nameField} className="note-fields-name" aria-label={t('noteTasks.name')} placeholder={t('noteTasks.name')}
-          value={name} maxLength={500} enterKeyHint="next" autoComplete="off"
-          onFocus={() => setInWhen(false)} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => keys(event, false)} />
-        <input ref={whenField} className="note-fields-when" aria-label={t('noteTasks.when')} placeholder={t('noteTasks.when')}
-          value={when} enterKeyHint="done" autoComplete="off" autoCapitalize="none" aria-invalid={unknown || undefined}
-          onFocus={() => setInWhen(true)}
-          onChange={(event) => { setWhen(event.target.value); setUnknown(false); setRow(-1); }} onKeyDown={(event) => keys(event, true)} />
+        <div className="note-fields-row">
+          <input ref={nameField} className="note-fields-name" aria-label={t('noteTasks.name')} placeholder={t('noteTasks.name')}
+            value={name} maxLength={500} enterKeyHint="next" autoComplete="off"
+            onFocus={() => setInWhen(false)} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => keys(event, false)} />
+          <input ref={whenField} className="note-fields-when" aria-label={t('noteTasks.when')} placeholder={t('noteTasks.when')}
+            value={when} enterKeyHint="done" autoComplete="off" autoCapitalize="none" aria-invalid={unknown || undefined}
+            onFocus={() => setInWhen(true)}
+            onChange={(event) => { setWhen(event.target.value); setUnknown(false); setRow(-1); }} onKeyDown={(event) => keys(event, true)} />
+        </div>
         {(inWhen || unknown) && (
           <div className="note-fields-choices">
             {unknown && <p role="alert">{t(side ? 'ties.noMatch' : 'noteTasks.unknownDate')}</p>}
