@@ -8,7 +8,7 @@ import {
   Plus,
   Repeat,
 } from 'lucide-react';
-import type { CSSProperties, PointerEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
 import {
   clockText,
   dateKey,
@@ -24,6 +24,8 @@ import { HOME_BOARD } from '../shared/homeBoard';
 import { overlapItem } from './overlapText';
 import { expandTasks } from '../shared/recurrence';
 import type { TileRect } from './tiles';
+import { pickMode, taskKey as itemKey } from './selection';
+import type { PickMode } from './selection';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
 import { useLang, useT } from './i18n';
 
@@ -31,8 +33,8 @@ import { useLang, useT } from './i18n';
 const LANE = 65;
 const LAYER = 19;
 const HOURS = Array.from({ length: 24 }, (_, index) => index);
-// Two occurrences of one task can share a day, so the id alone is not a key.
-const itemKey = (task: Task) => task.id + ':' + (task.occurrence ?? '');
+// Longer than this and a second click is not taken for a double click on the remembered task.
+const DOUBLE_CLICK = 1000;
 
 export function Timeline({
   date,
@@ -44,6 +46,10 @@ export function Timeline({
   onAdd,
   onCreate,
   onEdit,
+  selected,
+  onSelect,
+  onDeselect,
+  selectionBar,
   onToggle,
   onMove,
   onCollapse,
@@ -64,6 +70,12 @@ export function Timeline({
   onAdd: () => void;
   onCreate: (start: number, end: number) => void;
   onEdit: (task: Task) => void;
+  selected: ReadonlySet<string>;
+  /** `order` lists the keys of the shown tasks, for a range. */
+  onSelect: (task: Task, order: string[], mode: PickMode) => void;
+  /** A click on an empty place. */
+  onDeselect: () => void;
+  selectionBar?: ReactNode;
   onToggle: (task: Task) => void;
   onMove: (task: Task, date: string, start: number, end: number | null) => void;
   onCollapse?: () => void;
@@ -98,6 +110,10 @@ export function Timeline({
     scrollLeft: number;
   } | null>(null);
   const suppressClick = useRef(false);
+  // The first click can move cards, so a double click opens the task of the first one.
+  const firstClick = useRef<{ task: Task; at: number }>(undefined);
+  const touch = useRef(false);
+  const [moving, setMoving] = useState(false);
   const press = useRef<{ x: number; y: number } | null>(null);
   // The unfolded stack, known by the keys of its cards so that it survives an edit of one of them.
   const [opened, setOpened] = useState<{ date: string; keys: string[] }>();
@@ -223,8 +239,9 @@ export function Timeline({
     const outsideDialog = (target: EventTarget | null) =>
       !(target as Element).closest?.('.overlay, [role="dialog"]');
     // Clicks on the time scale are handled there, so that panning it keeps the stack open.
-    const click = (event: MouseEvent) => {
-      if (outsideDialog(event.target) && !(event.target as Element).closest?.('.timeline-view, .toast'))
+    const click = (event: globalThis.MouseEvent) => {
+      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && outsideDialog(event.target) &&
+        !(event.target as Element).closest?.('.timeline-view, .toast, .selection-bar'))
         setOpened(undefined);
     };
     const escape = (event: globalThis.KeyboardEvent) => {
@@ -275,6 +292,8 @@ export function Timeline({
     const y = active.task.start === null ? event.clientY - active.startY : 0;
     if (!active.moved && Math.hypot(x, y) < 7) return;
     active.moved = true;
+    firstClick.current = undefined;
+    setMoving(true);
     setFollow(false);
     const start = moveStart(event, active.task, active.startX);
     setDragging(start === null ? null : { task: active.task, start });
@@ -285,6 +304,7 @@ export function Timeline({
     const active = drag.current;
     drag.current = null;
     setDragging(null);
+    setMoving(false);
     return active;
   }
 
@@ -304,27 +324,62 @@ export function Timeline({
     }
   }
 
+  /** The second click of a double click opens the task of the first one, wherever it lands. */
+  function openFirst(event: MouseEvent) {
+    const first = firstClick.current;
+    const { toggle, range } = pickMode(event);
+    if (event.detail !== 2 || toggle || range || !first || event.timeStamp - first.at > DOUBLE_CLICK) return false;
+    firstClick.current = undefined;
+    setFollow(false);
+    onEdit(first.task);
+    return true;
+  }
+
+  function clickTask(event: MouseEvent, task: Task) {
+    if (suppressClick.current || openFirst(event)) return;
+    const mode = pickMode(event);
+    const plain = !mode.toggle && !mode.range;
+    // `detail` is 0 for a click made by the keyboard.
+    const tap = touch.current && event.detail > 0;
+    firstClick.current = plain && !tap && event.detail ? { task, at: event.timeStamp } : undefined;
+    setFollow(false);
+    // A card of a folded stack unfolds it first.
+    const stack = compact || openKeys.has(itemKey(task))
+      ? undefined
+      : stacks.find((cards) => cards.some((card) => itemKey(card) === itemKey(task)));
+    if (stack) {
+      setOpened({ date, keys: stack.map(itemKey) });
+      if (tap) return;
+    } else if (plain && !openKeys.has(itemKey(task))) setOpened(undefined);
+    const order = [
+      ...dayGroups.flatMap((group) => group.items),
+      ...entries.map((entry) => entry.task),
+      ...(compact ? [] : backlog),
+    ].map(itemKey);
+    onSelect(task, order, mode);
+    // A finger has no double click.
+    if (tap && plain) onEdit(task);
+  }
+
   function taskPointerHandlers(task: Task) {
     return {
-      onPointerDown: (event: PointerEvent<HTMLButtonElement>) => pointerDown(event, task),
+      onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+        touch.current = event.pointerType !== 'mouse';
+        pointerDown(event, task);
+      },
       onPointerMove: pointerMove,
       onPointerCancel: cancelDrag,
       onLostPointerCapture: cancelDrag,
       onPointerUp: pointerUp,
-      onClick: () => {
-        if (suppressClick.current) return;
-        setFollow(false);
-        // A card of a folded stack unfolds it first.
-        const stack = compact || openKeys.has(itemKey(task))
-          ? undefined
-          : stacks.find((cards) => cards.some((card) => itemKey(card) === itemKey(task)));
-        if (stack) {
-          setOpened({ date, keys: stack.map(itemKey) });
-          return;
-        }
-        if (!openKeys.has(itemKey(task))) setOpened(undefined);
-        onEdit(task);
+      onClick: (event: MouseEvent) => clickTask(event, task),
+      // Enter opens; Space stays a click, which selects.
+      onKeyDown: (event: KeyboardEvent) => {
+        if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        if (!event.repeat) onEdit(task);
       },
+      'data-task': task.id,
+      'aria-pressed': selected.has(itemKey(task)),
     };
   }
 
@@ -346,7 +401,7 @@ export function Timeline({
   }
 
   return (
-    <section className="panel timeline" data-widget="timeline" data-day={date} aria-label={t('timeline.label')} style={tile}>
+    <section className={'panel timeline' + (moving ? ' moving' : '')} data-widget="timeline" data-day={date} aria-label={t('timeline.label')} style={tile}>
       {onCollapse && (
         <WidgetCollapseStrip label={t('timeline.collapse')} onCollapse={onCollapse} />
       )}
@@ -405,13 +460,14 @@ export function Timeline({
             </button>
           </div>
         )}
+        {selectionBar}
       </div>
       {dayGroups.map(({ label, items }) => (
         <div className="all-day" key={label}>
           <span className="section-label">{label}</span>
           <div className="day-items">
             {items.map((task) => (
-              <div className="day-task" key={itemKey(task)}>
+              <div className={'day-task' + (selected.has(itemKey(task)) ? ' selected' : '')} key={itemKey(task)}>
                 <button
                   className={'checkbox' + (task.done ? ' checked' : '')}
                   aria-label={
@@ -445,7 +501,13 @@ export function Timeline({
         onClick={(event) => {
           const down = press.current;
           press.current = null;
-          if (compact || !down || Math.hypot(event.clientX - down.x, event.clientY - down.y) >= 5) return;
+          // The second click of a double click may land on the empty track.
+          if (openFirst(event)) return;
+          if (!down || Math.hypot(event.clientX - down.x, event.clientY - down.y) >= 5) return;
+          firstClick.current = undefined;
+          const mode = pickMode(event);
+          if (!mode.toggle && !mode.range) onDeselect();
+          if (compact) return;
           if (open) {
             setOpened(undefined);
             return;
@@ -534,6 +596,7 @@ export function Timeline({
                 className={[
                   'time-task color-' + place % 3, point && 'point', task.done && 'done',
                   stacked && 'stacked', layer > 0 && 'under', unfolded && 'open',
+                  selected.has(itemKey(task)) && 'selected',
                 ].filter(Boolean).join(' ')}
                 style={{
                   left: start * SCALE, top: 52 + lane * LANE, width,
@@ -541,7 +604,6 @@ export function Timeline({
                   ...(stacked && { '--layer': layer, zIndex: size - layer + 1 }),
                 } as CSSProperties}
                 title={[task.title, board?.title, overlapText].filter(Boolean).join('\n')}
-                data-task={task.id}
                 data-start={task.start}
                 data-board={board ? true : undefined}
                 data-overlap={stacked && layer === 0 ? true : undefined}
@@ -597,7 +659,7 @@ export function Timeline({
           <span className="section-label">{t('timeline.noDate')}</span>
           <div className="day-items">
             {backlog.map((task) => (
-              <div className="day-task" key={task.id}>
+              <div className={'day-task' + (selected.has(itemKey(task)) ? ' selected' : '')} key={task.id}>
                 <button className="checkbox" aria-label={t('timeline.markDone')} onClick={() => onToggle(task)} />
                 <button className="schedule-source" {...taskPointerHandlers(task)}>
                   {task.title}

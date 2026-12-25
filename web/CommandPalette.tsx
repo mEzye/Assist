@@ -13,7 +13,9 @@ import { clockText, dateKey } from './model';
 import type { Board, Note, Task } from './model';
 import { search, searchIndex, type Hit, type Range } from './paletteSearch';
 
-export const paletteKey = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+export const paletteKey = mac ? '⌘K' : 'Ctrl K';
+const commandKey = mac ? '⌘' : 'Ctrl';
 
 type Row = {
   key: string;
@@ -244,6 +246,9 @@ export function CommandPalette({
     [['←', '→'], t('palette.keyDays')],
     [['1 – 9'], t('palette.keyBoards')],
     [['?'], t('palette.keyHelp')],
+    [[commandKey, 'Shift', t('select.click')], t('select.keySeveral')],
+    [['Enter'], t('select.keyOpen')],
+    [['Delete'], t('select.keyDelete')],
   ];
   // How the text reads as a task: not shown over a plain search until the task row is chosen.
   const chips = text && (writing || rows[selected]?.key === 'create-task') && (

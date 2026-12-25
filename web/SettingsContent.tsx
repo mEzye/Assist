@@ -14,7 +14,8 @@ export function SettingsContent({
   onPairCode,
   canUsePush,
   pushActive,
-  onEnablePush,
+  pushBusy,
+  onTogglePush,
   removedWidgets,
   onAddWidget,
   verticalTiles,
@@ -29,7 +30,8 @@ export function SettingsContent({
   onPairCode: (code: string) => void;
   canUsePush: boolean;
   pushActive: boolean;
-  onEnablePush: () => void;
+  pushBusy: boolean;
+  onTogglePush: () => void;
   removedWidgets: WidgetId[];
   onAddWidget: (id: WidgetId) => void;
   verticalTiles: boolean;
@@ -79,12 +81,14 @@ export function SettingsContent({
             <p>{t('settings.notificationsFor')}</p>
           </div>
           <button
-            className="button subtle"
-            disabled={pushActive}
-            onClick={onEnablePush}
-          >
-            {pushActive ? t('settings.enabled') : t('settings.enable')}
-          </button>
+            type="button"
+            role="switch"
+            className="switch"
+            aria-checked={pushActive}
+            aria-label={t('settings.notifications')}
+            aria-busy={pushBusy || undefined}
+            onClick={() => !pushBusy && onTogglePush()}
+          />
         </div>
       )}
       {removedWidgets.length > 0 && (
