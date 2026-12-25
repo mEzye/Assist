@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { Paperclip } from 'lucide-react';
 import { clockText, timeValue } from './model';
 import type { Repeat, Task, TaskDraft } from './model';
 import { useLang, useT, type StringKey } from './i18n';
@@ -42,6 +43,7 @@ export function TaskForm({
   remindersAvailable,
   save,
   remove,
+  openNote,
 }: {
   boardId: string;
   date: string;
@@ -55,6 +57,8 @@ export function TaskForm({
   remindersAvailable: boolean;
   save: (draft: TaskDraft, scope?: Scope) => void;
   remove: (scope?: Scope) => void;
+  /** Opens or creates the note of the task; unsaved edits are dropped. */
+  openNote: () => void;
 }) {
   const t = useT();
   const lang = useLang();
@@ -71,6 +75,8 @@ export function TaskForm({
   const [days, setDays] = useState<number[] | null>(
     rule?.unit === 'week' && series?.date ? rule.days ?? [isoWeekday(series.date)] : null,
   );
+  // On for whatever gets its first time. An occurrence keeps the choice of its series.
+  const remindDefault = task && (occurrence || task.start !== null) ? task.remind : true;
   const [error, setError] = useState<StringKey | ''>('');
   const [asking, setAsking] = useState<{ action: 'save' | 'delete'; allOnly: boolean } | null>(null);
 
@@ -127,7 +133,7 @@ export function TaskForm({
       end,
       done: values.has('done'),
       remind: Boolean(
-        start !== null && (remindersAvailable ? values.has('remind') : task?.remind),
+        start !== null && (remindersAvailable ? values.has('remind') : remindDefault),
       ),
       repeat,
     };
@@ -266,7 +272,7 @@ export function TaskForm({
           <input
             name="remind"
             type="checkbox"
-            defaultChecked={task?.remind ?? kind === 'point'}
+            defaultChecked={remindDefault}
           />{' '}
           {t('task.reminder')}
         </label>
@@ -302,6 +308,11 @@ export function TaskForm({
             <button type="button" className="button danger"
               onClick={() => (occurrence ? setAsking({ action: 'delete', allOnly: false }) : remove())}>
               {t('common.delete')}
+            </button>
+          )}
+          {task && (
+            <button type="button" className="button subtle task-note" onClick={openNote}>
+              <Paperclip size={15} /> {t('eventNote.button')}
             </button>
           )}
           <button className="button primary" type="submit">

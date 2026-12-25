@@ -64,6 +64,8 @@ import { Loader } from './Loader';
 import './theme.css';
 import './style.css';
 import './overlaps.css';
+import './eventNote.css';
+import { withDateHeading } from './eventNote';
 import './palette.css';
 import './selection.css';
 import { CommandPalette, paletteKey } from './CommandPalette';
@@ -125,6 +127,8 @@ function App() {
   const returnNoteFocus = useRef<string | undefined>(undefined);
   /** The note just created: its editor takes the cursor once, when it first opens. */
   const writeNoteId = useRef<string>(undefined);
+  /** Tasks whose note is being created. */
+  const creatingEventNotes = useRef(new Set<string>());
   const [allNotes, setAllNotes] = useState(false);
   const [dialog, setDialog] = useState<DialogType>(null);
   const [settingsAnchor, setSettingsAnchor] = useState<{ element: HTMLElement; key: number; from: SettingsSource }>();
@@ -769,12 +773,14 @@ function App() {
     if (noteRequest.current === id) noteRequest.current = undefined;
     if (noteSelection.current === id) setNoteBusy(false);
   }
-  async function createNote(title: string, target: string) {
+  /** `link` runs before the note opens. */
+  async function createNote(title: string, target: string, body = '', link?: (note: Note) => Promise<unknown>) {
     const id = beginNoteRequest();
     if (id === undefined) return false;
     try {
-      const note = await api<Note>('/notes', 'POST', { boardId: target, title, body: '' });
+      const note = await api<Note>('/notes', 'POST', { boardId: target, title, body });
       setWorkspace((current) => current && { ...current, notes: [...current.notes, note] });
+      await link?.(note);
       if (id === noteSelection.current) openNote(note, true);
       await refresh();
       return true;
@@ -803,6 +809,35 @@ function App() {
         removedWidgets: widgetIdsIn(layout.removedWidgets).filter((item) => item !== 'notes'),
       }), undefined, undefined, false, target);
     if (!write) requestAnimationFrame(() => document.querySelector<HTMLElement>('.widget-grid .notes-back')?.focus());
+  }
+  /** Adds the heading of this date to the note of a repeating event. */
+  function addDateHeading(note: Note, day: string) {
+    const draft = noteAutosave.drafts.get(note.id);
+    if (draft?.error === 'conflict') return;
+    const current = draft?.note ?? note;
+    const body = withDateHeading(current.body, day);
+    if (body !== current.body) noteAutosave.edit(note, { ...current, body });
+  }
+  /** Opens the note of an event, creating it first if there is none. */
+  function openEventNote(event: Task) {
+    // The stored task holds the link, for the whole series.
+    const stored = latestTasks.current.find((item) => item.id === event.id) ?? event;
+    const note = workspace?.notes.find((item) => item.id === (stored.noteId ?? stored.eventNoteId));
+    const day = stored.repeat && !stored.noteId ? event.date : null;
+    if (note) {
+      openNote(note);
+      if (day) addDateHeading(note, day);
+      return;
+    }
+    if (stored.noteId || creatingEventNotes.current.has(stored.id)) return;
+    creatingEventNotes.current.add(stored.id);
+    void createNote(stored.title, stored.boardId, day ? withDateHeading('', day) : '', async (created) => {
+      await api<Task>('/tasks/' + stored.id, 'PATCH', { eventNoteId: created.id });
+      setWorkspace((current) => current && {
+        ...current,
+        tasks: current.tasks.map((item) => item.id === stored.id ? { ...item, eventNoteId: created.id } : item),
+      });
+    }).finally(() => creatingEventNotes.current.delete(stored.id));
   }
   async function writeNote(action: 'copy' | 'delete') {
     const note = activeNote;
@@ -902,8 +937,8 @@ function App() {
         start: quick.start,
         end: quick.end,
         done: false,
-        // As the form does: a point in time reminds by default.
-        remind: Boolean(quick.start !== null && quick.end === null && push.canUse && push.active),
+        // As the form does: a task with a time reminds by default.
+        remind: quick.start !== null,
         repeat: null,
       });
       setWorkspace((current) => current && {
@@ -965,6 +1000,8 @@ function App() {
         selectionBar={compact ? undefined : selectionBar('tasks')}
         onToggle={toggleTask}
         onMove={moveTask}
+        noteIds={new Set(workspace?.notes.map((item) => item.id))}
+        onNote={openEventNote}
         onCollapse={compact ? undefined : () => setCollapsed('timeline', true)}
         compact={compact}
         tile={tile}
@@ -1425,6 +1462,10 @@ function App() {
                 setDialog(null);
                 if (saved) announceOverlaps(saved, series, draft.date ?? date);
               });
+            }}
+            openNote={() => {
+              setDialog(null);
+              if (task) openEventNote(task);
             }}
             remove={(scope) => {
               // With a scope the form has already asked.

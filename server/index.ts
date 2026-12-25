@@ -214,7 +214,7 @@ app.get('/api/workspace', async (req, reply) => {
 });
 const allowed: any = {
   boards: ['title', 'color', 'layout'],
-  tasks: ['boardId', 'title', 'date', 'start', 'end', 'done', 'remind', 'repeat'],
+  tasks: ['boardId', 'title', 'date', 'start', 'end', 'done', 'remind', 'repeat', 'eventNoteId'],
   notes: ['boardId', 'title', 'body'],
 };
 function clean(kind: string, b: any) {
@@ -238,7 +238,8 @@ function valid(kind: string, v: any) {
       ) ||
       typeof v.done !== 'boolean' ||
       typeof v.remind !== 'boolean' ||
-      !validRepeat(v))
+      !validRepeat(v) ||
+      !(v.eventNoteId == null || (typeof v.eventNoteId === 'string' && v.eventNoteId.length <= 64)))
   )
     return false;
   return true;
@@ -283,6 +284,9 @@ for (const kind of ['boards', 'tasks', 'notes']) {
       return next;
     }
     let record = { ...old, ...clean(kind, req.body || {}) };
+    // A task dragged to its first time reminds by default. Note tasks have their own rule in `syncTask`.
+    if (kind === 'tasks' && !old.noteId && old.start === null && record.start !== null && req.body?.remind === undefined)
+      record.remind = true;
     if (!valid(kind, record))
       return reply.code(400).send(fail(req, 'invalidData'));
     if (kind !== 'boards' && !(await get(u.id, 'boards', record.boardId)))

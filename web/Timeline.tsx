@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Check,
@@ -27,6 +27,7 @@ import type { TileRect } from './tiles';
 import { pickMode, taskKey as itemKey } from './selection';
 import type { PickMode } from './selection';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
+import { EventClip, EventClipDefs } from './EventClip';
 import { useLang, useT } from './i18n';
 
 // The height of a lane, and how far each next card of a folded stack sticks out. The CSS gets both.
@@ -35,6 +36,8 @@ const LAYER = 19;
 const HOURS = Array.from({ length: 24 }, (_, index) => index);
 // Longer than this and a second click is not taken for a double click on the remembered task.
 const DOUBLE_CLICK = 1000;
+// A narrower card has no room to offer a note it does not have yet.
+const CLIP_ROOM = 60;
 
 export function Timeline({
   date,
@@ -52,6 +55,8 @@ export function Timeline({
   selectionBar,
   onToggle,
   onMove,
+  noteIds,
+  onNote,
   onCollapse,
   focusMinute,
   reveal,
@@ -78,6 +83,10 @@ export function Timeline({
   selectionBar?: ReactNode;
   onToggle: (task: Task) => void;
   onMove: (task: Task, date: string, start: number, end: number | null) => void;
+  /** The notes that exist: a card linked to one of them shows its clip. */
+  noteIds: ReadonlySet<string>;
+  /** A click on the clip of a card. */
+  onNote: (task: Task) => void;
   onCollapse?: () => void;
   focusMinute?: { minute: number };
   /** Asks to unfold the stack with this task. */
@@ -567,6 +576,7 @@ export function Timeline({
             '--lane-step': LANE + 'px', '--layer-step': LAYER + 'px',
           } as CSSProperties}
         >
+          {!compact && <EventClipDefs />}
           {HOURS.map((hour) => (
             <div
               className="hour"
@@ -590,13 +600,17 @@ export function Timeline({
             const board = boardOf(task);
             const stacked = size > 1;
             const unfolded = openKeys.has(itemKey(task));
+            const hasNote = Boolean(task.noteId || (task.eventNoteId && noteIds.has(task.eventNoteId)));
+            const clip = !compact && (hasNote || width >= CLIP_ROOM);
+            // A folded stack has one clip, on its top card, beside the count mark.
+            const tucked = stacked && layer > 0 && !unfolded;
             return (
+              <Fragment key={itemKey(task)}>
               <button
-                key={itemKey(task)}
                 className={[
                   'time-task color-' + place % 3, point && 'point', task.done && 'done',
                   stacked && 'stacked', layer > 0 && 'under', unfolded && 'open',
-                  selected.has(itemKey(task)) && 'selected',
+                  selected.has(itemKey(task)) && 'selected', clip && hasNote && !tucked && 'noted',
                 ].filter(Boolean).join(' ')}
                 style={{
                   left: start * SCALE, top: 52 + lane * LANE, width,
@@ -624,6 +638,24 @@ export function Timeline({
                 {stacked && layer === 0 && <span className="overlap-count" aria-hidden="true">{size}</span>}
                 {others.length > 0 && <span className="visually-hidden">{overlapText}</span>}
               </button>
+              {clip && (
+                <EventClip
+                  title={task.title}
+                  has={hasNote}
+                  className={[stacked && 'stacked', unfolded && 'open', tucked && 'tucked'].filter(Boolean).join(' ')}
+                  style={{
+                    left: start * SCALE + width - (stacked && layer === 0 && !unfolded ? 14 : 0),
+                    top: 52 + lane * LANE,
+                    ...(stacked && { '--layer': layer, zIndex: size - layer + 1 }),
+                  } as CSSProperties}
+                  onClick={() => {
+                    firstClick.current = undefined;
+                    setFollow(false);
+                    onNote(task);
+                  }}
+                />
+              )}
+              </Fragment>
             );
           })}
           {dragging?.task.start === null && (

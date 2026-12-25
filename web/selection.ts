@@ -41,10 +41,10 @@ export function shownTasks(tasks: Task[], boardId: string, day: string) {
 
 const assistFence = /^[ \t]*(`{3,}|~{3,})[ \t]*assist\b[^\n]*\n([\s\S]*?)^[ \t]*\1[ \t]*$/gm;
 
-/** Ids of the notes that own one of `tasks` as a checkbox line or show it as an inserted task. */
+/** Ids of the notes that own one of `tasks` as a checkbox line, are clipped to it or show it as an inserted task. */
 export function linkedNotes(notes: Note[], tasks: Task[]) {
   const ids = new Set(tasks.map((task) => task.id));
-  const owners = new Set(tasks.map((task) => task.noteId));
+  const owners = new Set(tasks.flatMap((task) => [task.noteId, task.eventNoteId]));
   return new Set(notes.filter((note) => owners.has(note.id) ||
     note.body.includes('assist') && [...note.body.replace(/\r\n?/g, '\n').matchAll(assistFence)].some(([, , source]) => {
       const block = readAssist(source);

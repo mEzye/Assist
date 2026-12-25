@@ -277,7 +277,11 @@ export function LiveNoteEditor({ body, source, readOnly, takeFocus, editor, onCh
       ],
     });
     editor.current = view;
-    if (takeFocus()) view.focus();
+    if (takeFocus()) {
+      // A new note may start with a heading: writing goes on after it.
+      view.dispatch({ selection: { anchor: view.state.doc.length } });
+      view.focus();
+    }
     return () => { editor.current = null; view.destroy(); };
   }, []);
 

@@ -39,6 +39,10 @@
   --field: var(--glass-well);
   --field-border: var(--glass-well-edge);
   --checkbox-border: #aab7c9;
+  --clip-hi: #7b92bd;
+  --clip-mid: #526b9b;
+  --clip-lo: #3b5282;
+  --clip-shade: rgb(30 50 100 / 35%);
   --scrollbar: #cad4e8;
   --dock-grip: rgb(18 28 56 / 22%);
   --scrim: #17223842;
@@ -109,6 +113,10 @@
   --field: var(--glass-well);
   --field-border: var(--glass-well-edge);
   --checkbox-border: #7888a2;
+  --clip-hi: #f4f8ff;
+  --clip-mid: #c4d3ee;
+  --clip-lo: #a3b7da;
+  --clip-shade: rgb(0 0 0 / 55%);
   --scrollbar: #38475f;
   --dock-grip: rgb(255 255 255 / 16%);
   --scrim: #080c16a6;

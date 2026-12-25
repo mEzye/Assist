@@ -26,6 +26,8 @@ export type Task = {
   noteId?: string | null;
   /** The `^t-…` id of that line. */
   blockId?: string | null;
+  /** The note of the event, one for a whole series. It may have been deleted. */
+  eventNoteId?: string | null;
 };
 export type Note = {
   id: string;
@@ -44,7 +46,7 @@ export type Session = {
   googleEnabled: boolean;
   pushKey?: string;
 };
-export type TaskDraft = Omit<Task, 'id' | 'googleId' | 'changes' | 'occurrence' | 'noteId' | 'blockId'>;
+export type TaskDraft = Omit<Task, 'id' | 'googleId' | 'changes' | 'occurrence' | 'noteId' | 'blockId' | 'eventNoteId'>;
 
 export class ApiError extends Error {
   constructor(
