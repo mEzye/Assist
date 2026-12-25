@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ListTodo,
   LocateFixed,
   Plus,
   Repeat,
@@ -24,9 +26,14 @@ import { HOME_BOARD } from '../shared/homeBoard';
 import { overlapItem } from './overlapText';
 import { expandTasks } from '../shared/recurrence';
 import type { TileRect } from './tiles';
-import { pickMode, taskKey as itemKey } from './selection';
+import { isAheadBefore, pickMode, taskKey as itemKey } from './selection';
 import type { PickMode } from './selection';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
+import { EventClip, EventClipDefs } from './EventClip';
+import { isOverdue } from '../shared/overdue';
+import { openBefore } from '../shared/ties';
+import { TieOf, tieView } from './tieView';
+import { dateLabel } from './dateLabel';
 import { useLang, useT } from './i18n';
 
 // The height of a lane, and how far each next card of a folded stack sticks out. The CSS gets both.
@@ -35,6 +42,9 @@ const LAYER = 19;
 const HOURS = Array.from({ length: 24 }, (_, index) => index);
 // Longer than this and a second click is not taken for a double click on the remembered task.
 const DOUBLE_CLICK = 1000;
+// A narrower card has no room to offer a note it does not have yet.
+const CLIP_ROOM = 60;
+const OVERDUE_KEY = 'assist-overdue';
 
 export function Timeline({
   date,
@@ -52,6 +62,8 @@ export function Timeline({
   selectionBar,
   onToggle,
   onMove,
+  noteIds,
+  onNote,
   onCollapse,
   focusMinute,
   reveal,
@@ -77,7 +89,11 @@ export function Timeline({
   onDeselect: () => void;
   selectionBar?: ReactNode;
   onToggle: (task: Task) => void;
-  onMove: (task: Task, date: string, start: number, end: number | null) => void;
+  onMove: (task: Task, date: string, start: number | null, end: number | null) => void;
+  /** The notes that exist: a card linked to one of them shows its clip. */
+  noteIds: ReadonlySet<string>;
+  /** A click on the clip of a card. */
+  onNote: (task: Task) => void;
   onCollapse?: () => void;
   focusMinute?: { minute: number };
   /** Asks to unfold the stack with this task. */
@@ -113,6 +129,13 @@ export function Timeline({
   // The first click can move cards, so a double click opens the task of the first one.
   const firstClick = useRef<{ task: Task; at: number }>(undefined);
   const touch = useRef(false);
+  const [overdueOpen, setOverdueOpen] = useState(() => {
+    try {
+      return localStorage.getItem(OVERDUE_KEY) !== 'closed';
+    } catch {
+      return true;
+    }
+  });
   const [moving, setMoving] = useState(false);
   const press = useRef<{ x: number; y: number } | null>(null);
   // The unfolded stack, known by the keys of its cards so that it survives an edit of one of them.
@@ -131,6 +154,12 @@ export function Timeline({
   const minutes =
     now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
   const today = dateKey();
+  // Left open past midnight, the timeline of today goes on to the new day.
+  const lastToday = useRef(today);
+  useEffect(() => {
+    if (!compact && date === lastToday.current && date !== today) setDate(today);
+    lastToday.current = today;
+  }, [today]);
   const shown = expandTasks(tasks, date);
   const withoutTime = shown.filter(
     (task) => task.date === date && task.start === null,
@@ -142,6 +171,17 @@ export function Timeline({
     ...(importedDateOnly.length ? [{ label: t('timeline.noTime'), items: importedDateOnly }] : []),
   ];
   const backlog = shown.filter((task) => task.date === null && !task.done);
+  // Newest day first.
+  const overdue = !compact && date === today
+    ? tasks.filter((task) => isOverdue(task, today))
+      .sort((a, b) => b.date!.localeCompare(a.date!) || (a.start ?? -1) - (b.start ?? -1))
+    : [];
+  // Nearest first.
+  const ahead = !compact && date >= today
+    ? tasks.filter((task) => isAheadBefore(task, date)).sort((a, b) => a.date!.localeCompare(b.date!))
+    : [];
+  /** A chip of a list, not a card on this day's scale: a drag gives it the time under the pointer. */
+  const unplaced = (task: Task) => task.start === null || task.date !== date;
   const everything = expandTasks(allTasks, date);
   const dayTasks = shown.filter((task) => task.date === date && task.start !== null);
   const ownKeys = new Set(dayTasks.map(itemKey));
@@ -190,6 +230,45 @@ export function Timeline({
 
   const repeatMark = (task: Task, size: number) =>
     task.repeat && <Repeat size={size} className="repeat-mark" aria-label={t('repeat.mark')} />;
+
+  /** Tied to one of the selected events. */
+  const kin = ({ tie }: Task) =>
+    Boolean(tie && tie.gone === undefined && selected.has(tie.taskId + ':' + (tie.occurrence ?? '')));
+  const tieOf = (task: Task) => {
+    const view = tieView(task, allTasks);
+    return view && <TieOf view={view} />;
+  };
+  const beforeTitle = (waiting: Task[]) => t('ties.openBefore', { titles: waiting.map((item) => item.title).join(', ') });
+  const beforeMark = (waiting: Task[], size: number) => waiting.length > 0 && (
+    <span className="before-mark" title={beforeTitle(waiting)}>
+      <ListTodo size={size} aria-hidden="true" />{waiting.length}
+    </span>
+  );
+  /** A task in the all-day row or in a list under the time scale. `after` stands outside its button. */
+  const chip = (task: Task, details: ReactNode, after?: ReactNode) => (
+    <div
+      className={'day-task' + (selected.has(itemKey(task)) ? ' selected' : kin(task) ? ' kin' : '')}
+      data-item={itemKey(task)}
+      key={itemKey(task)}
+    >
+      <button
+        className={'checkbox' + (task.done ? ' checked' : '')}
+        aria-label={task.done ? t('timeline.markUndone') : t('timeline.markDone')}
+        onClick={() => onToggle(task)}
+      >
+        {task.done && <Check size={12} />}
+      </button>
+      <button
+        className={[!compact && 'schedule-source', task.done && 'struck'].filter(Boolean).join(' ')}
+        {...taskPointerHandlers(task)}
+      >
+        {task.title}
+        {details}
+        {boardTag(task)}
+      </button>
+      {after}
+    </div>
+  );
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -256,6 +335,17 @@ export function Timeline({
     };
   }, [open !== undefined]);
 
+  function toggleOverdue() {
+    // A hidden task must not stay selected.
+    if (overdueOpen && overdue.some((task) => selected.has(itemKey(task)))) onDeselect();
+    setOverdueOpen(!overdueOpen);
+    try {
+      localStorage.setItem(OVERDUE_KEY, overdueOpen ? 'closed' : 'open');
+    } catch {
+      // The list just opens again next time.
+    }
+  }
+
   function pointerDown(event: PointerEvent<HTMLButtonElement>, task: Task) {
     if (event.button !== 0 || compact || drag.current) return;
     drag.current = {
@@ -276,20 +366,20 @@ export function Timeline({
   }
 
   function moveStart(event: PointerEvent<HTMLButtonElement>, task: Task, startX: number) {
-    if (task.start === null) return dropMinute(event);
+    if (unplaced(task)) return dropMinute(event);
     const end = task.end ?? task.start;
     const delta = Math.max(
-      -task.start,
-      Math.min(1439 - end, Math.round((event.clientX - startX) / SCALE / 5) * 5),
+      -task.start!,
+      Math.min(1439 - end!, Math.round((event.clientX - startX) / SCALE / 5) * 5),
     );
-    return task.start + delta;
+    return task.start! + delta;
   }
 
   function pointerMove(event: PointerEvent<HTMLButtonElement>) {
     const active = drag.current;
     if (!active || active.pointerId !== event.pointerId) return;
     const x = event.clientX - active.startX;
-    const y = active.task.start === null ? event.clientY - active.startY : 0;
+    const y = unplaced(active.task) ? event.clientY - active.startY : 0;
     if (!active.moved && Math.hypot(x, y) < 7) return;
     active.moved = true;
     firstClick.current = undefined;
@@ -314,8 +404,9 @@ export function Timeline({
       suppressClick.current = true;
       const { task } = active;
       const start = moveStart(event, task, active.startX);
-      if (start !== null && start !== task.start) {
-        const end = task.start === null || task.end === null ? null : task.end + start - task.start;
+      if (start !== null && (unplaced(task) || start !== task.start)) {
+        // The duration stays, as far as the day has room for it.
+        const end = task.start === null || task.end === null ? null : Math.min(1439, task.end + start - task.start);
         onMove(task, date, start, end);
       }
       window.setTimeout(() => {
@@ -354,6 +445,8 @@ export function Timeline({
     const order = [
       ...dayGroups.flatMap((group) => group.items),
       ...entries.map((entry) => entry.task),
+      ...ahead,
+      ...(overdueOpen ? overdue : []),
       ...(compact ? [] : backlog),
     ].map(itemKey);
     onSelect(task, order, mode);
@@ -466,27 +559,11 @@ export function Timeline({
         <div className="all-day" key={label}>
           <span className="section-label">{label}</span>
           <div className="day-items">
-            {items.map((task) => (
-              <div className={'day-task' + (selected.has(itemKey(task)) ? ' selected' : '')} key={itemKey(task)}>
-                <button
-                  className={'checkbox' + (task.done ? ' checked' : '')}
-                  aria-label={
-                    task.done ? t('timeline.markUndone') : t('timeline.markDone')
-                  }
-                  onClick={() => onToggle(task)}
-                >
-                  {task.done && <Check size={12} />}
-                </button>
-                <button
-                  className={`${compact ? '' : 'schedule-source'} ${task.done ? 'struck' : ''}`}
-                  {...taskPointerHandlers(task)}
-                >
-                  {task.title}
-                  {repeatMark(task, 11)}
-                  {boardTag(task)}
-                </button>
-              </div>
-            ))}
+            {items.map((task) => chip(task, <>
+              {repeatMark(task, 11)}
+              {beforeMark(openBefore(allTasks, task), 11)}
+              {tieOf(task)}
+            </>))}
             {items.length === 0 && (
               <span className="muted small">{t('timeline.noTasks')}</span>
             )}
@@ -567,6 +644,7 @@ export function Timeline({
             '--lane-step': LANE + 'px', '--layer-step': LAYER + 'px',
           } as CSSProperties}
         >
+          {!compact && <EventClipDefs />}
           {HOURS.map((hour) => (
             <div
               className="hour"
@@ -590,21 +668,32 @@ export function Timeline({
             const board = boardOf(task);
             const stacked = size > 1;
             const unfolded = openKeys.has(itemKey(task));
+            const waiting = openBefore(allTasks, task);
+            const tied = tieView(task, allTasks);
+            const hasNote = Boolean(task.noteId || (task.eventNoteId && noteIds.has(task.eventNoteId)));
+            const clip = !compact && (hasNote || width >= CLIP_ROOM);
+            // A folded stack has one clip, on its top card, beside the count mark.
+            const tucked = stacked && layer > 0 && !unfolded;
             return (
+              <Fragment key={itemKey(task)}>
               <button
-                key={itemKey(task)}
                 className={[
                   'time-task color-' + place % 3, point && 'point', task.done && 'done',
                   stacked && 'stacked', layer > 0 && 'under', unfolded && 'open',
-                  selected.has(itemKey(task)) && 'selected',
+                  selected.has(itemKey(task)) ? 'selected' : kin(task) && 'kin', clip && hasNote && !tucked && 'noted',
                 ].filter(Boolean).join(' ')}
                 style={{
                   left: start * SCALE, top: 52 + lane * LANE, width,
                   ...(board && { '--board-color': board.color }),
                   ...(stacked && { '--layer': layer, zIndex: size - layer + 1 }),
                 } as CSSProperties}
-                title={[task.title, board?.title, overlapText].filter(Boolean).join('\n')}
+                title={[
+                  task.title, board?.title, tied && tied.word + ' ' + tied.name,
+                  waiting.length > 0 && beforeTitle(waiting),
+                  overlapText,
+                ].filter(Boolean).join('\n')}
                 data-start={task.start}
+                data-item={itemKey(task)}
                 data-board={board ? true : undefined}
                 data-overlap={stacked && layer === 0 ? true : undefined}
                 {...taskPointerHandlers(task)}
@@ -616,17 +705,40 @@ export function Timeline({
                 )}
                 {boardTag(task)}
                 <span className="time-task-title">{task.title}</span>
-                <span className="time-task-time">
-                  {clockText(start)}
-                  {!point && ' – ' + clockText(start + task.end! - task.start!)}
-                  {repeatMark(task, 10)}
+                <span className={'time-task-time' + (waiting.length ? ' marked' : '')}>
+                  <span className="time-text">
+                    {clockText(start)}
+                    {!point && ' – ' + clockText(start + task.end! - task.start!)}
+                    {repeatMark(task, 10)}
+                    {tied && <TieOf view={tied} />}
+                  </span>
+                  {beforeMark(waiting, 10)}
                 </span>
                 {stacked && layer === 0 && <span className="overlap-count" aria-hidden="true">{size}</span>}
                 {others.length > 0 && <span className="visually-hidden">{overlapText}</span>}
               </button>
+              {clip && (
+                <EventClip
+                  item={itemKey(task)}
+                  title={task.title}
+                  has={hasNote}
+                  className={[stacked && 'stacked', unfolded && 'open', tucked && 'tucked'].filter(Boolean).join(' ')}
+                  style={{
+                    left: start * SCALE + width - (stacked && layer === 0 && !unfolded ? 14 : 0),
+                    top: 52 + lane * LANE,
+                    ...(stacked && { '--layer': layer, zIndex: size - layer + 1 }),
+                  } as CSSProperties}
+                  onClick={() => {
+                    firstClick.current = undefined;
+                    setFollow(false);
+                    onNote(task);
+                  }}
+                />
+              )}
+              </Fragment>
             );
           })}
-          {dragging?.task.start === null && (
+          {dragging && unplaced(dragging.task) && (
             <div
               className="time-task point schedule-preview"
               style={{ left: dragging.start * SCALE, top: 52, width: taskWidth(dragging.task) }}
@@ -654,22 +766,49 @@ export function Timeline({
           )}
         </div>
       </div>
-      {!compact && backlog.length > 0 && (
-        <div className="backlog">
-          <span className="section-label">{t('timeline.noDate')}</span>
-          <div className="day-items">
-            {backlog.map((task) => (
-              <div className={'day-task' + (selected.has(itemKey(task)) ? ' selected' : '')} key={task.id}>
-                <button className="checkbox" aria-label={t('timeline.markDone')} onClick={() => onToggle(task)} />
-                <button className="schedule-source" {...taskPointerHandlers(task)}>
-                  {task.title}
-                  {boardTag(task)}
-                </button>
-              </div>
-            ))}
+      {(ahead.length > 0 || overdue.length > 0 || !compact && backlog.length > 0) && <div className="bottom-lists">
+        {ahead.length > 0 && (
+          <div className="backlog before-events">
+            <span className="section-label">{t('ties.beforeList')}</span>
+            <div className="day-items">
+              {ahead.map((task) => {
+                const view = tieView(task, allTasks);
+                return chip(task, view && <span className="overdue-day">{view.name} · {dateLabel(view.day ?? task.date!)}</span>);
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+        {overdue.length > 0 && (
+          <div className="overdue">
+            <button type="button" className="overdue-head" aria-expanded={overdueOpen} onClick={toggleOverdue}>
+              {overdueOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              <span className="section-label">{t('timeline.overdue')}</span>
+              <span className="overdue-count">{overdue.length}</span>
+            </button>
+            {overdueOpen && (
+              <div className="day-items">
+                {overdue.map((task) => chip(task,
+                  <>
+                    <span className="overdue-day">{dateLabel(task.date!)}</span>
+                    {tieOf(task)}
+                  </>,
+                  <button type="button" className="to-today" onClick={() => onMove(task, today, null, null)}>
+                    {t('timeline.toToday')}
+                  </button>,
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {!compact && backlog.length > 0 && (
+          <div className="backlog">
+            <span className="section-label">{t('timeline.noDate')}</span>
+            <div className="day-items">
+              {backlog.map((task) => chip(task, null))}
+            </div>
+          </div>
+        )}
+      </div>}
     </section>
   );
 }

@@ -77,7 +77,8 @@ button.note-task-card:hover { transform: translateY(-1px); background: var(--acc
   white-space: normal;
   cursor: default;
 }
-.note-fields-body { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.note-fields-body { flex: 1; min-width: 0; }
+.note-fields-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .note-fields-box { flex: none; margin-top: 5px; width: 14px; height: 14px; border: 1.5px solid var(--muted); border-radius: 4px; }
 .note-fields input.note-fields-name,
 .note-fields input.note-fields-when {
@@ -108,10 +109,11 @@ button.note-task-card:hover { transform: translateY(-1px); background: var(--acc
 .note-fields input.note-fields-when:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 0; }
 .note-fields input.note-fields-name:focus-visible { outline: none; border-bottom-color: var(--accent-ink); }
 .note-fields input::placeholder { color: var(--muted); }
+/* Always under the fields, however wide the note is. */
 .note-fields-choices {
-  flex: 0 1 220px;
   box-sizing: border-box;
-  min-width: 0;
+  width: min(220px, 100%);
+  margin-top: 4px;
   padding: 4px;
   border: 1px solid var(--glass-edge);
   border-radius: 14px;
@@ -175,3 +177,10 @@ button.note-task-card:hover { transform: translateY(-1px); background: var(--acc
   .note-fields-times { height: 180px; }
 }
 @media (prefers-reduced-motion: reduce) { .note-fields-choices { animation: none; } }
+.note-chip-name { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
+.note-date-chip svg { flex: none; }
+.note-date-chip[data-gone] .note-chip-name { text-decoration: line-through; }
+.note-date-chip .note-chip-tie { display: inline-flex; gap: 3px; }
+.note-fields-events { position: relative; display: flex; flex-direction: column; max-height: 160px; overflow-y: auto; scrollbar-width: thin; }
+.note-fields-events button > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; font-size: inherit; }
+.note-fields-events button > span:last-child { flex: none; }

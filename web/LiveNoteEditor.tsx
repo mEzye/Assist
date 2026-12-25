@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
@@ -17,6 +17,8 @@ import type { FieldsSlot } from './NoteFields';
 import { dateKey } from './model';
 import type { Task } from './model';
 import { readLine } from '../shared/noteTasks';
+import { tieView } from './tieView';
+import type { TieView } from './tieView';
 
 const hide = Decoration.replace({});
 const muted = Decoration.mark({ class: 'note-syntax' });
@@ -66,11 +68,12 @@ const writeBelow = EditorView.domEventHandlers({
   },
 });
 
-type OpenLine = (blockId: string) => boolean;
+/** The task behind a checkbox line: open it, or name the event it is tied to. */
+type Lines = { open: (blockId: string) => boolean; tie: (blockId: string) => TieView | null };
 
 type Span = { from: number; to: number };
 
-function decorate(view: EditorView, openLine: OpenLine, wasChip: (from: number, to: number) => boolean) {
+function decorate(view: EditorView, lines: Lines, wasChip: (from: number, to: number) => boolean) {
   const { state } = view;
   const ranges: Range<Decoration>[] = [];
   const atoms: Range<Decoration>[] = [];
@@ -123,10 +126,10 @@ function decorate(view: EditorView, openLine: OpenLine, wasChip: (from: number, 
               const at = editor.state.doc.lineAt(editor.posAtDOM(element));
               const now = dateIn(at.text, dateKey());
               // Before the first save there is no task yet: put the cursor after the date.
-              if (now?.id && openLine(now.id.value)) return;
+              if (now?.id && lines.open(now.id.value)) return;
               editor.dispatch({ selection: { anchor: at.from + (now?.token?.to ?? at.length) } });
               editor.focus();
-            }) }).range(start, end);
+            }, task.id && lines.tie(task.id.value)) }).range(start, end);
             ranges.push(chip);
             atoms.push(chip);
             chips.push({ from: start, to: end });
@@ -162,12 +165,12 @@ function decorate(view: EditorView, openLine: OpenLine, wasChip: (from: number, 
   return { decorations: Decoration.set(ranges, true), atoms: Decoration.set(atoms, true), chips };
 }
 
-const liveMarkdown = (openLine: OpenLine) => ViewPlugin.fromClass(class {
+const liveMarkdown = (lines: Lines) => ViewPlugin.fromClass(class {
   decorations;
   atoms;
   chips: Span[];
   constructor(view: EditorView) {
-    ({ decorations: this.decorations, atoms: this.atoms, chips: this.chips } = decorate(view, openLine, () => true));
+    ({ decorations: this.decorations, atoms: this.atoms, chips: this.chips } = decorate(view, lines, () => true));
   }
   update(update: ViewUpdate) {
     if (update.docChanged || update.selectionSet || update.focusChanged || update.viewportChanged ||
@@ -180,7 +183,7 @@ const liveMarkdown = (openLine: OpenLine) => ViewPlugin.fromClass(class {
         update.changes.iterChangedRanges((_from, _to, start, end) => { whole ||= start <= from && end >= to; });
         return whole || kept.some((chip) => chip.from === from && chip.to === to);
       };
-      ({ decorations: this.decorations, atoms: this.atoms, chips: this.chips } = decorate(update.view, openLine, wasChip));
+      ({ decorations: this.decorations, atoms: this.atoms, chips: this.chips } = decorate(update.view, lines, wasChip));
     }
   }
 }, {
@@ -241,13 +244,20 @@ export function LiveNoteEditor({ body, source, readOnly, takeFocus, editor, onCh
   const [form, setForm] = useState<FieldsSlot | null>(null);
   const links = useRef({ noteId, tasks, onTask });
   links.current = { noteId, tasks, onTask };
+  const lineTask = (blockId: string) =>
+    links.current.tasks.find((item) => item.noteId === links.current.noteId && item.blockId === blockId);
   const live = useRef<Extension>(null);
   live.current ??= [
-    liveMarkdown((blockId) => {
-      const { noteId, tasks, onTask } = links.current;
-      const task = tasks.find((item) => item.noteId === noteId && item.blockId === blockId);
-      if (task) onTask(task);
-      return Boolean(task);
+    liveMarkdown({
+      open: (blockId) => {
+        const task = lineTask(blockId);
+        if (task) links.current.onTask(task);
+        return Boolean(task);
+      },
+      tie: (blockId) => {
+        const task = lineTask(blockId);
+        return task ? tieView(task, links.current.tasks) : null;
+      },
     }),
     assistBlocks(
       (slot) => setSlots((current) => [...current, slot]),
@@ -277,7 +287,11 @@ export function LiveNoteEditor({ body, source, readOnly, takeFocus, editor, onCh
       ],
     });
     editor.current = view;
-    if (takeFocus()) view.focus();
+    if (takeFocus()) {
+      // A new note may start with a heading: writing goes on after it.
+      view.dispatch({ selection: { anchor: view.state.doc.length } });
+      view.focus();
+    }
     return () => { editor.current = null; view.destroy(); };
   }, []);
 
@@ -294,6 +308,11 @@ export function LiveNoteEditor({ body, source, readOnly, takeFocus, editor, onCh
     const view = editor.current;
     if (view && view.state.doc.toString() !== body) applyExternal(view, body);
   }, [body, editor]);
+
+  // A chip follows its task's tie and the event's name.
+  useEffect(() => {
+    editor.current?.dispatch({ effects: redraw.of(null) });
+  }, [tasks, editor]);
 
   useLayoutEffect(() => {
     editor.current?.dispatch({ effects: [
@@ -314,7 +333,7 @@ export function LiveNoteEditor({ body, source, readOnly, takeFocus, editor, onCh
         element,
         `${index}:${source}`,
       ))}
-      {form && editor.current && createPortal(<NoteFields view={editor.current} element={form.element} />, form.element, `fields:${form.key}`)}
+      {form && editor.current && createPortal(<NoteFields view={editor.current} element={form.element} tasks={tasks} noteId={noteId} />, form.element, `fields:${form.key}`)}
     </>
   );
 }

@@ -10,6 +10,7 @@ import { readAssist } from './AssistBlock';
 import { dateLabel } from './dateLabel';
 import { translate } from './i18n';
 import { clockText, dateKey } from './model';
+import type { TieView } from './tieView';
 import { readLine } from '../shared/noteTasks';
 import type { NoteLine } from '../shared/noteTasks';
 
@@ -18,15 +19,45 @@ export const external = Annotation.define<boolean>();
 /** Redraw labels, e.g. after the language changed. */
 export const redraw = StateEffect.define<null>();
 
+// Lucide's link mark.
+const linkIcon = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2"/>' +
+  '<path d="M15 7h2a5 5 0 1 1 0 10h-2"/><path d="M8 12h8"/></svg>';
+
 export class DateChip extends WidgetType {
-  constructor(readonly label: string, readonly done: boolean, readonly open: (view: EditorView, chip: HTMLElement) => void) { super(); }
-  eq(other: DateChip) { return this.label === other.label && this.done === other.done; }
+  constructor(
+    readonly label: string,
+    readonly done: boolean,
+    readonly open: (view: EditorView, chip: HTMLElement) => void,
+    /** The event the task of the line is tied to. */
+    readonly tie?: TieView | null,
+  ) { super(); }
+  eq(other: DateChip) {
+    return this.label === other.label && this.done === other.done && this.tie?.word === other.tie?.word &&
+      this.tie?.name === other.tie?.name && this.tie?.gone === other.tie?.gone;
+  }
   toDOM(view: EditorView) {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'note-date-chip';
     chip.textContent = this.label;
     chip.title = translate('noteTasks.openTask');
+    if (this.tie) {
+      const part = (className: string, text: string) => {
+        const span = document.createElement('span');
+        span.className = className;
+        span.textContent = text;
+        return span;
+      };
+      const name = part('note-chip-tie', '');
+      name.append(part('', this.tie.word), part('note-chip-name', this.tie.name));
+      chip.innerHTML = linkIcon;
+      chip.append(name, '· ' + this.label);
+      if (this.tie.gone) {
+        chip.dataset.gone = '';
+        chip.title = translate('ties.goneTip');
+      }
+    }
     if (this.done) chip.dataset.done = '';
     chip.addEventListener('mousedown', (event) => event.preventDefault());
     chip.addEventListener('click', () => this.open(view, chip));

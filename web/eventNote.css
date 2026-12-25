@@ -1,0 +1,165 @@
+/* The paperclip of an event's note. It lies over the top right corner of its card and follows the card's
+   place. The card's top edge is 14px below the top of the button: above it the wire behind the card is
+   sharp, below it shows through, blurred. */
+.event-clip {
+  position: absolute;
+  width: 30px;
+  height: 44px;
+  margin: -14px 0 0 calc(-31px - var(--clip-pull, 0px));
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  z-index: 1;
+  cursor: pointer;
+}
+.event-clip:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.event-clip-defs {
+  position: absolute;
+}
+.event-clip-hi {
+  stop-color: var(--clip-hi);
+}
+.event-clip-mid {
+  stop-color: var(--clip-mid);
+}
+.event-clip-lo {
+  stop-color: var(--clip-lo);
+}
+.event-clip svg {
+  position: absolute;
+  left: 8px;
+  width: 14px;
+  height: 30px;
+  overflow: visible;
+  fill: none;
+  stroke: url(#event-clip-metal);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  pointer-events: none;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.3, 1.25), filter 0.22s, opacity 0.16s;
+}
+.event-clip-back,
+.event-clip-through {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.event-clip-back {
+  top: -10px;
+  height: 24px;
+}
+.event-clip-back svg {
+  top: 15px;
+}
+.event-clip-through {
+  top: 15px;
+  height: 32px;
+}
+.event-clip .event-clip-through svg {
+  top: -10px;
+  stroke-width: 2.9;
+}
+.event-clip-through path {
+  opacity: 0.8;
+  filter: blur(1.7px);
+}
+.event-clip .event-clip-front {
+  top: 5px;
+  filter: drop-shadow(0 1px 0.6px var(--clip-shade));
+}
+.event-clip:is(:hover, :focus-visible) svg {
+  transform: translateY(-5px);
+}
+.event-clip:is(:hover, :focus-visible) .event-clip-front {
+  filter: drop-shadow(0 5px 2.5px var(--clip-shade)) brightness(1.12);
+}
+.event-clip:active svg {
+  transform: translateY(-2px);
+}
+/* No note yet: shown only to a pointer that could use it. */
+.event-clip.empty svg {
+  opacity: 0;
+}
+.time-task:hover + .event-clip.empty svg {
+  opacity: 0.5;
+}
+.event-clip.empty:is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+@media (hover: none) {
+  .event-clip.empty {
+    display: none;
+  }
+}
+/* The card stays lit as hovered while the pointer is on its clip. */
+.time-task:has(+ .event-clip:hover) {
+  filter: brightness(0.97);
+}
+.time-task.done + .event-clip {
+  opacity: 0.7;
+}
+
+/* A point in time has no card: nothing of the wire is behind anything. */
+.time-task.point > :is(.board-tag, .time-task-title) {
+  align-self: flex-start;
+}
+.time-task.point + .event-clip .event-clip-through {
+  top: 14px;
+}
+.time-task.point + .event-clip .event-clip-through svg {
+  top: -9px;
+  stroke-width: 1.7;
+}
+.time-task.point + .event-clip .event-clip-through path {
+  opacity: 1;
+  filter: none;
+}
+
+/* The title and the board tag end before the clip. */
+.time-task.noted > :is(.board-tag, .time-task-title) {
+  max-width: calc(100% - 18px);
+}
+.time-task.noted[data-overlap]:not(.open) > :is(.board-tag, .time-task-title) {
+  max-width: calc(100% - 32px);
+}
+
+/* In a stack the clip slides with its card. Folded, only the top card has one. */
+.time-track > .event-clip {
+  --stack-motion: 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: top var(--stack-motion), left var(--stack-motion), transform var(--stack-motion),
+    visibility 0s;
+}
+.time-track > .event-clip.stacked {
+  transform: translateY(calc(var(--layer) * var(--layer-step)));
+  transition-delay: calc(var(--layer) * 25ms);
+}
+.time-track > .event-clip.stacked.open {
+  transform: translateY(calc(var(--layer) * var(--lane-step)));
+}
+.time-track > .event-clip.tucked {
+  visibility: hidden;
+  /* Hidden once it is back under the top card. */
+  transition-delay: calc(var(--layer) * 25ms), calc(var(--layer) * 25ms), calc(var(--layer) * 25ms), 260ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .time-track > .event-clip {
+    transition: none;
+  }
+  .event-clip svg {
+    transition: opacity 0.1s;
+  }
+  .event-clip:is(:hover, :focus-visible, :active) svg {
+    transform: none;
+  }
+}
+
+/* "Note" in the task form, apart from "Delete". */
+.button.task-note {
+  margin-left: auto;
+}

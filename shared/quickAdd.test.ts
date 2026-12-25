@@ -41,4 +41,15 @@ describe('parseQuickAdd', () => {
   it('does not read a board name as a day', () => {
     expect(parse('Plan #friday')).toEqual(task('Plan', null, null, null, 'fri'));
   });
+
+  it('ties a task to the named event and takes its place, unless the text has its own date', () => {
+    const sync = { id: 's', title: 'Team sync', date: '2026-12-29', start: 960, end: 1020, done: false };
+    const tied = (input: string) => parseQuickAdd(input, today, [], { tasks: [sync], minutes: 0 });
+    expect(tied('Charts @до Team sync')).toMatchObject({
+      title: 'Charts', date: '2026-12-29', start: null, tie: { taskId: 's', occurrence: null, when: 'before' },
+    });
+    expect(tied('Minutes @after team sync tomorrow')).toMatchObject({
+      title: 'Minutes', date: '2026-12-26', start: null, tie: { when: 'after', own: true },
+    });
+  });
 });

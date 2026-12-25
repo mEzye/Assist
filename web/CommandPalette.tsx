@@ -1,15 +1,18 @@
 // One window for search, quick add and the shortcut list (Ctrl+K).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import {
-  CalendarDays, CircleCheck, Clock3, FileText, House, Keyboard, LayoutGrid, LocateFixed, Plus, Search,
+  CalendarDays, CircleCheck, Clock3, FileText, House, Keyboard, LayoutGrid, Link2, LocateFixed, Plus, Search,
   Square, SquarePen, X,
 } from 'lucide-react';
 import { HOME_BOARD } from '../shared/homeBoard';
 import { findBoard, parseQuickAdd, type QuickTask } from '../shared/quickAdd';
+import { tieEvents } from '../shared/ties';
 import { dateLabel } from './dateLabel';
 import { useT } from './i18n';
-import { clockText, dateKey } from './model';
+import { tieView } from './tieView';
+import { clockText, dateKey, dayMinutes } from './model';
 import type { Board, Note, Task } from './model';
 import { search, searchIndex, type Hit, type Range } from './paletteSearch';
 
@@ -109,7 +112,9 @@ export function CommandPalette({
   const index = useMemo(() => searchIndex(boards, tasks, notes), [boards, tasks, notes]);
   const hits = useMemo(() => search(index, query), [index, query]);
   const text = query.trim();
-  const quick = parseQuickAdd(text, dateKey(), boards);
+  const minutes = dayMinutes();
+  const quick = parseQuickAdd(text, dateKey(), boards, { tasks, minutes });
+  const tied = quick.tie && tieView({ tie: quick.tie } as Task, tasks);
   const targetId = quick.boardId ?? boardId;
   const boardOf = (id: string) => boards.find((item) => item.id === id);
   // A note keeps dates in its name: only the board tag is taken out.
@@ -259,9 +264,40 @@ export function CommandPalette({
       {quick.start !== null && (
         <span className="palette-chip"><Clock3 size={13} /> {timeText(quick.start, quick.end)}</span>
       )}
+      {tied && <span className="palette-chip"><Link2 size={13} /> {tied.word} {tied.name}</span>}
       <span className="palette-chip">{boardChip(targetId)}</span>
     </div>
   );
+
+  // What can be written in the text, with a real board and the nearest event for an example.
+  const event = tieEvents(tasks, dateKey(), minutes)[0]?.title;
+  const board = boards.find((item) => item.id !== HOME_BOARD)?.title;
+  const hints = [
+    { label: t('palette.hintDay'), used: quick.date !== null, words: [t('noteTasks.tomorrow').toLowerCase(), t('palette.hintWeekday'), '26.12'] },
+    { label: t('palette.hintTime'), used: quick.start !== null, words: ['14:00', '14:00-15:30'] },
+    ...(board ? [{ label: t('palette.hintBoard'), used: quick.boardId !== null, words: ['#' + board] }] : []),
+    ...(event ? [{
+      label: t('palette.hintEvent'), used: Boolean(quick.tie),
+      words: [`@${t('ties.wordBefore')} ${event}`, `@${t('ties.wordAfter')} ${event}`],
+    }] : []),
+  ];
+  /** Adds the words after the text; the cursor stays where it was, so the name can be typed before them. */
+  function insert(words: string) {
+    const field = input.current!;
+    const at = field.selectionStart ?? query.length;
+    flushSync(() => {
+      setQuery((query.trimEnd() + ' ' + words).slice(0, 200));
+      setActive(0);
+    });
+    field.focus();
+    const caret = Math.min(at, query.trimEnd().length);
+    field.setSelectionRange(caret, caret);
+  }
+  const hintButton = (words: string) => (
+    <button type="button" className="palette-hint" key={words} tabIndex={-1} title={words}
+      onMouseDown={(event) => event.preventDefault()} onClick={() => insert(words)}>{words}</button>
+  );
+  const unused = hints.filter((hint) => !hint.used);
 
   return (
     <div className="palette-overlay" ref={overlay} onPointerDown={(event) => {
@@ -304,6 +340,9 @@ export function CommandPalette({
           </button>
         </div>
         {chips}
+        {chips && unused.length > 0 && (
+          <div className="palette-more"><span>{t('palette.hintMore')}</span>{unused.map((hint) => hintButton(hint.words[0]))}</div>
+        )}
         <div className="palette-body" ref={list}>
           <div id="palette-list" role="listbox" aria-label={t('palette.results')}
             // The input keeps the focus while rows are clicked.
@@ -344,7 +383,14 @@ export function CommandPalette({
               ))}
             </dl>
           )}
-          {!text && !help && <p className="palette-example">{t('palette.example')}</p>}
+          {!text && !help && <>
+            <div className="palette-group">{t('palette.hints')}</div>
+            <dl className="palette-hints">
+              {hints.map(({ label, words }) => (
+                <div key={label}><dt>{label}</dt><dd>{words.map(hintButton)}</dd></div>
+              ))}
+            </dl>
+          </>}
         </div>
         <div className="palette-foot" aria-hidden="true">
           <span><kbd>↑</kbd><kbd>↓</kbd> {t('palette.select')}</span>

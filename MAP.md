@@ -29,14 +29,18 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
   - avatar with initials, `.avatar`.
 - Center: widget grid made of tiles. `web/main.tsx`, `.widget-grid`; layout maths `web/tiles.ts`, `layoutTiles`, `placeTile`; drag and throw `web/useWidgetDrag.ts`, `useWidgetDrag`
 - Center, timeline tile "Розклад дня": day navigation, "Зараз", "+", all-day row, hour grid with a now-line, "Без дати" backlog. `web/Timeline.tsx`, `Timeline`, `.all-day`, `.time-track`, `.now-line`, `.backlog`; wired in `web/main.tsx`, `timeline()`; lanes and dates `web/model.ts`, `lanesFor`, `dateKey`
+- Over "No date", on today only: the folding "Not done" list of past days' open tasks, newest first, each with a check and "To today"; drag one onto the scale for a time. `shared/overdue.ts`, `isOverdue`; `web/Timeline.tsx`, `overdue`, `toggleOverdue` (`assist-overdue`); `web/overdue.css`; selection in `web/selection.ts`, `shownTasks`
+- Tasks tied to an event ("before" / "after"): the "Before events" list above "Not done", the event's name on chips and cards, a mark with the number of open ones on the event's card, a quiet outline when the event is selected. `shared/ties.ts`, `openBefore`; `web/Timeline.tsx`, `ahead`, `kin`, `beforeMark`, `chip`; `.bottom-lists` in `web/overdue.css`; `web/tieView.tsx`; `web/ties.css`; `web/selection.ts`, `isAheadBefore`
 - On the timeline: tasks of different boards that overlap lie as a folded stack of ordinary cards with a count mark; a click unfolds it into lanes, a click past it or Escape folds it. A new overlap shows a toast with "Show". `shared/overlaps.ts`, `overlapsOn`, `overlapStacks`, `newOverlaps`; `web/Timeline.tsx`, `opened`; `web/model.ts`, `lanesFor`; `web/main.tsx`, `announceOverlaps`, `showOverlap`; `web/overlaps.css`, `.stacked`
 - Selection: a click selects a task and outlines its linked notes, a double click opens it (a tap on touch); Ctrl and Shift select several tasks or notes; Delete, Enter, Escape. `web/selection.ts`, `nextPick`, `shownTasks`, `linkedNotes`; `web/Timeline.tsx`, `clickTask`, `openFirst`; `web/useSelection.ts`, `pick`; `web/main.tsx`, `pickedTasks`, `pickedNotes`; `web/selection.css`
+- Top right corner of a timeline card: a paperclip, opens or creates the note of the event; also the "Note" button of the task form. `web/EventClip.tsx`; `web/eventNote.css`; `web/main.tsx`, `openEventNote`; date headings of a repeating event `web/eventNote.ts`, `withDateHeading`; link `Task.eventNoteId`
 - Over the head of a widget with a selection: a bar with the count, "Move to…", delete and clear. `web/SelectionBar.tsx`; `web/main.tsx`, `selectionBar`, `movePicked`; `web/selection.css`
 - Center, notes tile "Замітки": "Створити замітку", the note list, the "Усі замітки" footer. `web/main.tsx`, `notesPanel()`, `.note-list`, `.note-row`, `.notes-footer`; excerpts `web/notePresentation.ts`, `noteExcerpt`
 - Between the tiles: a drag handle to resize them. `web/TileDivider.tsx`, `TileDivider`, `useTileCanvas`; `web/tiles.ts`, `resizeTiles`, `clampTileRatio`
 - Top edge of each tile: an invisible strip. Double-clicking it or throwing the tile left collapses the widget. `web/WidgetCollapseStrip.tsx`, `WidgetCollapseStrip`; `web/useWidgetDrag.ts`, `isLeftThrow`
 - Left edge: tabs for collapsed widgets. Hover shows a preview, click restores the widget. `web/main.tsx`, `.widget-dock-zone`, `.dock-item`, `.widget-preview`
-- Right-click on a widget opens a menu: collapse, swap, stack vertically, remove from board. `web/WidgetContextMenu.tsx`, `WidgetContextMenu`; actions built in `web/main.tsx` near `<WidgetContextMenu`
+- Right-click on a task (chip, card, its clip) or a note row opens its own menu: open, done, to today, to tomorrow, note, delete; on a part of a selection, for all of it. `web/main.tsx`, `itemsAt`, `taskActions`, `noteActions`; `data-item` in `web/Timeline.tsx`
+- Right-click on the rest of a widget opens a menu: collapse, swap, stack vertically, remove from board. `web/WidgetContextMenu.tsx`, `WidgetContextMenu`; actions built in `web/main.tsx` near `<WidgetContextMenu`
 - Bottom: a grab handle. Hovering it opens the board switcher, with one button per board and "+". `web/main.tsx`, `nav.board-switcher`, `.board-options`, `.board-indicator`, `.board-add`; scroll and swipe `web/boardTransition.ts`, `startBoardScroll`, `animateBoardSwitch`
 - Empty grid: the "Додати віджет" button (not seen in the browser). `web/main.tsx`, `.empty-widget-grid`
 - Bottom: toast messages (not seen in the browser). `web/main.tsx`, `.toast`
@@ -45,8 +49,10 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
 ### Dialogs and popovers
 
 - New or edit task: a modal with title, date, time type (all day / range / point in time), reminder, done and delete. Also board and repeat rule. It opens from "+", a click on an empty spot of the timeline, `N`, or by double-clicking a task. `web/TaskForm.tsx`, `TaskForm`; `web/Modal.tsx`; saving in `web/taskRequests.ts`; `web/main.tsx`, `dialog === 'task'`
+- In the form, the "Browser reminder" select: off, at the start or ahead of it. `web/TaskForm.tsx`, `reminder`; `shared/reminders.ts`, `reminderLeads`, `defaultLead`
+- In the form, "Linked to an event": Before / After and the event; the date follows it until "Set own date". `web/TaskForm.tsx`, `tiedTo`, `placed`; `shared/ties.ts`, `tieEvents`, `placeBy`
 - Delete question for tasks and notes, one or several, with "This one" / "All" for repeating ones. `web/ConfirmDelete.tsx`; `web/main.tsx`, `askDeleteTasks`, `askDeleteNotes`
-- Command palette (`Ctrl+K`, `/`): search, quick add, list of shortcuts. `web/CommandPalette.tsx`; `web/paletteSearch.ts`, `search`; `shared/quickAdd.ts`, `parseQuickAdd`; `web/palette.css`; keys in `web/useShortcuts.ts`
+- Command palette (`Ctrl+K`, `/`): search, quick add, list of shortcuts. `web/CommandPalette.tsx`; `web/paletteSearch.ts`, `search`; `shared/quickAdd.ts`, `parseQuickAdd` (`@before Event` ties); clickable hints of what the text understands `hints`, `.palette-hints`, `.palette-more`; `web/palette.css`; keys in `web/useShortcuts.ts`
 - New board: a modal with a name field, opened from "+" in the switcher. `web/main.tsx`, `dialog === 'board'`, `Modal`, `.modal`
 - Settings: a popover under the gear or the avatar, with these rows:
   - Obsidian link code, "Отримати код", `.pair-code`;
@@ -60,6 +66,7 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
 - Header: "‹ Замітки" to go back, and the save status. `web/main.tsx`, `notesPanel()`, `.notes-back`, `.note-status`; close animation `web/notePresentation.ts`, `animateNoteClose`
 - Body: title field and a live Markdown editor (CodeMirror). `web/NoteSheet.tsx`, `NoteSheet` (lazy-loaded), `.note-title-input`; `web/LiveNoteEditor.tsx`, `LiveNoteEditor`
 - Checkbox lines are tasks: a date chip, hidden `^t-` ids. `web/noteEditorTasks.ts`; `@` opens name and date fields in place of the line, `web/NoteFields.tsx`, `noteFields`, `.note-fields`; `web/AssistBlock.tsx` for inserted tasks and timelines; `web/noteTasks.css`
+- Ties in a note: "Before an event…" / "After an event…" in the date field, or typed `before …` / `до …`; the chip names the event. `web/NoteFields.tsx`, `eventWords`; `web/noteEditorTasks.ts`, `DateChip`; server `server/ties.ts`, `server/noteTasks.ts`
 - Bottom toolbar: bold, italic, list, checklist, date and time (the `@` fields, `web/NoteFields.tsx`, `attachDate`), Markdown, "+". `web/NoteSheet.tsx`, `.note-toolbar`; `web/LiveNoteEditor.tsx`, `toggleNoteStyle`, `toggleNoteList`
 - Actions from "+": rename, insert a timeline, insert a task, preview, delete. `web/NoteSheet.tsx`, `.note-actions`, `.note-inserts`, `.note-delete`
 - Preview mode and the conflict or retry message (not seen in the browser). `web/NotePreview.tsx`, `NotePreview`; `web/NoteSheet.tsx`, `.note-conflict`
@@ -100,7 +107,7 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
   - encryption with `seal` and `open`.
   - Code: `server/store.ts`, `init`, `list`, `put`, `comparePut`.
 - Per-user write lock. `server/locks.ts`, `lockUser`
-- Background job that sends due reminders over Web Push. `server/worker.ts`, `reminders`, `startWorker`; an edit never makes a past reminder due: `silencePast`
+- Background job that sends due reminders over Web Push. `server/worker.ts`, `reminders`, `dueReminders` (`Task.remindBefore`), `reminderBody`, `startWorker`; an edit never makes a past reminder due: `silencePast`
 - Tests (Vitest): `server/*.test.ts`, `web/*.test.ts`, `shared/*.test.ts`
 
 ## Obsidian plugin

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dueReminders, marks, silencePast } from './worker';
+import { dueReminders, marks, reminderBody, silencePast } from './worker';
 
 const daily = { unit: 'day', every: 1, days: null, until: null };
 const task = (extra = {}) => ({
@@ -56,5 +56,32 @@ describe('an edit that puts a reminder in the past', () => {
     const later = task({ date: today, start: 600 });
     expect(due(silencePast(null, later, 'Europe/Kyiv'))).toEqual([]);
     expect(due(silencePast(null, later, 'UTC'))).toEqual([today]);
+  });
+});
+
+describe('a reminder ahead of time', () => {
+  afterEach(() => vi.useRealTimers());
+  const lead = (extra = {}) => task({ date: today, start: 615, remindBefore: 15, ...extra });
+
+  it('is due inside the lead time, not before it', () => {
+    expect(days(lead(), 599)).toEqual([]);
+    expect(days(lead(), 600)).toEqual([today]);
+    expect(reminderBody('en', lead(), today, 600)).toBe('10:15 Pills');
+    expect(reminderBody('en', lead(), today, 615)).toBe('Pills');
+    expect(reminderBody('uk', lead(), today, 600, [{ title: 'A' }, { title: 'B' }])).toBe('10:15 Pills\nНе зроблено: A, B');
+  });
+
+  it('of one day reaches across midnight, once per occurrence', () => {
+    const stored = task({ repeat: daily, date: '2026-12-26', remindBefore: 1440 });
+    expect(days(stored, 539)).toEqual([]);
+    expect(days(stored, 540)).toEqual(['2026-12-26']);
+    expect(days(send(stored), 700)).toEqual([]);
+    expect(reminderBody('uk', { ...stored, date: '2026-12-26' }, today, 540)).toBe('завтра 09:00 Pills');
+  });
+
+  it('is still sent after an edit inside its lead time, and silenced once the start has passed', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-25T10:05:00Z') });
+    expect(days(silencePast(null, lead()), 605)).toEqual([today]);
+    expect(days(silencePast(null, lead({ start: 600 })), 605)).toEqual([]);
   });
 });

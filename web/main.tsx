@@ -4,8 +4,11 @@ import { createRoot } from 'react-dom/client';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
 import {
   ArrowLeftRight,
+  CalendarArrowUp,
+  CalendarCheck,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
   Clock3,
   Columns2,
   FileText,
@@ -14,12 +17,14 @@ import {
   LayoutGrid,
   PanelLeftClose,
   PanelLeftOpen,
+  Paperclip,
   Plus,
   Rows2,
   Search,
   Settings2,
   SquarePen,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import { TaskForm } from './TaskForm';
@@ -28,7 +33,7 @@ import { Popover } from './Popover';
 import { SettingsContent, widgetTitles } from './SettingsContent';
 import { useShortcuts } from './useShortcuts';
 import { deleteTask, saveTask } from './taskRequests';
-import { nextOccurrence } from '../shared/recurrence';
+import { expandTasks, nextOccurrence } from '../shared/recurrence';
 import { linkedNotes, pickMode, shownTasks, taskKey } from './selection';
 import { useSelection } from './useSelection';
 import type { Selection } from './useSelection';
@@ -52,18 +57,26 @@ import type { TileRect, TileResize, WidgetId } from './tiles';
 import { useWidgetDrag } from './useWidgetDrag';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
 import { WidgetContextMenu } from './WidgetContextMenu';
+import type { MenuAction } from './WidgetContextMenu';
 import {
   api,
   clockText,
   dateKey,
   localDate,
+  moveDay,
 } from './model';
 import type { Board, Note, Session, Task, Workspace } from './model';
 import { googleAuthMessages, type GoogleAuthResult } from '../shared/googleAuth';
 import { Loader } from './Loader';
+import { isOverdue } from '../shared/overdue';
+import { defaultLead } from '../shared/reminders';
+import { withDateHeading } from './eventNote';
 import './theme.css';
 import './style.css';
 import './overlaps.css';
+import './eventNote.css';
+import './overdue.css';
+import './ties.css';
 import './palette.css';
 import './selection.css';
 import { CommandPalette, paletteKey } from './CommandPalette';
@@ -88,6 +101,9 @@ type WidgetMenu = {
   x: number;
   y: number;
   keyboard: boolean;
+  /** What was under the pointer: the menu is about it, not the widget. */
+  tasks?: Task[];
+  notes?: Note[];
 };
 
 function widgetIdsIn(value: unknown): WidgetId[] {
@@ -125,6 +141,8 @@ function App() {
   const returnNoteFocus = useRef<string | undefined>(undefined);
   /** The note just created: its editor takes the cursor once, when it first opens. */
   const writeNoteId = useRef<string>(undefined);
+  /** Tasks whose note is being created. */
+  const creatingEventNotes = useRef(new Set<string>());
   const [allNotes, setAllNotes] = useState(false);
   const [dialog, setDialog] = useState<DialogType>(null);
   const [settingsAnchor, setSettingsAnchor] = useState<{ element: HTMLElement; key: number; from: SettingsSource }>();
@@ -546,7 +564,7 @@ function App() {
     if (collapsed.includes('timeline')) setCollapsed('timeline', false);
   }
   /** Shows the task in its new place at once, so it does not jump back while the server saves it. */
-  function moveTask(item: Task, day: string, start: number, end: number | null) {
+  function moveTask(item: Task, day: string, start: number | null, end: number | null) {
     const previous = workspace?.tasks.find((task) => task.id === item.id) ?? item;
     const key = item.occurrence;
     const change = { ...(item.date === day ? {} : { date: day }), start, end };
@@ -568,7 +586,8 @@ function App() {
     api<Task>('/tasks/' + item.id, 'PATCH', { ...change, occurrence: key }).then((saved) => {
       settle(saved);
       announceOverlaps(saved, previous, day);
-      if (saved.noteId) return refresh();
+      // Tasks tied to the moved one have moved on the server.
+      if (saved.noteId || latestTasks.current.some((task) => task.tie?.taskId === item.id)) return refresh();
     }).catch((error) => {
       settle(previous);
       report(error);
@@ -702,17 +721,72 @@ function App() {
       };
     });
   }
+  /** The task or note of a row or card, or the whole selection when it is a part of it. */
+  function itemsAt(row: HTMLElement): Pick<WidgetMenu, 'tasks' | 'notes'> | undefined {
+    const noteId = row.dataset.noteId;
+    if (noteId) {
+      const note = notes.find((item) => item.id === noteId);
+      return note && { notes: pickedNotes.includes(note) ? pickedNotes : [note] };
+    }
+    const key = row.dataset.item;
+    if (pickedTasks.some((item) => taskKey(item) === key)) return { tasks: pickedTasks };
+    const day = row.closest<HTMLElement>('[data-day]')?.dataset.day ?? date;
+    const found = expandTasks(workspace?.tasks ?? [], day).find((item) => taskKey(item) === key);
+    if (!found || !key) return;
+    const inside = row.closest('.note-sheet') ? activeNote?.id : undefined;
+    pick('tasks', key, [key], { toggle: false, range: false }, [], inside ? { day, noteId: inside } : { day });
+    return { tasks: [found] };
+  }
+  function taskActions(items: Task[]): MenuAction[] {
+    const [first] = items;
+    const single = items.length === 1;
+    const done = items.every((item) => item.done);
+    const today = dateKey();
+    const toDay = (day: string, label: string, icon: MenuAction['icon']): MenuAction[] =>
+      items.every((item) => item.date === day) ? [] : [{
+        label, icon, run: () => {
+          for (const item of items) {
+            // The time of an overdue task may have passed today: it gets the whole day, as in the "Not done" list.
+            const late = day === today && isOverdue(item, today);
+            moveTask(item, day, late ? null : item.start, late ? null : item.end);
+          }
+        },
+      }];
+    return [
+      ...(single ? [{ label: t('menu.open'), icon: SquarePen, run: () => editTask(first) }] : []),
+      {
+        label: t(done ? 'timeline.markUndone' : 'timeline.markDone'), icon: done ? Undo2 : CircleCheck,
+        run: () => void act(async () => {
+          const failure = await forEachItem(items.filter((item) => item.done === done), (item) =>
+            api('/tasks/' + item.id, 'PATCH', { done: !done, occurrence: item.occurrence }));
+          if (failure) report(failure);
+        }),
+      },
+      ...toDay(today, t('timeline.toToday'), CalendarCheck),
+      ...toDay(moveDay(today, 1), t('menu.toTomorrow'), CalendarArrowUp),
+      ...(single ? [{ label: t('eventNote.button'), icon: Paperclip, run: () => openEventNote(first) }] : []),
+      { label: t('common.delete'), icon: Trash2, danger: true, run: () => askDeleteTasks(items) },
+    ];
+  }
+  const noteActions = (items: Note[]): MenuAction[] => [
+    ...(items.length === 1 ? [{ label: t('menu.open'), icon: SquarePen, run: () => showNote(items[0]) }] : []),
+    { label: t('common.delete'), icon: Trash2, danger: true, run: () => askDeleteNotes(items) },
+  ];
   function openWidgetMenu(event: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>, keyboard: boolean) {
     const target = event.target;
-    if (!(target instanceof HTMLElement || target instanceof SVGElement) ||
-      target.closest('input, textarea, select, a[href], [contenteditable="true"]')) return;
+    if (!(target instanceof HTMLElement || target instanceof SVGElement)) return;
+    const row = target.closest<HTMLElement>('[data-item], [data-note-id]');
+    const items = row && itemsAt(row);
+    // A timeline inside a note is a part of its text.
+    if (!items && target.closest('input, textarea, select, a[href], [contenteditable="true"]')) return;
     const widget = target.closest<HTMLElement>('.widget-grid > [data-widget], .widget-dock > [data-widget]');
     if (widget?.parentElement !== event.currentTarget || !isWidgetId(widget.dataset.widget)) return;
     const selection = window.getSelection();
-    if (!keyboard && selection && !selection.isCollapsed && widget.contains(selection.anchorNode)) return;
+    if (!items && !keyboard && selection && !selection.isCollapsed && widget.contains(selection.anchorNode)) return;
 
     event.preventDefault();
-    const anchor = target instanceof HTMLElement && target.matches('button, [tabindex]')
+    const anchor = items ? (row.matches('button') ? row : row.querySelector('[data-task]'))
+      : target instanceof HTMLElement && target.matches('button, [tabindex]')
       ? target
       : widget.querySelector('.collapse-widget') ?? widget;
     if (!(anchor instanceof HTMLElement)) return;
@@ -727,8 +801,10 @@ function App() {
       x: 'clientX' in event ? event.clientX : bounds.left,
       y: 'clientY' in event ? event.clientY : bounds.bottom,
       keyboard,
+      ...items,
     });
   }
+  const menuItems = widgetMenu?.tasks ?? widgetMenu?.notes;
   const widgetMenuEvents = {
     onContextMenu: (event: MouseEvent<HTMLElement>) => openWidgetMenu(event, false),
     onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -769,12 +845,14 @@ function App() {
     if (noteRequest.current === id) noteRequest.current = undefined;
     if (noteSelection.current === id) setNoteBusy(false);
   }
-  async function createNote(title: string, target: string) {
+  /** `link` runs before the note opens. */
+  async function createNote(title: string, target: string, body = '', link?: (note: Note) => Promise<unknown>) {
     const id = beginNoteRequest();
     if (id === undefined) return false;
     try {
-      const note = await api<Note>('/notes', 'POST', { boardId: target, title, body: '' });
+      const note = await api<Note>('/notes', 'POST', { boardId: target, title, body });
       setWorkspace((current) => current && { ...current, notes: [...current.notes, note] });
+      await link?.(note);
       if (id === noteSelection.current) openNote(note, true);
       await refresh();
       return true;
@@ -803,6 +881,35 @@ function App() {
         removedWidgets: widgetIdsIn(layout.removedWidgets).filter((item) => item !== 'notes'),
       }), undefined, undefined, false, target);
     if (!write) requestAnimationFrame(() => document.querySelector<HTMLElement>('.widget-grid .notes-back')?.focus());
+  }
+  /** Adds the heading of this date to the note of a repeating event. */
+  function addDateHeading(note: Note, day: string) {
+    const draft = noteAutosave.drafts.get(note.id);
+    if (draft?.error === 'conflict') return;
+    const current = draft?.note ?? note;
+    const body = withDateHeading(current.body, day);
+    if (body !== current.body) noteAutosave.edit(note, { ...current, body });
+  }
+  /** Opens the note of an event, creating it first if there is none. */
+  function openEventNote(event: Task) {
+    // The stored task holds the link, for the whole series.
+    const stored = latestTasks.current.find((item) => item.id === event.id) ?? event;
+    const note = workspace?.notes.find((item) => item.id === (stored.noteId ?? stored.eventNoteId));
+    const day = stored.repeat && !stored.noteId ? event.date : null;
+    if (note) {
+      openNote(note);
+      if (day) addDateHeading(note, day);
+      return;
+    }
+    if (stored.noteId || creatingEventNotes.current.has(stored.id)) return;
+    creatingEventNotes.current.add(stored.id);
+    void createNote(stored.title, stored.boardId, day ? withDateHeading('', day) : '', async (created) => {
+      await api<Task>('/tasks/' + stored.id, 'PATCH', { eventNoteId: created.id });
+      setWorkspace((current) => current && {
+        ...current,
+        tasks: current.tasks.map((item) => item.id === stored.id ? { ...item, eventNoteId: created.id } : item),
+      });
+    }).finally(() => creatingEventNotes.current.delete(stored.id));
   }
   async function writeNote(action: 'copy' | 'delete') {
     const note = activeNote;
@@ -902,9 +1009,11 @@ function App() {
         start: quick.start,
         end: quick.end,
         done: false,
-        // As the form does: a point in time reminds by default.
-        remind: Boolean(quick.start !== null && quick.end === null && push.canUse && push.active),
+        // As the form does: a task with a time reminds by default.
+        remind: quick.start !== null,
+        ...(quick.start === null ? {} : { remindBefore: defaultLead(quick.start, quick.end) }),
         repeat: null,
+        ...(quick.tie && { tie: quick.tie }),
       });
       setWorkspace((current) => current && {
         ...current, tasks: [...current.tasks.filter((item) => item.id !== saved.id), saved],
@@ -965,6 +1074,8 @@ function App() {
         selectionBar={compact ? undefined : selectionBar('tasks')}
         onToggle={toggleTask}
         onMove={moveTask}
+        noteIds={new Set(workspace?.notes.map((item) => item.id))}
+        onNote={openEventNote}
         onCollapse={compact ? undefined : () => setCollapsed('timeline', true)}
         compact={compact}
         tile={tile}
@@ -1264,12 +1375,14 @@ function App() {
       {widgetMenu && widgetMenu.boardId === boardId && !boardPreviewId && !dialog && (
         <WidgetContextMenu
           key={widgetMenu.key}
-          title={t('widget.actionsFor', { name: t(widgetTitles[widgetMenu.widget]) })}
+          title={menuItems ? menuItems.length > 1 ? t('bulk.actions') : t('menu.actionsFor', { name: menuItems[0].title })
+            : t('widget.actionsFor', { name: t(widgetTitles[widgetMenu.widget]) })}
           x={widgetMenu.x}
           y={widgetMenu.y}
           anchor={widgetMenu.anchor}
           onClose={() => setWidgetMenu((current) => current === widgetMenu ? undefined : current)}
-          actions={[...(collapsed.includes(widgetMenu.widget) ? [{
+          actions={widgetMenu.tasks ? taskActions(widgetMenu.tasks) : widgetMenu.notes ? noteActions(widgetMenu.notes)
+            : [...(collapsed.includes(widgetMenu.widget) ? [{
             label: t('widget.expand'),
             icon: PanelLeftOpen,
             run: () => setCollapsed(widgetMenu.widget, false, undefined, widgetMenu.keyboard),
@@ -1410,6 +1523,7 @@ function App() {
             key={task ? task.id + ':' + (task.occurrence ?? '') : 'new'}
             task={task}
             series={workspace?.tasks.find((item) => item.id === task?.id) ?? task}
+            tasks={workspace?.tasks ?? []}
             date={date}
             boardId={task?.boardId ?? boardId}
             boards={boards}
@@ -1425,6 +1539,10 @@ function App() {
                 setDialog(null);
                 if (saved) announceOverlaps(saved, series, draft.date ?? date);
               });
+            }}
+            openNote={() => {
+              setDialog(null);
+              if (task) openEventNote(task);
             }}
             remove={(scope) => {
               // With a scope the form has already asked.

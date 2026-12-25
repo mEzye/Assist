@@ -6,6 +6,7 @@ export type Board = {
   layout?: Record<string, unknown>;
 };
 import type { OccurrenceChange, Repeat } from '../shared/recurrence';
+import type { Tie } from '../shared/ties';
 export type { OccurrenceChange, Repeat };
 export type Task = {
   id: string;
@@ -16,16 +17,22 @@ export type Task = {
   end: number | null;
   done: boolean;
   remind: boolean;
+  /** Minutes before the start to remind; missing means at the start. */
+  remindBefore?: number;
   googleId?: string | null;
   repeat?: Repeat | null;
   /** Keyed by the date the repeat rule gives for the occurrence. */
   changes?: Record<string, OccurrenceChange>;
   /** Set on the client for an expanded occurrence: its key in `changes`. */
   occurrence?: string;
+  /** The event this task is to be done before or after. */
+  tie?: Tie | null;
   /** The note whose checkbox line owns this task. Set by the server. */
   noteId?: string | null;
   /** The `^t-…` id of that line. */
   blockId?: string | null;
+  /** The note of the event, one for a whole series. It may have been deleted. */
+  eventNoteId?: string | null;
 };
 export type Note = {
   id: string;
@@ -44,7 +51,7 @@ export type Session = {
   googleEnabled: boolean;
   pushKey?: string;
 };
-export type TaskDraft = Omit<Task, 'id' | 'googleId' | 'changes' | 'occurrence' | 'noteId' | 'blockId'>;
+export type TaskDraft = Omit<Task, 'id' | 'googleId' | 'changes' | 'occurrence' | 'noteId' | 'blockId' | 'eventNoteId'>;
 
 export class ApiError extends Error {
   constructor(
@@ -90,6 +97,8 @@ export function dateKey(date = new Date()) {
     String(date.getDate()).padStart(2, '0'),
   ].join('-');
 }
+/** Minutes of the day that have passed. */
+export const dayMinutes = (date = new Date()) => date.getHours() * 60 + date.getMinutes();
 export const localDate = (key: string) => new Date(key + 'T12:00:00');
 export const moveDay = (key: string, delta: number) => {
   const date = localDate(key);

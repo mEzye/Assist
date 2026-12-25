@@ -57,6 +57,8 @@ export const en = {
   'timeline.noTime': 'No time',
   'timeline.noTasks': 'No tasks',
   'timeline.noDate': 'No date',
+  'timeline.overdue': 'Not done',
+  'timeline.toToday': 'To today',
 
   // web/ThemeToggle.tsx
   'theme.toLight': 'Switch to light theme',
@@ -131,6 +133,8 @@ export const uk: Record<keyof typeof en, string> = {
   'timeline.noTime': 'Без часу',
   'timeline.noTasks': 'Немає завдань',
   'timeline.noDate': 'Без дати',
+  'timeline.overdue': 'Не зроблено',
+  'timeline.toToday': 'На сьогодні',
 
   'theme.toLight': 'Увімкнути світлу тему',
   'theme.toDark': 'Увімкнути темну тему',

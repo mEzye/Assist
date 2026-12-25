@@ -234,8 +234,52 @@
   gap: 4px;
   margin: 0;
 }
-.palette-example {
-  padding: 10px 10px 2px;
+.palette-hints {
+  margin: 0 10px 4px;
+}
+.palette-hints > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 3px 0;
+}
+.palette-hints dt {
+  flex: none;
+  width: 150px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.palette-hints dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  min-width: 0;
+  margin: 0;
+}
+/* Words to put into the text: links, so they do not look like the tags of what is understood. */
+.palette-hint {
+  max-width: 100%;
+  min-height: 0;
+  padding: 2px 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-hint:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.palette-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  padding: 6px 18px 0;
   color: var(--muted);
   font-size: 12px;
 }
@@ -262,6 +306,9 @@
   }
   .palette-head {
     padding-left: 16px;
+  }
+  .palette-hints dt {
+    width: 92px;
   }
   /* The list needs the room. */
   .palette-foot {
