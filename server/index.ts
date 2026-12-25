@@ -27,12 +27,17 @@ import {
   exchange,
   googleCallbackPath,
 } from './google.js';
-import { startWorker } from './worker.js';
+import { silencePast, startWorker } from './worker.js';
+import { boardsOf } from './boards.js';
+import { HOME_BOARD } from '../shared/homeBoard.js';
 import { lockUser } from './locks.js';
 import { credentials, hashPassword, limitPasswordRequest, verifyPassword } from './passwords.js';
 import { minimumPasswordLength } from '../shared/passwordPolicy.js';
 import type { GoogleAuthResult } from '../shared/googleAuth.js';
 import { fail, isLang, langOf } from './messages.js';
+import { isDate } from '../shared/dates.js';
+import { dropBoardLinks, dropNoteTasks, prepareNote, syncTask, unlinkTask } from './noteTasks.js';
+import { isOccurrence, patchOccurrence, settleSeries, validRepeat, withChange } from './repeat.js';
 
 await init();
 const app = Fastify({
@@ -100,8 +105,13 @@ app.addHook('onRequest', async (req, reply) => {
       return reply.code(403).send(fail(req, 'originRejected'));
   }
 });
+// Tasks and note lines are written together, so their routes share one lock per user.
 app.addHook('preHandler', async (req: any) => {
-  if (/^\/api\/(workspace|tasks(?:\/|$))/.test(req.url)) {
+  if (/^\/api\/obsidian\/notes(?:[/?]|$)/.test(req.url)) {
+    const d = await deviceOf(req);
+    if (d) req.assistRelease = await lockUser(d.user_id);
+  } else if (/^\/api\/(workspace|(tasks|notes)(?:[/?]|$))/.test(req.url) ||
+      (req.method === 'DELETE' && req.url.startsWith('/api/boards/'))) {
     const u = await current(req);
     if (u) req.assistRelease = await lockUser(u.id);
   }
@@ -196,14 +206,14 @@ app.get('/api/workspace', async (req, reply) => {
   const u = await requireUser(req, reply);
   if (!u) return;
   return {
-    boards: await list(u.id, 'boards'),
+    boards: await boardsOf(u.id),
     tasks: await list(u.id, 'tasks'),
     notes: await list(u.id, 'notes'),
   };
 });
 const allowed: any = {
   boards: ['title', 'color', 'layout'],
-  tasks: ['boardId', 'title', 'date', 'start', 'end', 'done', 'remind'],
+  tasks: ['boardId', 'title', 'date', 'start', 'end', 'done', 'remind', 'repeat'],
   notes: ['boardId', 'title', 'body'],
 };
 function clean(kind: string, b: any) {
@@ -221,15 +231,13 @@ function valid(kind: string, v: any) {
     return false;
   if (
     kind === 'tasks' &&
-    (!(
-      v.date === null ||
-      (typeof v.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.date))
-    ) ||
+    (!(v.date === null || isDate(v.date)) ||
       ![v.start, v.end].every(
         (x: any) => x === null || (Number.isInteger(x) && x >= 0 && x < 1440),
       ) ||
       typeof v.done !== 'boolean' ||
-      typeof v.remind !== 'boolean')
+      typeof v.remind !== 'boolean' ||
+      !validRepeat(v))
   )
     return false;
   return true;
@@ -239,7 +247,7 @@ for (const kind of ['boards', 'tasks', 'notes']) {
     const u = await requireUser(req, reply);
     if (!u) return;
     const b = req.body || {};
-    const record: any = {
+    let record: any = {
       id: id(),
       ...(kind === 'tasks'
         ? { date: null, start: null, end: null, done: false, remind: false }
@@ -252,7 +260,12 @@ for (const kind of ['boards', 'tasks', 'notes']) {
       return reply.code(400).send(fail(req, 'invalidData'));
     if (kind !== 'boards' && !(await get(u.id, 'boards', record.boardId)))
       return reply.code(404).send(fail(req, 'boardNotFound'));
+    if (kind === 'tasks') record = silencePast(null, settleSeries(null, record), u.timeZone);
+    if (kind === 'boards') record.order = Date.now();
+    const sync = kind === 'notes' ? await prepareNote(u.id, record) : undefined;
+    if (sync) record.body = sync.body;
     await put(u.id, kind, record);
+    await sync?.apply();
     return record;
   });
   app.patch(`/api/${kind}/:id`, async (req: any, reply) => {
@@ -260,7 +273,15 @@ for (const kind of ['boards', 'tasks', 'notes']) {
     if (!u) return;
     const old = await get(u.id, kind, req.params.id);
     if (!old) return reply.code(404).send(fail(req, 'recordNotFound'));
-    const record = { ...old, ...clean(kind, req.body || {}) };
+    if (kind === 'tasks' && req.body?.occurrence !== undefined) {
+      const patched = patchOccurrence(old, req.body);
+      if (!patched || !valid(kind, { ...patched.occurrence, repeat: null }))
+        return reply.code(400).send(fail(req, 'invalidData'));
+      const next = silencePast(old, patched.record, u.timeZone);
+      await put(u.id, kind, next);
+      return next;
+    }
+    let record = { ...old, ...clean(kind, req.body || {}) };
     if (!valid(kind, record))
       return reply.code(400).send(fail(req, 'invalidData'));
     if (kind !== 'boards' && !(await get(u.id, 'boards', record.boardId)))
@@ -274,22 +295,41 @@ for (const kind of ['boards', 'tasks', 'notes']) {
       record.revision = (old.revision || 0) + 1;
     }
     if (kind === 'notes') {
+      const sync = await prepareNote(u.id, record, old);
+      record.body = sync.body;
       if (!(await comparePut(u.id, kind, old.id, old, record)))
         return reply
           .code(409)
           .send({ ...fail(req, 'changed'), note: await get(u.id, kind, old.id) });
-    } else await put(u.id, kind, record);
-    return record;
+      await sync.apply();
+    } else {
+      if (kind === 'tasks') record = silencePast(old, settleSeries(old, record), u.timeZone);
+      await put(u.id, kind, record);
+    }
+    return kind === 'tasks' ? syncTask(u.id, old, record, req.body?.remind !== undefined) : record;
   });
   app.delete(`/api/${kind}/:id`, async (req: any, reply) => {
     const u = await requireUser(req, reply);
     if (!u) return;
     const old = await get(u.id, kind, req.params.id);
     if (!old) return reply.code(404).send(fail(req, 'recordNotFound'));
-    if (kind === 'boards')
+    if (kind === 'boards' && old.id === HOME_BOARD)
+      return reply.code(400).send(fail(req, 'invalidData'));
+    if (kind === 'tasks' && req.query?.occurrence !== undefined) {
+      if (!isOccurrence(old, req.query.occurrence))
+        return reply.code(400).send(fail(req, 'invalidData'));
+      const record = withChange(old, req.query.occurrence, { skip: true });
+      await put(u.id, kind, record);
+      return record;
+    }
+    if (kind === 'tasks') await unlinkTask(u.id, old);
+    if (kind === 'notes') await dropNoteTasks(u.id, old.id);
+    if (kind === 'boards') {
+      await dropBoardLinks(u.id, old.id);
       for (const k of ['tasks', 'notes'])
         for (const x of await list(u.id, k))
           if (x.boardId === old.id) await remove(u.id, k, x.id);
+    }
     await remove(u.id, kind, old.id);
     return {};
   });
@@ -361,16 +401,20 @@ app.post('/api/obsidian/claim', async (req: any, reply) => {
   );
   return { token, boardId: p.board_id };
 });
-async function device(req: any, reply: any) {
+async function deviceOf(req: any) {
   const token = String(req.headers.authorization || '').replace(/^Bearer /, '');
   const r = await db.query('SELECT * FROM devices WHERE token=$1', [
     hash(token),
   ]);
-  if (!r.rows[0]) {
+  return r.rows[0];
+}
+async function device(req: any, reply: any) {
+  const row = await deviceOf(req);
+  if (!row) {
     reply.code(401).send(fail(req, 'deviceNotConfirmed'));
     return null;
   }
-  return r.rows[0];
+  return row;
 }
 app.get('/api/obsidian/notes', async (req, reply) => {
   const d = await device(req, reply);
@@ -393,7 +437,11 @@ app.post('/api/obsidian/notes', async (req: any, reply) => {
   };
   if (!valid('notes', n))
     return reply.code(400).send(fail(req, 'invalidNote'));
-  return put(d.user_id, 'notes', n);
+  const sync = await prepareNote(d.user_id, n);
+  n.body = sync.body;
+  await put(d.user_id, 'notes', n);
+  await sync.apply();
+  return n;
 });
 app.patch('/api/obsidian/notes/:id', async (req: any, reply) => {
   const d = await device(req, reply);
@@ -411,10 +459,13 @@ app.patch('/api/obsidian/notes/:id', async (req: any, reply) => {
   };
   if (!valid('notes', updated))
     return reply.code(400).send(fail(req, 'invalidNote'));
+  const sync = await prepareNote(d.user_id, updated, n);
+  updated.body = sync.body;
   if (!(await comparePut(d.user_id, 'notes', n.id, n, updated)))
     return reply
       .code(409)
       .send({ ...fail(req, 'changed'), note: await get(d.user_id, 'notes', n.id) });
+  await sync.apply();
   return updated;
 });
 app.delete('/api/obsidian/notes/:id', async (req: any, reply) => {
@@ -429,6 +480,7 @@ app.delete('/api/obsidian/notes/:id', async (req: any, reply) => {
     return reply
       .code(409)
       .send({ ...fail(req, 'changed'), note: await get(d.user_id, 'notes', n.id) });
+  await dropNoteTasks(d.user_id, n.id);
   return {};
 });
 const dist = resolve('dist/client');

@@ -1,0 +1,356 @@
+// One window for search, quick add and the shortcut list (Ctrl+K).
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import {
+  CalendarDays, CircleCheck, Clock3, FileText, House, Keyboard, LayoutGrid, LocateFixed, Plus, Search,
+  Square, SquarePen, X,
+} from 'lucide-react';
+import { HOME_BOARD } from '../shared/homeBoard';
+import { findBoard, parseQuickAdd, type QuickTask } from '../shared/quickAdd';
+import { dateLabel } from './dateLabel';
+import { useT } from './i18n';
+import { clockText, dateKey } from './model';
+import type { Board, Note, Task } from './model';
+import { search, searchIndex, type Hit, type Range } from './paletteSearch';
+
+export const paletteKey = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
+
+type Row = {
+  key: string;
+  group: 'results' | 'create' | 'actions';
+  icon: ReactNode;
+  title: ReactNode;
+  detail?: ReactNode;
+  side?: ReactNode;
+  disabled?: boolean;
+  run: () => void;
+};
+
+function marked(text: string, marks: Range[]) {
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const [from, to] of marks) {
+    parts.push(text.slice(at, from), <mark key={from}>{text.slice(from, to)}</mark>);
+    at = to;
+  }
+  parts.push(text.slice(at));
+  return parts;
+}
+
+const timeText = (start: number | null, end: number | null) =>
+  start === null ? '' : clockText(start) + (end !== null && end > start ? '–' + clockText(end) : '');
+
+export function CommandPalette({
+  boards,
+  tasks,
+  notes,
+  boardId,
+  help: startWithHelp,
+  onClose,
+  onTask,
+  onNote,
+  onBoard,
+  onNewTask,
+  onNewNote,
+  onToday,
+  onCreateTask,
+  onCreateNote,
+}: {
+  boards: Board[];
+  tasks: Task[];
+  notes: Note[];
+  boardId: string;
+  /** Open on the list of shortcuts. */
+  help: boolean;
+  /** `restoreFocus` is false when what follows takes the focus itself. */
+  onClose: (restoreFocus?: boolean) => void;
+  onTask: (task: Task) => void;
+  onNote: (note: Note) => void;
+  onBoard: (id: string) => void;
+  onNewTask: () => void;
+  onNewNote: () => void;
+  onToday: () => void;
+  /** Resolves to false when saving failed, so the text is kept. */
+  onCreateTask: (task: QuickTask) => Promise<boolean>;
+  onCreateNote: (title: string, boardId: string) => Promise<boolean>;
+}) {
+  const t = useT();
+  const [query, setQuery] = useState('');
+  const [help, setHelp] = useState(startWithHelp);
+  const [active, setActive] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  const overlay = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+
+  // Focus inside the opening click, or a phone does not raise its keyboard.
+  useLayoutEffect(() => input.current?.focus(), []);
+  // A phone keyboard covers the page without resizing it: keep the window inside what is visible.
+  useLayoutEffect(() => {
+    const view = window.visualViewport;
+    if (!view) return;
+    const fit = () => {
+      const style = overlay.current!.style;
+      style.top = view.offsetTop + 'px';
+      style.height = view.height + 'px';
+    };
+    fit();
+    view.addEventListener('resize', fit);
+    view.addEventListener('scroll', fit);
+    return () => {
+      view.removeEventListener('resize', fit);
+      view.removeEventListener('scroll', fit);
+    };
+  }, []);
+
+  const index = useMemo(() => searchIndex(boards, tasks, notes), [boards, tasks, notes]);
+  const hits = useMemo(() => search(index, query), [index, query]);
+  const text = query.trim();
+  const quick = parseQuickAdd(text, dateKey(), boards);
+  const targetId = quick.boardId ?? boardId;
+  const boardOf = (id: string) => boards.find((item) => item.id === id);
+  // A note keeps dates in its name: only the board tag is taken out.
+  const tag = findBoard(text, boards);
+  const noteTitle = (tag ? text.slice(0, tag.from) + text.slice(tag.to) : text).replace(/\s{2,}/g, ' ').trim();
+
+  async function save(operation: () => Promise<boolean>) {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    await operation();
+    saving.current = false;
+    setBusy(false);
+  }
+  const createTask = () => quick.title && save(() => onCreateTask({ ...quick, boardId: targetId }));
+  const createNote = () => noteTitle && save(() => onCreateNote(noteTitle, targetId));
+  const then = (run: () => void) => () => {
+    onClose(false);
+    run();
+  };
+
+  const boardChip = (id: string) => {
+    const board = boardOf(id);
+    if (!board) return null;
+    return (
+      <span className="palette-board" style={{ '--board-color': board.color } as CSSProperties}>
+        {id === HOME_BOARD ? <House size={11} /> : <i />}
+        <span>{board.title}</span>
+      </span>
+    );
+  };
+  function hitRow(hit: Hit): Row {
+    if (hit.kind === 'board') {
+      return {
+        key: hit.key, group: 'results', title: marked(hit.title, hit.marks),
+        icon: hit.board.id === HOME_BOARD ? <House size={16} /> : <LayoutGrid size={16} />,
+        side: <span className="palette-kind">{t('palette.typeBoard')}</span>,
+        run: then(() => onBoard(hit.board.id)),
+      };
+    }
+    if (hit.kind === 'note') {
+      return {
+        key: hit.key, group: 'results', title: marked(hit.title, hit.marks), icon: <FileText size={16} />,
+        detail: hit.snippet?.text ? marked(hit.snippet.text, hit.snippet.marks) : undefined,
+        side: boardChip(hit.boardId),
+        run: then(() => onNote(hit.note)),
+      };
+    }
+    const { shown } = hit;
+    return {
+      key: hit.key, group: 'results', title: marked(hit.title, hit.marks),
+      icon: hit.done ? <CircleCheck size={16} aria-label={t('palette.done')} /> : <Square size={16} />,
+      detail: [shown.date ? dateLabel(shown.date) : t('palette.noDate'), timeText(shown.start, shown.end)]
+        .filter(Boolean).join(' · '),
+      side: boardChip(hit.boardId),
+      run: then(() => onTask(hit.task)),
+    };
+  }
+
+  // A date, time or board in the text means a new task, and so does text that finds nothing.
+  const writing = quick.date !== null || quick.boardId !== null || !hits.length;
+  let rows: Row[] = [];
+  if (text) {
+    const create: Row[] = [
+      {
+        key: 'create-task', group: 'create', icon: <Plus size={17} />,
+        title: quick.title ? t('palette.createTask', { title: quick.title }) : t('palette.needTitle'),
+        disabled: !quick.title, run: createTask,
+      },
+      {
+        key: 'create-note', group: 'create', icon: <SquarePen size={16} />,
+        title: t('palette.createNote', { title: noteTitle }),
+        side: <span className="palette-keys"><kbd>Shift</kbd><kbd>Enter</kbd></span>,
+        disabled: !noteTitle, run: createNote,
+      },
+    ];
+    const found = hits.map(hitRow);
+    // A new task comes first, so Enter creates it.
+    rows = writing ? [...create, ...found] : [...found, ...create];
+  } else if (!help) {
+    const action = (key: string, icon: ReactNode, title: string, hint: string, run: () => void): Row => ({
+      key, group: 'actions', icon, title, side: <span className="palette-keys"><kbd>{hint}</kbd></span>, run,
+    });
+    rows = [
+      action('new-task', <Plus size={17} />, t('palette.newTask'), 'N', then(onNewTask)),
+      action('new-note', <SquarePen size={16} />, t('palette.newNote'), 'M', then(onNewNote)),
+      action('today', <LocateFixed size={16} />, t('palette.today'), 'T', then(onToday)),
+      action('help', <Keyboard size={17} />, t('palette.shortcuts'), '?', () => setHelp(true)),
+    ];
+  }
+  const selected = Math.min(active, rows.length - 1);
+  const showHelp = help && !text;
+
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [selected, query]);
+
+  function keyDown(event: KeyboardEvent<HTMLElement>) {
+    // Nothing behind the window reacts to its keys.
+    event.stopPropagation();
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape' || (event.code === 'KeyK' && (event.ctrlKey || event.metaKey))) {
+      event.preventDefault();
+      onClose();
+    } else if (event.key === 'Tab') {
+      // The input and the close button are the only stops.
+      event.preventDefault();
+      if (document.activeElement === input.current) overlay.current?.querySelector('button')?.focus();
+      else input.current?.focus();
+    } else if (event.target !== input.current && event.target !== event.currentTarget) {
+      return;
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      if (rows.length) setActive((selected + step + rows.length) % rows.length);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (event.shiftKey && text) createNote();
+      else if (!rows[selected]?.disabled) rows[selected]?.run();
+    }
+  }
+
+  const groups = rows.reduce<{ name: Row['group']; rows: { row: Row; at: number }[] }[]>((all, row, at) => {
+    const last = all[all.length - 1];
+    if (last?.name === row.group) last.rows.push({ row, at });
+    else all.push({ name: row.group, rows: [{ row, at }] });
+    return all;
+  }, []);
+  const shortcuts: [string[], string][] = [
+    [[paletteKey, '/'], t('palette.keyPalette')],
+    [['N'], t('palette.newTask')],
+    [['M'], t('palette.newNote')],
+    [['T'], t('palette.today')],
+    [['←', '→'], t('palette.keyDays')],
+    [['1 – 9'], t('palette.keyBoards')],
+    [['?'], t('palette.keyHelp')],
+  ];
+  // How the text reads as a task: not shown over a plain search until the task row is chosen.
+  const chips = text && (writing || rows[selected]?.key === 'create-task') && (
+    <div className="palette-chips" id="palette-understood">
+      <span className="palette-chip" data-empty={!quick.date || undefined}>
+        <CalendarDays size={13} /> {quick.date ? dateLabel(quick.date) : t('palette.noDate')}
+      </span>
+      {quick.start !== null && (
+        <span className="palette-chip"><Clock3 size={13} /> {timeText(quick.start, quick.end)}</span>
+      )}
+      <span className="palette-chip">{boardChip(targetId)}</span>
+    </div>
+  );
+
+  return (
+    <div className="palette-overlay" ref={overlay} onPointerDown={(event) => {
+      if (event.target === event.currentTarget) {
+        // Or the press moves focus to the page after it was given back.
+        event.preventDefault();
+        onClose();
+      }
+    }}>
+      <section className="palette" role="dialog" aria-modal="true" aria-label={t('palette.label')} tabIndex={-1}
+        onKeyDown={keyDown}>
+        <div className="palette-head">
+          <Search size={19} aria-hidden="true" />
+          <input
+            ref={input}
+            className="palette-input"
+            role="combobox"
+            aria-expanded={rows.length > 0}
+            aria-controls="palette-list"
+            aria-activedescendant={rows.length ? 'palette-row-' + selected : undefined}
+            aria-autocomplete="list"
+            aria-describedby={chips ? 'palette-understood' : undefined}
+            aria-label={t('palette.label')}
+            aria-busy={busy}
+            placeholder={t('palette.placeholder')}
+            value={query}
+            maxLength={200}
+            autoComplete="off"
+            spellCheck={false}
+            enterKeyHint="go"
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActive(0);
+              setHelp(false);
+            }}
+          />
+          <button type="button" className="icon-button quiet" aria-label={t('common.close')} title="Esc"
+            onClick={() => onClose()}>
+            <X size={18} />
+          </button>
+        </div>
+        {chips}
+        <div className="palette-body" ref={list}>
+          <div id="palette-list" role="listbox" aria-label={t('palette.results')}
+            // The input keeps the focus while rows are clicked.
+            onMouseDown={(event) => event.preventDefault()}>
+            {groups.map((group) => (
+              <div role="group" aria-label={t(`palette.${group.name}`)} key={group.name}>
+                <div className="palette-group" aria-hidden="true">{t(`palette.${group.name}`)}</div>
+                {group.rows.map(({ row, at }) => (
+                  <div
+                    role="option"
+                    id={'palette-row-' + at}
+                    key={row.key}
+                    className="palette-row"
+                    data-kind={row.group}
+                    aria-selected={at === selected}
+                    aria-disabled={row.disabled || undefined}
+                    onPointerMove={() => at !== selected && setActive(at)}
+                    onClick={() => !row.disabled && row.run()}
+                  >
+                    <span className="palette-icon">{row.icon}</span>
+                    <span className="palette-text">
+                      <span className="palette-title">{row.title}</span>
+                      {row.detail && <small>{row.detail}</small>}
+                    </span>
+                    {row.side}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+          {showHelp && (
+            <dl className="palette-help">
+              {shortcuts.map(([keys, label]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{keys.map((key) => <kbd key={key}>{key}</kbd>)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {!text && !help && <p className="palette-example">{t('palette.example')}</p>}
+        </div>
+        <div className="palette-foot" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> {t('palette.select')}</span>
+          <span><kbd>Enter</kbd> {t('palette.run')}</span>
+          <span><kbd>Shift</kbd><kbd>Enter</kbd> {t('palette.note')}</span>
+          <span><kbd>Esc</kbd> {t('common.close')}</span>
+        </div>
+        <p className="visually-hidden" role="status">
+          {text ? hits.length ? t('palette.count', { count: hits.length }) : t('palette.nothing') : ''}
+        </p>
+      </section>
+    </div>
+  );
+}

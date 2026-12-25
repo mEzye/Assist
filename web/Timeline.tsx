@@ -6,8 +6,9 @@ import {
   ChevronRight,
   LocateFixed,
   Plus,
+  Repeat,
 } from 'lucide-react';
-import type { PointerEvent } from 'react';
+import type { CSSProperties, PointerEvent } from 'react';
 import {
   clockText,
   dateKey,
@@ -17,35 +18,59 @@ import {
   taskWidth,
   TIMELINE_SCALE as SCALE,
 } from './model';
-import type { Task } from './model';
+import type { Board, Task } from './model';
+import { overlapStacks, overlapsOn } from '../shared/overlaps';
+import { HOME_BOARD } from '../shared/homeBoard';
+import { overlapItem } from './overlapText';
+import { expandTasks } from '../shared/recurrence';
 import type { TileRect } from './tiles';
 import { WidgetCollapseStrip } from './WidgetCollapseStrip';
 import { useLang, useT } from './i18n';
 
+// The height of a lane, and how far each next card of a folded stack sticks out. The CSS gets both.
+const LANE = 65;
+const LAYER = 19;
 const HOURS = Array.from({ length: 24 }, (_, index) => index);
+// Two occurrences of one task can share a day, so the id alone is not a key.
+const itemKey = (task: Task) => task.id + ':' + (task.occurrence ?? '');
 
 export function Timeline({
   date,
   setDate,
   tasks,
+  allTasks,
+  boards,
+  showBoards = false,
   onAdd,
+  onCreate,
   onEdit,
   onToggle,
   onMove,
   onCollapse,
   focusMinute,
+  reveal,
+  onRevealed,
   compact = false,
   tile,
 }: {
   date: string;
   setDate: (date: string) => void;
   tasks: Task[];
+  /** Every board's tasks: overlaps are marked across boards. */
+  allTasks: Task[];
+  boards: Board[];
+  /** Label each card with its board. */
+  showBoards?: boolean;
   onAdd: () => void;
+  onCreate: (start: number, end: number) => void;
   onEdit: (task: Task) => void;
   onToggle: (task: Task) => void;
   onMove: (task: Task, date: string, start: number, end: number | null) => void;
   onCollapse?: () => void;
   focusMinute?: { minute: number };
+  /** Asks to unfold the stack with this task. */
+  reveal?: { date: string; id: string };
+  onRevealed?: () => void;
   compact?: boolean;
   tile?: TileRect;
 }) {
@@ -73,6 +98,11 @@ export function Timeline({
     scrollLeft: number;
   } | null>(null);
   const suppressClick = useRef(false);
+  const press = useRef<{ x: number; y: number } | null>(null);
+  // The unfolded stack, known by the keys of its cards so that it survives an edit of one of them.
+  const [opened, setOpened] = useState<{ date: string; keys: string[] }>();
+  const places = useRef({ date, keys: new Map<string, number>() });
+  const [ghost, setGhost] = useState<{ start: number; lane: number } | null>(null);
   const programmatic = useRef(0);
   const [now, setNow] = useState(() => new Date());
   const [follow, setFollow] = useState(true);
@@ -85,10 +115,8 @@ export function Timeline({
   const minutes =
     now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
   const today = dateKey();
-  const { entries, count } = lanesFor(
-    tasks.filter((task) => task.date === date),
-  );
-  const withoutTime = tasks.filter(
+  const shown = expandTasks(tasks, date);
+  const withoutTime = shown.filter(
     (task) => task.date === date && task.start === null,
   );
   const importedDateOnly = withoutTime.filter((task) => task.googleId);
@@ -97,7 +125,55 @@ export function Timeline({
     ...(allDay.length || !importedDateOnly.length ? [{ label: t('timeline.allDay'), items: allDay }] : []),
     ...(importedDateOnly.length ? [{ label: t('timeline.noTime'), items: importedDateOnly }] : []),
   ];
-  const backlog = tasks.filter((task) => task.date === null);
+  const backlog = shown.filter((task) => task.date === null && !task.done);
+  const everything = expandTasks(allTasks, date);
+  const dayTasks = shown.filter((task) => task.date === date && task.start !== null);
+  const ownKeys = new Set(dayTasks.map(itemKey));
+  const own = (task: Task) => ownKeys.has(itemKey(task));
+  // A stack needs a card of this board; its other cards may come from any board.
+  const stacks = overlapStacks(everything.filter((task) => task.date === date))
+    .filter((stack) => stack.some(own))
+    .map((stack) => showBoards ? stack : [...stack.filter(own), ...stack.filter((task) => !own(task))]);
+  const stackedKeys = new Set(stacks.flat().map(itemKey));
+  const blocks = lanesFor(
+    dayTasks.filter((task) => !stackedKeys.has(itemKey(task))),
+    // A folded stack reserves the lanes its layers reach into.
+    stacks.map((cards) => ({ cards, rows: Math.ceil((52 + (cards.length - 1) * LAYER) / LANE) })),
+  );
+  const open = opened?.date === date
+    ? blocks.find(({ cards }) => cards.length > 1 && cards.some((task) => opened.keys.includes(itemKey(task))))
+    : undefined;
+  const openKeys = new Set(open?.cards.map(itemKey));
+  // The lanes under an unfolded stack move down to make room for it.
+  const extra = open ? open.cards.length - open.rows : 0;
+  let count = 2;
+  const entries = blocks.flatMap((block) => {
+    const lane = open && block.lane >= open.lane + open.rows ? block.lane + extra : block.lane;
+    count = Math.max(count, lane + (block === open ? block.cards.length : block.rows));
+    return block.cards.map((task, layer) => ({ task, lane, layer, size: block.cards.length }));
+  }).sort((a, b) => a.task.start! - b.task.start! || itemKey(a.task).localeCompare(itemKey(b.task)));
+  // A card keeps its first place in the DOM and its colour for as long as the day is shown:
+  // a moved element would jump instead of sliding, and its neighbours would change colour.
+  if (places.current.date !== date) places.current = { date, keys: new Map() };
+  const placeOf = (task: Task) => {
+    const { keys } = places.current;
+    const key = itemKey(task);
+    if (!keys.has(key)) keys.set(key, keys.size);
+    return keys.get(key)!;
+  };
+  const cards = entries.map((entry) => ({ ...entry, place: placeOf(entry.task) }))
+    .sort((a, b) => a.place - b.place);
+  const boardOf = (task: Task) =>
+    (showBoards || stackedKeys.has(itemKey(task))) && task.boardId !== HOME_BOARD ? boards.find((board) => board.id === task.boardId) : undefined;
+  const boardTag = (task: Task) => {
+    const board = boardOf(task);
+    return board && (
+      <span className="board-tag" style={{ '--board-color': board.color } as CSSProperties}>{board.title}</span>
+    );
+  };
+
+  const repeatMark = (task: Task, size: number) =>
+    task.repeat && <Repeat size={size} className="repeat-mark" aria-label={t('repeat.mark')} />;
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -124,6 +200,44 @@ export function Timeline({
     setFollow(false);
     center(focusMinute.minute);
   }, [focusMinute]);
+
+  // A day change folds the stack, and so does the end of its overlap.
+  useEffect(() => {
+    if (opened && !open) setOpened(undefined);
+  }, [opened, open === undefined]);
+
+  // After the effect above, so a request that comes with a day change wins.
+  useEffect(() => {
+    if (!reveal) return;
+    const stack = stacks.find((cards) => cards.some((task) => task.id === reveal.id));
+    if (stack) setOpened({ date: reveal.date, keys: stack.map(itemKey) });
+    // Once the cards have slid into place.
+    window.setTimeout(() => viewport.current
+      ?.querySelector(`.time-task[data-task="${CSS.escape(reveal.id)}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 320);
+    onRevealed?.();
+  }, [reveal]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outsideDialog = (target: EventTarget | null) =>
+      !(target as Element).closest?.('.overlay, [role="dialog"]');
+    // Clicks on the time scale are handled there, so that panning it keeps the stack open.
+    const click = (event: MouseEvent) => {
+      if (outsideDialog(event.target) && !(event.target as Element).closest?.('.timeline-view, .toast'))
+        setOpened(undefined);
+    };
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape' && outsideDialog(event.target) && !document.querySelector('[role="dialog"]'))
+        setOpened(undefined);
+    };
+    document.addEventListener('click', click);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('click', click);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open !== undefined]);
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>, task: Task) {
     if (event.button !== 0 || compact || drag.current) return;
@@ -198,12 +312,31 @@ export function Timeline({
       onLostPointerCapture: cancelDrag,
       onPointerUp: pointerUp,
       onClick: () => {
-        if (!suppressClick.current) {
-          setFollow(false);
-          onEdit(task);
+        if (suppressClick.current) return;
+        setFollow(false);
+        // A card of a folded stack unfolds it first.
+        const stack = compact || openKeys.has(itemKey(task))
+          ? undefined
+          : stacks.find((cards) => cards.some((card) => itemKey(card) === itemKey(task)));
+        if (stack) {
+          setOpened({ date, keys: stack.map(itemKey) });
+          return;
         }
+        if (!openKeys.has(itemKey(task))) setOpened(undefined);
+        onEdit(task);
       },
     };
+  }
+
+  /** The hour-long slot, on a quarter hour, under the pointer; null over a task or off the track. */
+  function slotAt(event: { target: EventTarget; clientX: number; clientY: number }) {
+    if (!(event.target instanceof Element) || event.target.closest('button')) return null;
+    const track = viewport.current?.querySelector('.time-track')?.getBoundingClientRect();
+    if (!track || event.clientY < track.top + 40 || event.clientY > track.bottom || event.clientX < track.left)
+      return null;
+    const start = Math.min(1380, Math.round(((event.clientX - track.left) / SCALE - 7) / 15) * 15);
+    const lane = Math.min(count - 1, Math.max(0, Math.floor((event.clientY - track.top - 45) / LANE)));
+    return { start: Math.max(0, start), lane };
   }
 
   function stopPan(event: PointerEvent<HTMLDivElement>) {
@@ -213,7 +346,7 @@ export function Timeline({
   }
 
   return (
-    <section className="panel timeline" data-widget="timeline" aria-label={t('timeline.label')} style={tile}>
+    <section className="panel timeline" data-widget="timeline" data-day={date} aria-label={t('timeline.label')} style={tile}>
       {onCollapse && (
         <WidgetCollapseStrip label={t('timeline.collapse')} onCollapse={onCollapse} />
       )}
@@ -229,6 +362,8 @@ export function Timeline({
             <button
               className="icon-button"
               aria-label={t('timeline.previousDay')}
+              title={`${t('timeline.previousDay')} (←)`}
+              aria-keyshortcuts="ArrowLeft"
               onClick={() => setDate(moveDay(date, -1))}
             >
               <ChevronLeft size={17} />
@@ -236,6 +371,8 @@ export function Timeline({
             <button
               className="icon-button"
               aria-label={t('timeline.nextDay')}
+              title={`${t('timeline.nextDay')} (→)`}
+              aria-keyshortcuts="ArrowRight"
               onClick={() => setDate(moveDay(date, 1))}
             >
               <ChevronRight size={17} />
@@ -243,6 +380,8 @@ export function Timeline({
             <button
               className="button primary now-button"
               aria-label={t('timeline.nowAria')}
+              title={`${t('timeline.now')} (T)`}
+              aria-keyshortcuts="T"
               aria-pressed={follow && isToday}
               onClick={() => {
                 setDate(today);
@@ -255,6 +394,8 @@ export function Timeline({
             <button
               className="icon-button"
               aria-label={t('timeline.newTask')}
+              title={`${t('timeline.newTask')} (N)`}
+              aria-keyshortcuts="N"
               onClick={() => {
                 setFollow(false);
                 onAdd();
@@ -270,7 +411,7 @@ export function Timeline({
           <span className="section-label">{label}</span>
           <div className="day-items">
             {items.map((task) => (
-              <div className="day-task" key={task.id}>
+              <div className="day-task" key={itemKey(task)}>
                 <button
                   className={'checkbox' + (task.done ? ' checked' : '')}
                   aria-label={
@@ -285,6 +426,8 @@ export function Timeline({
                   {...taskPointerHandlers(task)}
                 >
                   {task.title}
+                  {repeatMark(task, 11)}
+                  {boardTag(task)}
                 </button>
               </div>
             ))}
@@ -299,16 +442,29 @@ export function Timeline({
         ref={viewport}
         tabIndex={compact ? undefined : 0}
         aria-label={t('timeline.scale')}
-        onPointerDown={(event) => {
-          if (
-            compact ||
-            event.pointerType === 'touch' ||
-            event.button !== 0 ||
-            !(event.target instanceof Element) ||
-            !event.target.closest('.time-track') ||
-            event.target.closest('button')
-          )
+        onClick={(event) => {
+          const down = press.current;
+          press.current = null;
+          if (compact || !down || Math.hypot(event.clientX - down.x, event.clientY - down.y) >= 5) return;
+          if (open) {
+            setOpened(undefined);
             return;
+          }
+          // Pointer capture retargets the click to the viewport, so look under the pointer.
+          const target = document.elementFromPoint(event.clientX, event.clientY);
+          const slot = target?.closest('.time-track') &&
+            slotAt({ target, clientX: event.clientX, clientY: event.clientY });
+          if (!slot) return;
+          setFollow(false);
+          setGhost(null);
+          onCreate(slot.start, Math.min(1439, slot.start + 60));
+        }}
+        onPointerLeave={() => setGhost(null)}
+        onPointerDown={(event) => {
+          const empty = event.button === 0 && event.target instanceof Element && !event.target.closest('button');
+          const onTrack = empty && Boolean((event.target as Element).closest('.time-track'));
+          press.current = empty ? { x: event.clientX, y: event.clientY } : null;
+          if (!onTrack || compact || event.pointerType === 'touch') return;
           pan.current = {
             pointerId: event.pointerId,
             startX: event.clientX,
@@ -318,11 +474,17 @@ export function Timeline({
         }}
         onPointerMove={(event) => {
           const active = pan.current;
+          if (!active && !compact && !open && event.pointerType === 'mouse' && !drag.current) {
+            const next = slotAt(event);
+            setGhost((old) => old?.start === next?.start && old?.lane === next?.lane ? old : next);
+          }
           if (!active || active.pointerId !== event.pointerId) return;
           const distance = event.clientX - active.startX;
           if (!panning && Math.abs(distance) < 5) return;
           setFollow(false);
           setPanning(true);
+          press.current = null;
+          setGhost(null);
           event.currentTarget.scrollLeft = active.scrollLeft - distance;
         }}
         onPointerUp={stopPan}
@@ -338,7 +500,10 @@ export function Timeline({
       >
         <div
           className="time-track"
-          style={{ width: 1440 * SCALE, height: 49 + count * 65 }}
+          style={{
+            width: 1440 * SCALE, height: 49 + count * LANE,
+            '--lane-step': LANE + 'px', '--layer-step': LAYER + 'px',
+          } as CSSProperties}
         >
           {HOURS.map((hour) => (
             <div
@@ -350,18 +515,36 @@ export function Timeline({
             </div>
           ))}
           {Array.from({ length: count }, (_, lane) => (
-            <div key={lane} className="lane" style={{ top: 45 + lane * 65 }} />
+            <div key={lane} className="lane" style={{ top: 45 + lane * LANE }} />
           ))}
-          {entries.map(({ task, lane }, index) => {
-            const start = dragging?.task.id === task.id ? dragging.start : task.start!;
+          {cards.map(({ task, lane, layer, size, place }) => {
+            const start = dragging && itemKey(dragging.task) === itemKey(task) ? dragging.start : task.start!;
             const point = task.end === null || task.end === task.start;
             const width = taskWidth(task);
+            const others = overlapsOn(task, everything);
+            const overlapText = others.length
+              ? t('overlap.with', { list: others.map((other) => overlapItem(other, boards)).join(', ') })
+              : '';
+            const board = boardOf(task);
+            const stacked = size > 1;
+            const unfolded = openKeys.has(itemKey(task));
             return (
               <button
-                key={task.id}
-                className={`time-task color-${index % 3} ${point ? 'point' : ''} ${task.done ? 'done' : ''}`}
-                style={{ left: start * SCALE, top: 52 + lane * 65, width }}
-                title={task.title}
+                key={itemKey(task)}
+                className={[
+                  'time-task color-' + place % 3, point && 'point', task.done && 'done',
+                  stacked && 'stacked', layer > 0 && 'under', unfolded && 'open',
+                ].filter(Boolean).join(' ')}
+                style={{
+                  left: start * SCALE, top: 52 + lane * LANE, width,
+                  ...(board && { '--board-color': board.color }),
+                  ...(stacked && { '--layer': layer, zIndex: size - layer + 1 }),
+                } as CSSProperties}
+                title={[task.title, board?.title, overlapText].filter(Boolean).join('\n')}
+                data-task={task.id}
+                data-start={task.start}
+                data-board={board ? true : undefined}
+                data-overlap={stacked && layer === 0 ? true : undefined}
                 {...taskPointerHandlers(task)}
               >
                 {point && (
@@ -369,11 +552,15 @@ export function Timeline({
                     {task.done ? <Check size={10} /> : <Bell size={10} />}
                   </span>
                 )}
+                {boardTag(task)}
                 <span className="time-task-title">{task.title}</span>
                 <span className="time-task-time">
                   {clockText(start)}
                   {!point && ' – ' + clockText(start + task.end! - task.start!)}
+                  {repeatMark(task, 10)}
                 </span>
+                {stacked && layer === 0 && <span className="overlap-count" aria-hidden="true">{size}</span>}
+                {others.length > 0 && <span className="visually-hidden">{overlapText}</span>}
               </button>
             );
           })}
@@ -386,6 +573,13 @@ export function Timeline({
               <span className="point-marker"><Bell size={10} /></span>
               <span className="time-task-title">{dragging.task.title}</span>
               <span className="time-task-time">{clockText(dragging.start)}</span>
+            </div>
+          )}
+          {ghost && !dragging && (
+            <div className="slot-ghost" aria-hidden="true"
+              style={{ left: ghost.start * SCALE, top: 52 + ghost.lane * LANE, width: 60 * SCALE - 3 }}>
+              <Plus size={12} />
+              {clockText(ghost.start)}
             </div>
           )}
           {isToday && (
@@ -401,15 +595,17 @@ export function Timeline({
       {!compact && backlog.length > 0 && (
         <div className="backlog">
           <span className="section-label">{t('timeline.noDate')}</span>
-          {backlog.map((task) => (
-            <button
-              className="button subtle schedule-source"
-              key={task.id}
-              {...taskPointerHandlers(task)}
-            >
-              {task.title}
-            </button>
-          ))}
+          <div className="day-items">
+            {backlog.map((task) => (
+              <div className="day-task" key={task.id}>
+                <button className="checkbox" aria-label={t('timeline.markDone')} onClick={() => onToggle(task)} />
+                <button className="schedule-source" {...taskPointerHandlers(task)}>
+                  {task.title}
+                  {boardTag(task)}
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </section>

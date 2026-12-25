@@ -1,34 +1,40 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import type { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
 import {
-  Bell,
   ArrowLeftRight,
   ChevronLeft,
   ChevronRight,
-  CircleHelp,
   Clock3,
   Columns2,
   FileText,
+  House,
   Layers3,
   LayoutGrid,
-  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Rows2,
+  Search,
   Settings2,
   SquarePen,
   Trash2,
   X,
 } from 'lucide-react';
+import { TaskForm } from './TaskForm';
+import { Modal } from './Modal';
+import { Popover } from './Popover';
+import { SettingsContent, widgetTitles } from './SettingsContent';
+import { useShortcuts } from './useShortcuts';
+import { deleteTask, saveTask } from './taskRequests';
+import { nextOccurrence } from '../shared/recurrence';
 import { Timeline } from './Timeline';
 import { animateNoteClose, noteExcerpt } from './notePresentation';
 import { useNoteAutosave } from './useNoteAutosave';
 import { ThemeToggle } from './ThemeToggle';
 import { LangToggle } from './LangToggle';
-import { useLang, useT, type StringKey } from './i18n';
+import { useLang, useT } from './i18n';
 import { AuthForm } from './AuthForm';
 import { animateBoardSwitch, isBoardSwitching, moveBoardScroll, startBoardScroll } from './boardTransition';
 import type { BoardDirection } from './boardTransition';
@@ -42,18 +48,25 @@ import {
   api,
   clockText,
   dateKey,
-  timeValue,
+  localDate,
 } from './model';
-import type { Board, Note, Session, Task, TaskDraft, Workspace } from './model';
+import type { Board, Note, Session, Task, Workspace } from './model';
 import { googleAuthMessages, type GoogleAuthResult } from '../shared/googleAuth';
 import { Loader } from './Loader';
 import './theme.css';
 import './style.css';
+import './overlaps.css';
+import './palette.css';
+import { CommandPalette, paletteKey } from './CommandPalette';
+import { dateLabel } from './dateLabel';
+import type { QuickTask } from '../shared/quickAdd';
+import { overlapItem } from './overlapText';
+import { newOverlaps } from '../shared/overlaps';
+import { HOME_BOARD } from '../shared/homeBoard';
 
 const boardColors = ['#2865f6', '#8a61e5', '#178668', '#e48749'];
 const NoteSheet = lazy(() => import('./NoteSheet').then((module) => ({ default: module.NoteSheet })));
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const widgetTitles = { timeline: 'widget.timeline', notes: 'widget.notes' } as const;
 const googleAuthKeys = { expired: 'google.expired', cancelled: 'google.cancelled', failed: 'google.failed' } as const;
 type DialogType = 'task' | 'board' | 'settings' | null;
 type SettingsSource = 'settings' | 'avatar' | 'other';
@@ -72,268 +85,6 @@ function widgetIdsIn(value: unknown): WidgetId[] {
   return Array.isArray(value) ? [...new Set(value.filter(isWidgetId))] : [];
 }
 
-function Modal({
-  title,
-  close,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  children: ReactNode;
-}) {
-  const t = useT();
-  return (
-    <div className="overlay" onClick={close}>
-      <section
-        className="modal panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') close();
-        }}
-      >
-        <div className="modal-head">
-          <h2>{title}</h2>
-          <button className="icon-button quiet" aria-label={t('common.close')} onClick={close}>
-            <X size={19} />
-          </button>
-        </div>
-        {children}
-      </section>
-    </div>
-  );
-}
-
-const popoverGap = 8;
-const popoverGutter = 16;
-
-// A dialog anchored under the button that opened it, aligned to the button's edge nearest the viewport
-// edge and clamped to the viewport. It scales in from the button; there is no scrim. A click outside,
-// Esc or a click on a trigger (the anchor, or `toggle`) dismisses it after the close animation.
-function Popover({
-  title,
-  anchor,
-  toggle,
-  close,
-  onClosing,
-  children,
-}: {
-  title: string;
-  anchor: HTMLElement;
-  toggle?: HTMLElement | null;
-  close: () => void;
-  onClosing: () => void;
-  children: ReactNode;
-}) {
-  const panel = useRef<HTMLElement>(null);
-  const [place, setPlace] = useState<CSSProperties>();
-  const [closing, setClosing] = useState(false);
-  const dismiss = useCallback(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) close();
-    else {
-      setClosing(true);
-      onClosing();
-    }
-  }, [close, onClosing]);
-
-  useLayoutEffect(() => {
-    function position() {
-      const node = panel.current;
-      if (!node) return;
-      const rect = anchor.getBoundingClientRect();
-      const width = node.offsetWidth;
-      const preferred = rect.left + rect.width / 2 > innerWidth / 2 ? rect.right - width : rect.left;
-      const left = Math.max(popoverGutter, Math.min(preferred, innerWidth - popoverGutter - width));
-      const top = rect.bottom + popoverGap;
-      setPlace({
-        left,
-        top,
-        maxHeight: innerHeight - top - popoverGutter,
-        transformOrigin: `${rect.left + rect.width / 2 - left}px ${(rect.top + rect.bottom) / 2 - top}px`,
-      });
-    }
-    position();
-    addEventListener('resize', position);
-    return () => removeEventListener('resize', position);
-  }, [anchor]);
-
-  useEffect(() => {
-    const node = panel.current;
-    node?.focus({ preventScroll: true });
-    const triggers = toggle ? [anchor, toggle] : [anchor];
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!node?.contains(target) && !triggers.some((trigger) => trigger.contains(target))) dismiss();
-    };
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') dismiss();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    for (const trigger of triggers) trigger.addEventListener('click', dismiss);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-      for (const trigger of triggers) trigger.removeEventListener('click', dismiss);
-      const active = document.activeElement;
-      if (!active || active === document.body || node?.contains(active)) anchor.focus({ preventScroll: true });
-    };
-  }, [anchor, toggle, dismiss]);
-
-  return (
-    <section
-      ref={panel}
-      className="modal panel popover"
-      role="dialog"
-      aria-label={title}
-      tabIndex={-1}
-      data-closing={closing || undefined}
-      style={place ?? { visibility: 'hidden' }}
-      onAnimationEnd={(event) => closing && event.target === event.currentTarget && close()}
-    >
-      <div className="modal-head">
-        <h2>{title}</h2>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function TaskForm({
-  boardId,
-  date,
-  task,
-  remindersAvailable,
-  save,
-  remove,
-}: {
-  boardId: string;
-  date: string;
-  task: Task | null;
-  remindersAvailable: boolean;
-  save: (draft: TaskDraft) => void;
-  remove: () => void;
-}) {
-  const t = useT();
-  const [kind, setKind] = useState(
-    task?.start == null ? 'day' : task.end === null ? 'point' : 'range',
-  );
-  const [error, setError] = useState<StringKey | ''>('');
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const day = String(values.get('date') || '') || null;
-    const start =
-      kind === 'day' ? null : timeValue(String(values.get('start')));
-    const end = kind === 'range' ? timeValue(String(values.get('end'))) : null;
-    if (!day && start !== null)
-      return setError('task.errorDateRequired');
-    if (start !== null && end !== null && end <= start)
-      return setError('task.errorEndBeforeStart');
-    const title = String(values.get('title')).trim();
-    if (!title) return setError('task.errorTitleRequired');
-    save({
-      boardId,
-      title,
-      date: day,
-      start,
-      end,
-      done: values.has('done'),
-      remind: Boolean(
-        start !== null && (remindersAvailable ? values.has('remind') : task?.remind),
-      ),
-    });
-  }
-  return (
-    <form className="form" onSubmit={submit}>
-      <label>
-        {t('task.name')}
-        <input
-          name="title"
-          defaultValue={task?.title}
-          maxLength={200}
-          required
-          autoFocus
-        />
-      </label>
-      <div className="form-row">
-        <label>
-          {t('task.date')}
-          <input
-            name="date"
-            type="date"
-            defaultValue={task ? task.date || '' : date}
-          />
-        </label>
-        <label>
-          {t('task.time')}
-          <select
-            value={kind}
-            onChange={(event) => setKind(event.target.value)}
-          >
-            <option value="day">{task?.googleId ? t('task.noTime') : t('task.allDay')}</option>
-            <option value="range">{t('task.range')}</option>
-            <option value="point">{t('task.point')}</option>
-          </select>
-        </label>
-      </div>
-      {kind !== 'day' && (
-        <div className="form-row">
-          <label>
-            {kind === 'point' ? t('task.time') : t('task.start')}
-            <input
-              name="start"
-              type="time"
-              required
-              defaultValue={clockText(task?.start ?? 540)}
-            />
-          </label>
-          {kind === 'range' && (
-            <label>
-              {t('task.end')}
-              <input
-                name="end"
-                type="time"
-                required
-                defaultValue={clockText(task?.end ?? 600)}
-              />
-            </label>
-          )}
-        </div>
-      )}
-      {kind !== 'day' && remindersAvailable && (
-        <label className="check-label">
-          <input
-            name="remind"
-            type="checkbox"
-            defaultChecked={task?.remind ?? kind === 'point'}
-          />{' '}
-          {t('task.reminder')}
-        </label>
-      )}
-      {task && (
-        <label className="check-label">
-          <input type="checkbox" name="done" defaultChecked={task.done} />{' '}
-          {t('task.done')}
-        </label>
-      )}
-      {error && <p className="form-error">{t(error)}</p>}
-      <div className="modal-actions">
-        {task && (
-          <button type="button" className="button danger" onClick={remove}>
-            {t('common.delete')}
-          </button>
-        )}
-        <button className="button primary" type="submit">
-          {task ? t('common.save') : t('task.add')}
-        </button>
-      </div>
-    </form>
-  );
-}
-
 function App() {
   const lang = useLang();
   const t = useT();
@@ -347,7 +98,9 @@ function App() {
   const [date, setDate] = useState(dateKey);
   const [selectedNote, setSelectedNote] = useState<Note>();
   const [noteBusy, setNoteBusy] = useState(false);
-  const noteAutosave = useNoteAutosave((saved) => {
+  const noteAutosave = useNoteAutosave((saved, previous) => {
+    // Checkbox lines are tasks: show what the save changed without waiting for the poll.
+    if (/\^t-/.test(saved.body + previous.body)) refresh().catch(report);
     setWorkspace((current) => {
       if (!current) return current;
       const previous = current.notes.find((item) => item.id === saved.id);
@@ -370,7 +123,19 @@ function App() {
   // The gear also reads as open (an x) when the popover was opened from the empty-board button.
   const gearOpen = settingsOpen !== undefined && settingsOpen !== 'avatar';
   const [task, setTask] = useState<Task | null>(null);
+  const [slot, setSlot] = useState<{ start: number; end: number }>();
+  // The "Show" button of the toast with this text goes to that overlap.
+  const [overlapAt, setOverlapAt] = useState<{
+    text: string; date: string; id: string; start: number; boardIds: string[];
+  }>();
+  const [reveal, setReveal] = useState<{ date: string; id: string }>();
+  const latestTasks = useRef<Task[]>([]);
+  latestTasks.current = workspace?.tasks ?? [];
+  // Tasks dropped in a new place that the server has not confirmed yet.
+  const taskMoves = useRef(new Map<string, Task>());
   const [message, setMessage] = useState('');
+  const [palette, setPalette] = useState<{ help: boolean }>();
+  const paletteReturn = useRef<HTMLElement | null>(null);
   const [preview, setPreview] = useState<WidgetId>();
   const [boardsOpen, setBoardsOpen] = useState<'edge' | 'manual'>();
   const [widgetMenu, setWidgetMenu] = useState<WidgetMenu>();
@@ -453,6 +218,7 @@ function App() {
     const result = await api<Workspace>('/workspace');
     setWorkspace((current) => ({
       ...result,
+      tasks: result.tasks.map((task) => taskMoves.current.get(task.id) ?? task),
       notes: result.notes.map((note) => {
         const previous = current?.notes.find((item) => item.id === note.id);
         return previous && (previous.revision ?? 0) > (note.revision ?? 0) ? previous : note;
@@ -565,13 +331,16 @@ function App() {
     }
   }
 
-  const board = workspace?.boards.find((item) => item.id === boardId);
+  // Home is named in the reader's language, not by its stored title.
+  const boards = workspace?.boards.map((item) =>
+    item.id === HOME_BOARD ? { ...item, title: t('home.name') } : item) ?? [];
+  const board = boards.find((item) => item.id === boardId);
   const visibleBoard = boardPreviewId
-    ? workspace?.boards.find((item) => item.id === boardPreviewId)
+    ? boards.find((item) => item.id === boardPreviewId)
     : board;
   const notes =
-    workspace?.notes.filter((item) => allNotes || item.boardId === visibleBoardId) ??
-    [];
+    workspace?.notes.filter((item) =>
+      allNotes || visibleBoardId === HOME_BOARD || item.boardId === visibleBoardId) ?? [];
   const syncedNote = workspace?.notes.find((item) => item.id === selectedNote?.id);
   const activeDraft = selectedNote && noteAutosave.drafts.get(selectedNote.id);
   const activeNote = activeDraft?.note ?? syncedNote ?? selectedNote;
@@ -593,12 +362,77 @@ function App() {
   function selectBoard(id: string, direction?: BoardDirection) {
     animateBoardSwitch(boardSurface.current, id === boardId ? undefined : direction, () => commitBoard(id));
   }
+  /**
+   * Call after a task was created or moved: says what it now overlaps.
+   * `previous` is the stored task before the change, `day` the day a repeating task is checked first.
+   */
+  function announceOverlaps(saved: Task, previous: Task | null = null, day = date) {
+    const tasks = [...latestTasks.current.filter((item) => item.id !== saved.id), saved];
+    const found = newOverlaps(saved, previous, tasks, day);
+    if (!found.length) return false;
+    const shown = found.find((overlap) => overlap.date === date) ?? found[0];
+    const text = [
+      t('overlap.notice', { title: shown.other.title }),
+      found.length > 1 ? ` +${found.length - 1}` : '',
+      shown.date === date ? '' : `, ${dateLabel(shown.date)}`,
+    ].join('');
+    setOverlapAt({
+      text, date: shown.date, id: saved.id, start: shown.task.start!, boardIds: [saved.boardId, shown.other.boardId],
+    });
+    setMessage(text);
+    return true;
+  }
+  function showOverlap() {
+    if (!overlapAt) return;
+    setMessage('');
+    setDate(overlapAt.date);
+    setFocusMinute({ minute: overlapAt.start });
+    setReveal({ date: overlapAt.date, id: overlapAt.id });
+    // A board with neither of the two tasks has nothing to show.
+    if (boardId !== HOME_BOARD && !overlapAt.boardIds.includes(boardId)) commitBoard(overlapAt.boardIds[0]);
+    if (collapsed.includes('timeline')) setCollapsed('timeline', false);
+  }
+  /** Shows the task in its new place at once, so it does not jump back while the server saves it. */
+  function moveTask(item: Task, day: string, start: number, end: number | null) {
+    const previous = workspace?.tasks.find((task) => task.id === item.id) ?? item;
+    const key = item.occurrence;
+    const change = { ...(item.date === day ? {} : { date: day }), start, end };
+    const moved: Task = key
+      ? { ...previous, changes: { ...previous.changes, [key]: { ...previous.changes?.[key], ...change } } }
+      : { ...previous, ...change };
+    const show = (next: Task) => setWorkspace((current) => current && {
+      ...current,
+      tasks: current.tasks.map((task) => task.id === next.id ? next : task),
+    });
+    // The answer to an older move must not undo a newer one.
+    const settle = (next: Task) => {
+      if (taskMoves.current.get(item.id) !== moved) return;
+      taskMoves.current.delete(item.id);
+      show(next);
+    };
+    taskMoves.current.set(item.id, moved);
+    show(moved);
+    api<Task>('/tasks/' + item.id, 'PATCH', { ...change, occurrence: key }).then((saved) => {
+      settle(saved);
+      announceOverlaps(saved, previous, day);
+      if (saved.noteId) return refresh();
+    }).catch((error) => {
+      settle(previous);
+      report(error);
+    });
+  }
+  function createAt(start: number, end: number) {
+    if (dialog || boardsOpen || widgetMenu) return;
+    editTask(null);
+    setSlot({ start, end });
+  }
   function editTask(value: Task | null) {
+    setSlot(undefined);
     setTask(value);
     setDialog('task');
   }
   function toggleTask(value: Task) {
-    void act(() => api('/tasks/' + value.id, 'PATCH', { done: !value.done }));
+    void act(() => api('/tasks/' + value.id, 'PATCH', { done: !value.done, occurrence: value.occurrence }));
   }
   function changeBoardLayout(
     change: (layout: BoardLayout) => BoardLayout,
@@ -781,22 +615,40 @@ function App() {
     if (noteRequest.current === id) noteRequest.current = undefined;
     if (noteSelection.current === id) setNoteBusy(false);
   }
-  async function newNote() {
+  async function createNote(title: string, target: string) {
     const id = beginNoteRequest();
-    if (id === undefined) return;
+    if (id === undefined) return false;
     try {
-      const note = await api<Note>('/notes', 'POST', {
-        boardId,
-        title: t('notes.newTitle'),
-        body: '',
-      });
-      if (id === noteSelection.current) showNote(note);
+      const note = await api<Note>('/notes', 'POST', { boardId: target, title, body: '' });
+      setWorkspace((current) => current && { ...current, notes: [...current.notes, note] });
+      if (id === noteSelection.current) openNote(note);
       await refresh();
+      return true;
     } catch (error) {
       report(error);
+      return false;
     } finally {
       endNoteRequest(id);
     }
+  }
+  const newNote = () => void createNote(t('notes.newTitle'), boardId);
+  /** Shows a note of any board: goes to its board and brings the notes tile back. */
+  function openNote(note: Note) {
+    // Home already shows every note, so opening one does not leave it.
+    const targetId = boardId === HOME_BOARD ? HOME_BOARD : note.boardId;
+    const target = workspace?.boards.find((item) => item.id === targetId);
+    if (!target) return;
+    if (targetId !== boardId) selectBoard(targetId);
+    else if (selectedNote && selectedNote.id !== note.id) leaveNote();
+    showNote(note);
+    const hidden = [target.layout?.collapsed, target.layout?.removedWidgets];
+    if (hidden.some((value) => widgetIdsIn(value).includes('notes')))
+      changeBoardLayout((layout) => ({
+        ...layout,
+        collapsed: widgetIdsIn(layout.collapsed).filter((item) => item !== 'notes'),
+        removedWidgets: widgetIdsIn(layout.removedWidgets).filter((item) => item !== 'notes'),
+      }), undefined, undefined, false, target);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.widget-grid .notes-back')?.focus());
   }
   async function writeNote(action: 'copy' | 'delete') {
     const note = activeNote;
@@ -826,9 +678,13 @@ function App() {
     }
   }
   function focusTask(linked: Task) {
-    const target = workspace?.boards.find((item) => item.id === linked.boardId);
+    // Home already shows every task, so a link does not leave it.
+    const targetId = boardId === HOME_BOARD ? HOME_BOARD : linked.boardId;
+    const target = workspace?.boards.find((item) => item.id === targetId);
     if (!target) return;
-    selectBoard(linked.boardId);
+    selectBoard(targetId);
+    // A repeating task is shown at its next occurrence.
+    if (linked.repeat) linked = nextOccurrence(linked, dateKey()) ?? linked;
     if (widgetIdsIn(target.layout?.removedWidgets).includes('timeline')) {
       editTask(linked);
       return;
@@ -841,6 +697,80 @@ function App() {
         collapsed: Array.isArray(layout.collapsed) ? layout.collapsed.filter((item) => item !== 'timeline') : [],
       }), undefined, undefined, false, target);
   }
+  function openPalette(help = false) {
+    paletteReturn.current = document.activeElement as HTMLElement | null;
+    setBoardsOpen(undefined);
+    setWidgetMenu(undefined);
+    setPreview(undefined);
+    setDialog(null);
+    setPalette({ help });
+  }
+  function closePalette(restoreFocus = true) {
+    setPalette(undefined);
+    if (restoreFocus) paletteReturn.current?.focus({ preventScroll: true });
+  }
+  /** A task found by search: its day on the timeline; one without a day opens instead. */
+  function jumpToTask(found: Task) {
+    focusTask(found);
+    if (!found.date && !found.repeat) editTask(found);
+    else requestAnimationFrame(() => document
+      .querySelector<HTMLElement>(`.widget-grid [data-task="${CSS.escape(found.id)}"]`)
+      ?.focus({ preventScroll: true }));
+  }
+  function switchBoard(id: string) {
+    const index = boards.findIndex((item) => item.id === id);
+    if (index < 0) return;
+    setBoardsOpen(undefined);
+    selectBoard(id, index > boards.findIndex((item) => item.id === boardId) ? 'next' : 'previous');
+  }
+  /** The same as the "Now" button, also when the timeline is collapsed. */
+  function goToNow() {
+    if (collapsed.includes('timeline')) setCollapsed('timeline', false);
+    setDate(dateKey());
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.widget-grid > .timeline .now-button')?.click());
+  }
+  async function quickTask(quick: QuickTask) {
+    try {
+      const saved = await saveTask(null, null, {
+        boardId: quick.boardId ?? boardId,
+        title: quick.title,
+        date: quick.date,
+        start: quick.start,
+        end: quick.end,
+        done: false,
+        // As the form does: a point in time reminds by default.
+        remind: Boolean(quick.start !== null && quick.end === null && canUsePush && pushActive),
+        repeat: null,
+      });
+      setWorkspace((current) => current && {
+        ...current, tasks: [...current.tasks.filter((item) => item.id !== saved.id), saved],
+      });
+      closePalette();
+      if (!announceOverlaps(saved, null, saved.date ?? date)) {
+        const time = saved.start === null ? '' : clockText(saved.start) + (saved.end === null ? '' : '–' + clockText(saved.end));
+        setMessage(t('palette.added', {
+          title: saved.title,
+          when: [saved.date ? dateLabel(saved.date) : t('palette.noDate'), time].filter(Boolean).join(' '),
+        }));
+      }
+      void refresh().catch(report);
+      return true;
+    } catch (error) {
+      report(error);
+      return false;
+    }
+  }
+  useShortcuts({
+    active: Boolean(session?.user && workspace && !palette && !boardPreviewId),
+    date,
+    setDate,
+    boards,
+    openPalette,
+    newTask: () => editTask(null),
+    newNote,
+    goToNow,
+    switchBoard,
+  });
   async function enablePush() {
     if (!canUsePush || !session?.pushKey)
       return report(t('notifications.unavailable'));
@@ -873,23 +803,20 @@ function App() {
         date={day}
         setDate={setDate}
         tasks={
-          workspace?.tasks.filter((item) => item.boardId === widgetBoardId) ||
+          workspace?.tasks.filter((item) => widgetBoardId === HOME_BOARD || item.boardId === widgetBoardId) ||
           []
         }
+        allTasks={workspace?.tasks ?? []}
+        boards={boards}
+        showBoards={widgetBoardId === HOME_BOARD}
+        onCreate={createAt}
         focusMinute={compact ? undefined : focusMinute}
+        reveal={compact ? undefined : reveal}
+        onRevealed={() => setReveal(undefined)}
         onAdd={() => editTask(null)}
         onEdit={editTask}
         onToggle={toggleTask}
-        onMove={(item, day, start, end) => {
-          void api<Task>('/tasks/' + item.id, 'PATCH', {
-            ...(item.date === day ? {} : { date: day }), start, end,
-          }).then((saved) => {
-            setWorkspace((current) => current && {
-              ...current,
-              tasks: current.tasks.map((task) => task.id === saved.id ? saved : task),
-            });
-          }).catch(report);
-        }}
+        onMove={moveTask}
         onCollapse={compact ? undefined : () => setCollapsed('timeline', true)}
         compact={compact}
         tile={tile}
@@ -915,7 +842,7 @@ function App() {
             <div className="panel-title">
               <div>
                 <h2>{t('widget.notes')}</h2>
-                <p>{allNotes ? t('notes.allBoards') : t('notes.currentBoard')}</p>
+                <p>{allNotes || visibleBoardId === HOME_BOARD ? t('notes.allBoards') : t('notes.currentBoard')}</p>
               </div>
             </div>
           )}
@@ -929,6 +856,8 @@ function App() {
                 className="icon-button"
                 onClick={newNote}
                 aria-label={t('notes.create')}
+                title={`${t('notes.create')} (M)`}
+                aria-keyshortcuts="M"
                 disabled={noteBusy}
               >
                 <Plus size={19} />
@@ -951,6 +880,7 @@ function App() {
               onCopy={() => void writeNote('copy')}
               onDelete={() => void writeNote('delete')}
               onTask={focusTask}
+              onEditTask={editTask}
               renderTimeline={(day, id) => timeline(day === 'today' ? dateKey() : day, true, id)}
             />
             </Suspense>
@@ -965,6 +895,13 @@ function App() {
                     <span className="note-row-text">
                     <strong>{draft?.title || item.title}</strong>
                       {excerpt && <small>{excerpt}</small>}
+                      {visibleBoardId === HOME_BOARD && item.boardId !== HOME_BOARD && (
+                        <span className="board-tag" style={{
+                          '--board-color': boards.find((entry) => entry.id === item.boardId)?.color,
+                        } as CSSProperties}>
+                          {boards.find((entry) => entry.id === item.boardId)?.title}
+                        </span>
+                      )}
                     </span>
                     <ChevronRight size={15} className="note-row-arrow" />
                   </button>
@@ -979,7 +916,7 @@ function App() {
               ))}
             </div>
           )}
-          {!compact && !note && (
+          {!compact && !note && visibleBoardId !== HOME_BOARD && (
             <button
               className="notes-footer"
               onClick={() => setAllNotes(!allNotes)}
@@ -1027,11 +964,21 @@ function App() {
               aria-label={board ? t('board.current', { name: board.title }) : t('board.boards')}
               onClick={() => setBoardsOpen(boardsOpen ? undefined : 'manual')}
             >
-              <LayoutGrid size={14} />
+              {visibleBoardId === HOME_BOARD ? <House size={14} /> : <LayoutGrid size={14} />}
               <span>{visibleBoard?.title ?? t('board.workspace')}</span>
             </button>
           </h1>
           <div className="workspace-actions">
+            <button
+              type="button"
+              className="icon-button top-search"
+              aria-label={t('palette.open')}
+              title={`${t('palette.open')} (${paletteKey})`}
+              aria-keyshortcuts="Control+K Meta+K /"
+              onClick={() => openPalette()}
+            >
+              <Search size={18} />
+            </button>
             <LangToggle />
             <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
             <button
@@ -1252,10 +1199,12 @@ function App() {
         <div className="board-options" id="board-options" hidden={!boardsOpen}>
           <div className="board-scroll">
             <span className="board-indicator" aria-hidden="true" />
-            {workspace?.boards.map((item, index) => (
+            {workspace && boards.map((item, index) => (
               <button
                 key={item.id}
                 aria-current={item.id === boardId || undefined}
+                title={index < 9 ? `${item.title} (${index + 1})` : undefined}
+                aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
                 onClick={() => {
                   const current = workspace.boards.findIndex((candidate) => candidate.id === boardId);
                   selectBoard(item.id, index > current ? 'next' : 'previous');
@@ -1263,7 +1212,9 @@ function App() {
                   if (boardsOpen === 'manual') boardTrigger.current?.focus();
                 }}
               >
-                <span style={{ background: item.color, '--dot': item.color } as CSSProperties} /> {item.title}
+                {item.id === HOME_BOARD
+                  ? <House size={14} />
+                  : <span style={{ background: item.color, '--dot': item.color } as CSSProperties} />} {item.title}
               </button>
             ))}
           </div>
@@ -1286,25 +1237,29 @@ function App() {
           close={() => setDialog(null)}
         >
           <TaskForm
-            key={task?.id ?? 'new'}
+            key={task ? task.id + ':' + (task.occurrence ?? '') : 'new'}
             task={task}
+            series={workspace?.tasks.find((item) => item.id === task?.id) ?? task}
             date={date}
             boardId={task?.boardId ?? boardId}
+            boards={boards}
+            slot={slot}
             remindersAvailable={canUsePush && pushActive}
-            save={(draft) => {
-              void act(() =>
-                api(
-                  task ? '/tasks/' + task.id : '/tasks',
-                  task ? 'PATCH' : 'POST',
-                  draft,
-                ),
-              ).then((ok) => {
-                if (ok) setDialog(null);
+            save={(draft, scope) => {
+              const series = workspace?.tasks.find((item) => item.id === task?.id) ?? task;
+              let saved: Task | undefined;
+              void act(async () => {
+                saved = await saveTask(series, task, draft, scope);
+              }).then((ok) => {
+                if (!ok) return;
+                setDialog(null);
+                if (saved) announceOverlaps(saved, series, draft.date ?? date);
               });
             }}
-            remove={() => {
-              if (task && confirm(t('task.confirmDelete')))
-                void act(() => api('/tasks/' + task.id, 'DELETE')).then(
+            remove={(scope) => {
+              // With a scope the form has already asked.
+              if (task && (scope || confirm(t('task.confirmDelete'))))
+                void act(() => deleteTask(task, scope)).then(
                   (ok) => {
                     if (ok) setDialog(null);
                   },
@@ -1325,7 +1280,8 @@ function App() {
                   title: String(values.get('title')).trim(),
                   color:
                     boardColors[
-                      (workspace?.boards.length ?? 0) % boardColors.length
+                      // Home does not take a colour from the rotation.
+                      Math.max(0, boards.length - 1) % boardColors.length
                     ],
                 });
                 selectBoard(created.id);
@@ -1353,115 +1309,51 @@ function App() {
           onClosing={() => setSettingsClosing(true)}
           close={() => setDialog(null)}
         >
-          <div className="integration">
-            <span className="tile-icon lavender">
-              <FileText size={17} />
-            </span>
-            <div>
-              <strong>Obsidian</strong>
-              <p>{t('settings.obsidianSync')}</p>
-            </div>
-            <button
-              className="button primary"
-              disabled={!board}
-              onClick={() => {
-                void api<{ code: string }>('/obsidian/pair', 'POST', {
-                  boardId,
-                })
-                  .then((result) => setPairCode(result.code))
-                  .catch(report);
-              }}
-            >
-              {t('settings.getCode')}
-            </button>
-          </div>
-          {pairCode && (
-            <p className="pair-code">
-              {t('settings.address')} <code>{location.origin}</code>
-              <br />
-              {t('settings.code')} <code>{pairCode}</code>
-            </p>
-          )}
-          {canUsePush && (
-            <div className="integration">
-              <span className="tile-icon mint">
-                <Bell size={17} />
-              </span>
-              <div>
-                <strong>{t('settings.notifications')}</strong>
-                <p>{t('settings.notificationsFor')}</p>
-              </div>
-              <button
-                className="button subtle"
-                disabled={pushActive}
-                onClick={enablePush}
-              >
-                {pushActive ? t('settings.enabled') : t('settings.enable')}
-              </button>
-            </div>
-          )}
-          {removedWidgets.length > 0 && (
-            <div className="integration">
-              <span className="tile-icon lavender">
-                <LayoutGrid size={17} />
-              </span>
-              <div><strong>{t('widget.add')}</strong></div>
-              <div className="tile-settings-actions">
-                {removedWidgets.map((id) => (
-                  <button type="button" className="button subtle" key={id}
-                    onClick={() => setWidgetRemoved(id, false, true)}>
-                    <Plus size={15} /> {t(widgetTitles[id])}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {removedWidgets.length === 0 && <div className="integration">
-            <span className="tile-icon lavender">
-              <LayoutGrid size={17} />
-            </span>
-            <div>
-              <strong>{t('settings.layout')}</strong>
-              <p>
-                {verticalTiles ? t('settings.vertical') : t('settings.horizontal')}
-              </p>
-            </div>
-            <div className="tile-settings-actions">
-              <button className="button subtle" disabled={!board} onClick={changeTileAxis}>
-                {t('settings.changeDirection')}
-              </button>
-              <button className="button subtle" disabled={!board} onClick={swapWidgets}>
-                {t('widget.swap')}
-              </button>
-            </div>
-          </div>}
-          <div className="integration">
-            <span className="tile-icon blue">
-              <CircleHelp size={17} />
-            </span>
-            <div>
-              <strong>{session.user.name}</strong>
-              <p>{session.user.email}</p>
-            </div>
-            <button
-              className="button subtle"
-              onClick={async () => {
-                try {
-                  await fetch('/auth/logout', { method: 'POST' });
-                  location.reload();
-                } catch (error) {
-                  report(error);
-                }
-              }}
-            >
-              <LogOut size={15} /> {t('settings.signOut')}
-            </button>
-          </div>
+          <SettingsContent
+            user={session.user}
+            board={board}
+            pairCode={pairCode}
+            onPairCode={setPairCode}
+            canUsePush={canUsePush}
+            pushActive={pushActive}
+            onEnablePush={enablePush}
+            removedWidgets={removedWidgets}
+            onAddWidget={(id) => setWidgetRemoved(id, false, true)}
+            verticalTiles={verticalTiles}
+            onChangeAxis={changeTileAxis}
+            onSwap={swapWidgets}
+            onError={report}
+          />
         </Popover>
       )}
+      {palette && workspace && (
+        <CommandPalette
+          boards={boards}
+          tasks={workspace.tasks}
+          notes={workspace.notes.map((item) => noteAutosave.drafts.get(item.id)?.note ?? item)}
+          boardId={boardId}
+          help={palette.help}
+          onClose={closePalette}
+          onTask={jumpToTask}
+          onNote={openNote}
+          onBoard={switchBoard}
+          onNewTask={() => editTask(null)}
+          onNewNote={newNote}
+          onToday={goToNow}
+          onCreateTask={quickTask}
+          onCreateNote={async (title, target) => {
+            const ok = await createNote(title, target);
+            if (ok) closePalette(false);
+            return ok;
+          }}
+        />
+      )}
       {message && (
-        <div className="toast" role="status">
-          {message}
+        <div className={'toast' + (overlapAt?.text === message ? ' overlap-toast' : '')} role="status">
+          <span>{message}</span>
+          {overlapAt?.text === message && (
+            <button className="button subtle" onClick={showOverlap}>{t('overlap.show')}</button>
+          )}
           <button
             className="icon-button quiet"
             aria-label={t('toast.close')}

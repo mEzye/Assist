@@ -28,8 +28,11 @@ export function readingBody(note: Note) {
     : note.body;
 }
 
+/** Task ids are link plumbing, not text to read. */
+export const withoutTaskIds = (body: string) => body.replace(/[ \t]+\^t-[a-z0-9]+[ \t]*$/gm, '');
+
 export function noteExcerpt(note: Note) {
-  return readingBody(note).split(/\r?\n/)
+  return withoutTaskIds(readingBody(note)).split(/\r?\n/)
     .map((line) => line.replace(/^[#*>\s-]+/, '').trim())
     .find(Boolean)?.slice(0, 100) ?? '';
 }

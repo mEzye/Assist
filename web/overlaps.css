@@ -1,0 +1,184 @@
+/* Home board labels, the overlap mark, stacks and toast, the timeline's new-task ghost. */
+:root {
+  --overlap-bg: #fff4e0;
+  --overlap-ink: #8a4a00;
+}
+:root[data-theme='dark'] {
+  --overlap-bg: #3b2a12;
+  --overlap-ink: #ffd9a3;
+}
+
+/* The board a card belongs to: its colour and a quiet name. */
+.board-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0.72;
+}
+.board-tag::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--board-color);
+}
+.time-task[data-board] {
+  gap: 1px;
+  padding-block: 2px;
+  line-height: 1.2;
+  border-left-color: var(--board-color);
+}
+.time-task .board-tag {
+  flex: none;
+  overflow: hidden;
+  font-size: 9px;
+}
+.day-task .board-tag,
+.note-row .board-tag {
+  margin-left: 7px;
+  vertical-align: 1px;
+}
+.board-trigger > svg,
+.board-options button svg {
+  flex: none;
+}
+
+/* The one mark of an overlap: how many tasks are in it. */
+.overlap-count {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 0 5px;
+  border-radius: 7px;
+  background: var(--overlap-bg);
+  color: var(--overlap-ink);
+  font-size: 9px;
+  font-weight: 750;
+  line-height: 14px;
+}
+.time-task[data-overlap] > :is(.board-tag, .time-task-title) {
+  max-width: calc(100% - 22px);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Ghost of the slot a click would create. */
+.slot-ghost {
+  position: absolute;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 48px;
+  padding: 0 8px;
+  border: 1px dashed var(--accent-line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent-line) 10%, transparent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* "No date": compact, scrolls when the list is long. */
+.widget-grid > .timeline > .backlog {
+  flex-wrap: nowrap;
+  max-height: min(30%, 104px);
+  padding-block: 8px;
+  overscroll-behavior: contain;
+}
+.widget-grid > .timeline > .backlog > .section-label {
+  line-height: 27px;
+}
+.backlog .day-items {
+  min-width: 0;
+  gap: 6px;
+}
+.backlog .day-task {
+  max-width: 100%;
+}
+.backlog .day-task > .schedule-source {
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* A stack: the cards of an overlap lie in layers, the first on top, and slide out into lanes.
+   The track keeps their z-indexes to itself; the now line stays above them. */
+.time-track {
+  isolation: isolate;
+}
+.time-track > :is(.now-line, .schedule-preview) {
+  z-index: 100;
+}
+.time-track > .time-task {
+  --stack-motion: 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: top var(--stack-motion), transform var(--stack-motion);
+}
+.time-track > .time-task.stacked {
+  transform: translateY(calc(var(--layer) * var(--layer-step)));
+  transition-delay: calc(var(--layer) * 25ms);
+  box-shadow: 0 2px 5px rgb(16 24 40 / 16%);
+}
+:root[data-theme='dark'] .time-track > .time-task.stacked {
+  box-shadow: 0 3px 6px rgb(0 0 0 / 50%);
+}
+.time-track > .time-task.stacked.open {
+  transform: translateY(calc(var(--layer) * var(--lane-step)));
+}
+.time-task.stacked > span {
+  transition: transform var(--stack-motion), opacity 160ms;
+  transition-delay: inherit;
+}
+/* A covered card keeps its title readable in the strip that sticks out. */
+.time-task.under:not(.open) > .time-task-title {
+  transform: translateY(15px);
+}
+.time-task.under:not(.open):not([data-board]) > .time-task-title {
+  transform: translateY(21px);
+}
+.time-task.under:not(.open) > :is(.board-tag, .time-task-time),
+.time-task.stacked.open > .overlap-count {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .time-track > .time-task,
+  .time-task.stacked > span {
+    transition: none;
+  }
+}
+
+/* The overlap toast sits at the top, clear of the "No date" list. */
+.toast.overlap-toast {
+  top: calc(52px + env(safe-area-inset-top));
+  bottom: auto;
+}
+.overlap-toast > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overlap-toast > .button {
+  flex: none;
+}
+
+/* A short card clips its time instead of spilling it over the neighbour. */
+.time-task-time {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

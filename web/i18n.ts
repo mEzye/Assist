@@ -1,6 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import * as board from './strings/board';
 import * as parts from './strings/parts';
+import * as noteTasks from './strings/noteTasks';
+import * as repeat from './strings/repeat';
+import * as home from './strings/home';
+import * as palette from './strings/palette';
 
 export type Lang = 'en' | 'uk';
 export const langs: Lang[] = ['en', 'uk'];
@@ -20,11 +24,11 @@ const core = {
   },
 };
 
-const en = { ...core.en, ...board.en, ...parts.en };
+const en = { ...core.en, ...board.en, ...parts.en, ...repeat.en, ...noteTasks.en, ...home.en, ...palette.en };
 export type StringKey = keyof typeof en;
 const dictionaries: Record<Lang, Record<StringKey, string>> = {
   en,
-  uk: { ...core.uk, ...board.uk, ...parts.uk },
+  uk: { ...core.uk, ...board.uk, ...parts.uk, ...repeat.uk, ...noteTasks.uk, ...home.uk, ...palette.uk },
 };
 
 function stored(): Lang {
