@@ -5,4 +5,5 @@ demo
 .env
 .env.*
 .data
+media
 !.env.example

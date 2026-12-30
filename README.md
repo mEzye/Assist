@@ -24,6 +24,8 @@ For frontend development, run the API with `PORT=3001` and `APP_URL=http://local
 2. For browser reminders, generate Web Push keys with `npx web-push generate-vapid-keys` and fill in the `VAPID_*` variables.
 3. Run `docker compose up -d --build` and put an HTTPS reverse proxy in front of port 3000. Run a single instance of the app: background jobs start together with it.
 
+Uploaded pictures are files, not database rows: Compose keeps them in the `assist-media` volume (elsewhere the `ASSIST_MEDIA_DIR` folder, by default `media` in the data folder). Include it in your backup together with the database.
+
 ## Obsidian
 
 Run `npm run build:obsidian`, copy the files from `dist/obsidian` into `.obsidian/plugins/assist-sync` in your vault and enable the plugin. In Assist settings, create a link code for the board you want to sync. In the plugin, enter the Assist HTTPS URL, the code and the path to the notes folder in the vault. Back up that folder before the first sync.
