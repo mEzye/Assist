@@ -9,6 +9,8 @@ export const account = { name: 'Alex', email: 'alex@example.com', password: 'dem
 type DemoTask = {
   title: string; date?: string | null; start?: number; end?: number; done?: boolean;
   repeat?: { unit: 'day' | 'week' | 'month'; every: number; days: number[] | null; until: string | null };
+  /** The title of a note on the same board, clipped to this event. */
+  clippedNote?: string;
 };
 type DemoNote = { title: string; body: string };
 type DemoBoard = { title: string; color: string; tasks: DemoTask[]; notes: DemoNote[] };
@@ -28,12 +30,16 @@ export const boards: DemoBoard[] = [
         title: 'Weekly planning', start: at(12, 15), end: at(13, 30), done: true,
         repeat: { unit: 'week', every: 1, days: [1], until: null },
       },
-      { title: 'Quarterly report', start: at(13, 45), end: at(15, 30) },
+      { title: 'Quarterly report', start: at(13, 45), end: at(15, 30), clippedNote: 'Quarterly report' },
       { title: 'Team sync', start: at(16, 15), end: at(17, 30) },
       { title: 'Client call', date: '2026-12-01', start: at(15), end: at(16) },
     ],
     notes: [
       { title: 'Meeting notes', body: 'New KPIs for the team' },
+      {
+        title: 'Quarterly report',
+        body: '## Key numbers\n\n- Revenue is up **12%**\n- 48 new clients\n- Support replies in 2 hours\n\nShow the chart by region first.',
+      },
       {
         title: 'November report',
         body: '## Plan\n\n- [x] Export data from the CRM\n- [ ] Build the charts\n\nDue on **Friday**.',
@@ -64,6 +70,7 @@ export const actions = {
   openNote: 'November report',
   noteLine: 'Build the charts',
   noteTask: { title: 'Review draft', time: '18:00-19:00' },
+  clippedEvent: 'Quarterly report',
   repeatingTask: { title: 'Evening walk', start: '18:30', repeat: 'daily' },
   otherBoard: 'Uni',
 };

@@ -67,8 +67,17 @@ async function seed(origin: string) {
   for (const board of created) if (board.id !== HOME_BOARD) await call('DELETE', `/boards/${board.id}`);
   for (const { tasks, notes, ...board } of boards) {
     const { id: boardId } = await call('POST', '/boards', board);
-    for (const task of tasks) await call('POST', '/tasks', { date: now.date, ...task, boardId });
-    for (const note of notes) await call('POST', '/notes', { ...note, boardId });
+    const clips: { taskId: string; note: string }[] = [];
+    for (const { clippedNote, ...task } of tasks) {
+      const { id } = await call('POST', '/tasks', { date: now.date, ...task, boardId });
+      if (clippedNote) clips.push({ taskId: id, note: clippedNote });
+    }
+    const noteIds = new Map<string, string>();
+    for (const note of notes) noteIds.set(note.title, (await call('POST', '/notes', { ...note, boardId })).id);
+    for (const { taskId, note } of clips) {
+      if (!noteIds.has(note)) throw new Error(`No note "${note}" to clip on the board "${board.title}"`);
+      await call('PATCH', `/tasks/${taskId}`, { eventNoteId: noteIds.get(note) });
+    }
   }
 }
 
