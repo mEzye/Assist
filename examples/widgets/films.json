@@ -1,0 +1,16 @@
+{
+  "name": "Фільми",
+  "fields": {
+    "poster": "image",
+    "title": "text",
+    "seen": "check",
+    "trailer": "link"
+  },
+  "labels": {
+    "poster": "Постер",
+    "title": "Назва",
+    "seen": "Переглянуто",
+    "trailer": "Трейлер"
+  },
+  "view": { "type": "grid", "show": ["poster", "title", "seen", "trailer"], "ratio": "portrait" }
+}
