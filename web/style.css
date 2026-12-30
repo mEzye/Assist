@@ -296,8 +296,9 @@ h1 {
   width: 36px;
   height: 2px;
   border-radius: 2px;
-  background: var(--dock-grip);
-  transition: background-color var(--motion-quick) var(--motion-ease);
+  background: var(--muted);
+  opacity: 0;
+  transition: opacity var(--motion-quick) var(--motion-ease);
 }
 .tile-divider[data-axis='x']::before { width: 2px; height: 36px; }
 /* Visual only: a pill kept out of the widgets' corner zones; the hit area stays the full gap. */
@@ -311,12 +312,13 @@ h1 {
   transition: opacity var(--motion-quick) var(--motion-ease);
 }
 .tile-divider[data-axis='x']::after { inset: var(--radius) 3px; }
-.tile-divider:hover::after,
-.tile-divider:active::after,
+.tile-divider:focus-visible::before,
 .tile-divider:focus-visible::after { opacity: 1; }
-.tile-divider:hover::before,
-.tile-divider:active::before,
-.tile-divider:focus-visible::before { background: var(--muted); }
+/* Out of sight until the pointer is on it. On touch it never shows, though dragging still works. */
+@media (hover: hover) {
+  .tile-divider:is(:hover, :active)::before,
+  .tile-divider:is(:hover, :active)::after { opacity: 1; }
+}
 .tile-divider:focus-visible { outline: none; }
 .tile-divider:focus-visible::after { background: var(--tint-fill-hover); box-shadow: 0 0 0 2px var(--focus); }
 .tile-settings-actions {
