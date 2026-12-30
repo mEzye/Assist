@@ -3,11 +3,12 @@ import type { Dispatch, SetStateAction } from 'react';
 import { flushSync } from 'react-dom';
 import { isSingleWidget, singleWidgets } from '../../shared/widgets';
 import type { PlacedWidget, SingleWidget, WidgetTemplate } from '../../shared/widgets';
+import { isColumn } from '../boardColumn';
 import type { DeleteRequest } from '../ConfirmDelete';
 import { translate } from '../i18n';
 import { api } from '../model';
 import type { Board, Workspace } from '../model';
-import { canSplitSideBySide, layoutTiles, neighbourSplit, placeTile, readTiles, swapSides, turnSplit } from '../tiles';
+import { canSplitSideBySide, columnOrder, layoutTiles, neighbourSplit, placeTile, readTiles, swapSides, turnSplit } from '../tiles';
 import type { TileResize, WidgetId } from '../tiles';
 import { describeWidget, kindOf } from './registry';
 import type { BoardLayout, useBoardLayout } from './useBoardLayout';
@@ -45,6 +46,17 @@ export function useBoardWidgets({
   const read = (layout: BoardLayout | undefined) => readTiles(layout, ids);
   const tree = read(shown?.layout);
   const tiling = layoutTiles(tree, [...collapsed, ...removed], size, min, resize);
+  const column = isColumn(size.width);
+  /** In a column collapsed widgets keep their place. */
+  const order = column ? columnOrder(tree, removed) : [];
+
+  /** Folding in a column: nothing else moves, so there is nothing to animate across the board. */
+  function fold(id: WidgetId, hide: boolean) {
+    changeBoardLayout((layout) => {
+      const hidden = idList(layout.collapsed);
+      return { ...layout, collapsed: hide ? [...new Set([...hidden, id])] : hidden.filter((item) => item !== id) };
+    }, { animate: false });
+  }
 
   function setCollapsed(id: WidgetId, hide: boolean, clearDrag?: () => void, focusWidget = false) {
     const keyboard = focusWidget || !clearDrag && document.activeElement?.matches(
@@ -99,6 +111,9 @@ export function useBoardWidgets({
     flushSync(close);
     const [largest] = [...tiling.tiles].sort(([, a], [, b]) => b.width * b.height - a.width * a.height);
     changeBoardLayout((layout) => {
+      // In a column the new one comes last.
+      if (column && order.length)
+        return { ...layout, tiles: placeTile(read(layout), made.id, order.at(-1)!, 'bottom') };
       const target = largest?.[0] ?? ids[0];
       const rect = largest?.[1];
       const beside = rect && rect.width >= rect.height &&
@@ -108,6 +123,8 @@ export function useBoardWidgets({
       animate: true,
       apply: () => setWorkspace((current) => current && { ...current, widgets: [...current.widgets ?? [], made] }),
     });
+    if (column) setTimeout(() => document.querySelector(`.widget-grid > [data-widget="${made.id}"]`)
+      ?.scrollIntoView({ block: 'nearest' }), 300);
   }
 
   async function rename(id: string, title: string) {
@@ -153,6 +170,6 @@ export function useBoardWidgets({
 
   return {
     templates, ids, removed, collapsed, present, describe, min, read, tiling,
-    setCollapsed, setRemoved, beside, add, rename, askRemove, addTemplate, removeTemplate,
+    column, order, fold, setCollapsed, setRemoved, beside, add, rename, askRemove, addTemplate, removeTemplate,
   };
 }

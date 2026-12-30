@@ -6,6 +6,8 @@ import {
   ArrowLeftRight,
   CalendarArrowUp,
   CalendarCheck,
+  ChevronDown,
+  ChevronUp,
   CircleCheck,
   Columns2,
   House,
@@ -82,6 +84,7 @@ import './style.css';
 import './overlaps.css';
 import './eventNote.css';
 import './overdue.css';
+import { ColumnContext, useColumnScroll } from './boardColumn';
 import './ties.css';
 import './palette.css';
 import './selection.css';
@@ -394,6 +397,7 @@ function App() {
     resize: boardPreviewId ? undefined : tileResize,
     changeBoardLayout, leaveNote: () => leaveNote(), askDelete: setDeleting, report,
   });
+  useColumnScroll(widgets.column, boardId, activeNote?.id);
   const { collapsed, removed, tiling, setCollapsed } = widgets;
   const widgetDrag = useWidgetDrag(boardId, widgets.min, (widget, drop, clear) => {
     if (drop === 'dock') setCollapsed(widget, true, clear);
@@ -723,11 +727,14 @@ function App() {
     });
   }
   function widgetActions({ widget, keyboard }: WidgetMenu): MenuAction[] {
-    const beside = collapsed.includes(widget) ? undefined : widgets.beside(widget);
+    // A column has no sides to swap or turn.
+    const beside = widgets.column || collapsed.includes(widget) ? undefined : widgets.beside(widget);
+    const folded = collapsed.includes(widget);
+    const toggle = () => widgets.column ? widgets.fold(widget, !folded) : setCollapsed(widget, !folded, undefined, keyboard);
     return [
-      collapsed.includes(widget)
-        ? { label: t('widget.expand'), icon: PanelLeftOpen, run: () => setCollapsed(widget, false, undefined, keyboard) }
-        : { label: t('widget.collapse'), icon: PanelLeftClose, run: () => setCollapsed(widget, true, undefined, keyboard) },
+      folded
+        ? { label: t('widget.expand'), icon: widgets.column ? ChevronDown : PanelLeftOpen, run: toggle }
+        : { label: t('widget.collapse'), icon: widgets.column ? ChevronUp : PanelLeftClose, run: toggle },
       ...(beside ? [{ label: t('widget.swap'), icon: ArrowLeftRight, run: beside.swap }] : []),
       ...(beside?.turnable ? [{
         label: beside.vertical ? t('widget.placeSideBySide') : t('widget.stackVertically'),
@@ -1082,8 +1089,7 @@ function App() {
       />
     );
   }
-  function widgetBlock(id: WidgetId, tile?: TileRect) {
-    const compact = !tile;
+  function widgetBlock(id: WidgetId, tile?: TileRect, compact = !tile) {
     if (id === 'timeline') return timeline(date, compact, compact ? boardId : visibleBoardId, tile);
     if (id === 'notes') return notesPanel(compact, tile);
     const { widget, template } = widgets.describe(id);
@@ -1097,7 +1103,7 @@ function App() {
     );
   }
   /** A widget that fails to draw leaves its tile with a message, and the board works on. */
-  function safeWidgetBlock(id: WidgetId, tile?: TileRect) {
+  function safeWidgetBlock(id: WidgetId, tile?: TileRect, compact = !tile) {
     const { title, collapseLabel } = widgets.describe(id);
     return (
       <ErrorBoundary key={id} wrap={(message) => (
@@ -1106,8 +1112,23 @@ function App() {
           {message}
         </WidgetFrame>
       )}>
-        {widgetBlock(id, tile)}
+        {widgetBlock(id, tile, compact)}
       </ErrorBoundary>
+    );
+  }
+
+  function columnWidget(id: WidgetId) {
+    const { collapseLabel, expandLabel } = widgets.describe(id);
+    const folded = collapsed.includes(id);
+    return (
+      <ColumnContext.Provider key={id} value={{
+        width: canvasSize.width,
+        folded,
+        label: folded ? expandLabel : collapseLabel,
+        toggle: () => widgets.fold(id, !folded),
+      }}>
+        {safeWidgetBlock(id, undefined, false)}
+      </ColumnContext.Provider>
     );
   }
 
@@ -1202,17 +1223,21 @@ function App() {
           </div>
         </header>
 
-        <main className="workspace" inert={Boolean(boardPreviewId)}>
+        <main className="workspace" inert={Boolean(boardPreviewId)} data-column={widgets.column || undefined}>
           {visibleBoard && (
             <div
               className="widget-grid"
               ref={canvas}
-              style={{ minHeight: tiling.minHeight }}
+              style={widgets.column
+                ? { '--column-height': canvasSize.height + 'px' } as CSSProperties
+                : { minHeight: tiling.minHeight }}
               {...widgetDrag}
               {...widgetMenuEvents}
             >
-              {Array.from(tiling.tiles, ([widget, tile]) => safeWidgetBlock(widget, tile))}
-              {tiling.dividers.map((divider) => (
+              {widgets.column
+                ? widgets.order.map(columnWidget)
+                : Array.from(tiling.tiles, ([widget, tile]) => safeWidgetBlock(widget, tile))}
+              {!widgets.column && tiling.dividers.map((divider) => (
                 <TileDivider
                   key={divider.path}
                   divider={divider}
@@ -1238,7 +1263,7 @@ function App() {
         </div>
       </div>
 
-      {collapsed.length > 0 && (
+      {collapsed.length > 0 && !widgets.column && (
         <WidgetDock
           collapsed={collapsed}
           describe={widgets.describe}

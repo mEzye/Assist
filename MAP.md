@@ -38,6 +38,7 @@ Assist: boards with tiled widgets (day timeline, notes, pictures and custom ones
 - Top right corner of a timeline card: a paperclip, opens or creates the note of the event; also the "Note" button of the task form. `web/EventClip.tsx`; `web/eventNote.css`; `web/main.tsx`, `openEventNote`; date headings of a repeating event `web/eventNote.ts`, `withDateHeading`; link `Task.eventNoteId`
 - Over the head of a widget with a selection: a bar with the count, "Move to…", delete and clear. `web/SelectionBar.tsx`; `web/main.tsx`, `selectionBar`, `movePicked`; `web/selection.css`
 - Center, notes tile "Замітки": "Створити замітку", the note list, the "Усі замітки" footer. `web/widgets/NotesPanel.tsx`, `.note-list`, `.note-row`, `.notes-footer`; wired in `web/main.tsx`, `notesPanel()`; excerpts `web/notePresentation.ts`, `noteExcerpt`
+- A narrow board (phone) is one column that scrolls as a page: order, folding, "Show all". `web/boardColumn.tsx`, `ColumnContext`, `useFirstRows`; `web/boardColumn.css`; `web/tiles.ts`, `columnOrder`
 - Between the tiles: a drag handle to resize them. `web/TileDivider.tsx`, `TileDivider`, `useTileCanvas`; `web/tiles.ts`, `resizeTiles`, `clampTileRatio`
 - Top edge of each tile: an invisible strip. Double-clicking it or throwing the tile left collapses the widget. `web/WidgetCollapseStrip.tsx`, `WidgetCollapseStrip`; `web/useWidgetDrag.ts`, `isLeftThrow`
 - Left edge: tabs for collapsed widgets. Hover shows a preview, click restores the widget. `web/widgets/WidgetDock.tsx`, `.widget-dock-zone`, `.dock-item`, `.widget-preview`

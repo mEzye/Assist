@@ -23,6 +23,8 @@ export const en = {
   'widgets.templateJson': 'Template in JSON',
   'widgets.badJson': 'This is not valid JSON.',
   'widgets.onBoard': 'On the board',
+  'widgets.showAll': 'Show all, {count}',
+  'widgets.showLess': 'Show less',
   'widgets.open': 'Choose a widget',
   'widgets.openHint': 'Pictures and your own lists',
 };
@@ -51,6 +53,8 @@ export const uk: Record<keyof typeof en, string> = {
   'widgets.templateJson': 'Шаблон у JSON',
   'widgets.badJson': 'Це не коректний JSON.',
   'widgets.onBoard': 'Що на дошці',
+  'widgets.showAll': 'Показати всі, {count}',
+  'widgets.showLess': 'Показати менше',
   'widgets.open': 'Вибрати віджет',
   'widgets.openHint': 'Картинки та власні списки',
 };

@@ -1,8 +1,9 @@
 // A placed widget drawn from its template: pictures as covers on a shelf, or rows.
 import { useEffect, useRef, useState } from 'react';
-import type { DragEvent, KeyboardEvent } from 'react';
+import type { CSSProperties, DragEvent, KeyboardEvent } from 'react';
 import { ImagePlus, Undo2 } from 'lucide-react';
 import type { PlacedWidget, WidgetTemplate } from '../../shared/widgets';
+import { columnGap, gridColumns, ShowAll, useColumn, useFirstRows } from '../boardColumn';
 import { useT } from '../i18n';
 import type { TileRect } from '../tiles';
 import { fieldsOf } from './fields';
@@ -60,6 +61,12 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
   const writable = (key: string) => byKey.has(key) && !byKey.get(key)!.upload?.error;
   const writingNow = writing.find(writable);
 
+  const ratio = (view?.type === 'grid' && view.ratio) || 'portrait';
+  const column = useColumn();
+  const columns = column ? gridColumns(column.width, ratio) : 0;
+  // Two rows of covers, or four of a list.
+  const rows = useFirstRows(entries.length, grid ? columns * 2 : 4);
+
   function place(key: string, order: string[]) {
     const entry = byKey.get(key);
     if (!entry?.item) return;
@@ -78,6 +85,8 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
   function addFiles(files: File[]) {
     // Before the list has loaded, adding would hide what is already stored.
     if (!items || !imageField || !files.length) return;
+    // New ones go to the end, and must be seen arriving.
+    rows.setOpen(true);
     if (grid) {
       const keys = start(files);
       if (captionField) setWriting(keys);
@@ -182,8 +191,15 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
   };
 
   const pick = () => picker.current?.click();
-  const shownKeys = compact ? reorder.order.slice(0, previewCount) : reorder.order;
-  const ratio = (view?.type === 'grid' && view.ratio) || 'portrait';
+  const shownKeys = reorder.order.slice(0, compact ? previewCount : rows.shown);
+  const more = column && entries.length > 0 && (
+    <div className="column-more">
+      <ShowAll rows={rows} total={entries.length} />
+      {grid && takesPictures && (
+        <button type="button" className="column-add" onClick={pick}><ImagePlus size={16} />{t('items.addPictures')}</button>
+      )}
+    </div>
+  );
 
   return (
     <WidgetFrame id={widget.id} className="template-widget" title={info.title} aria-label={info.title} tile={tile}
@@ -192,7 +208,9 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
         {!template ? (
           <p className="widget-message">{t('widgets.templateGone')}</p>
         ) : !items ? null : grid ? (
-          <ul className="item-grid" data-ratio={ratio}>
+          <>
+          <ul className="item-grid" data-ratio={ratio}
+            style={column ? { '--columns': columns, columnGap } as CSSProperties : undefined}>
             {shownKeys.map((key) => {
               const entry = byKey.get(key);
               return entry && (
@@ -200,7 +218,7 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
                   cell={cellShapes[ratio]} writing={writingNow === key} dragging={reorder.dragging === key} compact={compact} actions={actions} />
               );
             })}
-            {!compact && (
+            {!compact && !(column && entries.length) && (
               <li className="item-card item-new">
                 <div className="item-cell">
                   <button type="button" className="item-cover" aria-label={t('items.addPictures')} title={t('items.dropHint')} onClick={pick}>
@@ -212,12 +230,17 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
             )}
             {compact && !entries.length && <li className="widget-message">{t('widgets.empty')}</li>}
           </ul>
+          {more}
+          </>
         ) : (
           <>
             {!items.length && compact && <p className="widget-message">{t('widgets.empty')}</p>}
             <ItemList items={shownKeys.flatMap((key) => byKey.get(key)?.item ? [{ key, item: byKey.get(key)!.item! }] : [])}
               fields={fields.shown} compact={compact} dragging={reorder.dragging} actions={actions}
-              add={(data) => void add(data)} pick={imageField ? pick : undefined} />
+              add={(data) => {
+                rows.setOpen(true);
+                void add(data);
+              }} pick={imageField ? pick : undefined} footer={more} />
           </>
         )}
       </div>

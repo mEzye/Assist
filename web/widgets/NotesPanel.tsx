@@ -2,6 +2,7 @@
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import { ChevronLeft, ChevronRight, FileText, Layers3, Plus, SquarePen } from 'lucide-react';
 import { HOME_BOARD } from '../../shared/homeBoard';
+import { ShowAll, useFirstRows } from '../boardColumn';
 import { useT } from '../i18n';
 import type { Board, Note } from '../model';
 import { noteExcerpt } from '../notePresentation';
@@ -40,6 +41,7 @@ export function NotesPanel({
   onAllNotes: () => void;
 }) {
   const t = useT();
+  const rows = useFirstRows(notes.length, 5);
   return (
     <WidgetFrame
       id="notes"
@@ -78,7 +80,7 @@ export function NotesPanel({
       <div className={'notes-content' + (note && linked.has(note.id) ? ' linked' : '')}>
         {note ? sheet : (
           <div className="note-list" ref={listRef}>
-            {notes.map((item) => {
+            {notes.slice(0, rows.shown).map((item) => {
               const typed = draft(item.id);
               const excerpt = noteExcerpt(typed ?? item);
               const selected = !compact && picked.includes(item);
@@ -108,6 +110,7 @@ export function NotesPanel({
                 </button>
               );
             })}
+            <ShowAll rows={rows} total={notes.length} />
             {!notes.length && (compact ? (
               <p className="note-empty">{t('notes.empty')}</p>
             ) : (

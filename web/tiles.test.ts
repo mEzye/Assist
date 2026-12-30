@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canSplitSideBySide, clampTileRatio, layoutTiles, neighbourSplit, placeTile, readTiles, resizeTiles, swapSides, type Tile,
+  canSplitSideBySide, clampTileRatio, layoutTiles, neighbourSplit, placeTile, readTiles, resizeTiles, swapSides, type Tile, columnOrder,
 } from './tiles';
 
 const defaultTree: Tile = { axis: 'x', ratio: 0.75, compactRatio: 0.6, first: 'timeline', second: 'notes' };
@@ -166,5 +166,16 @@ describe('side-by-side threshold and ratio clamp', () => {
     expect(clampTileRatio(0.1, 0.2, 0.8)).toBe(0.2);
     expect(clampTileRatio(0.95, 0.2, 0.8)).toBe(0.8);
     expect(clampTileRatio(0.5, 0.2, 0.8)).toBe(0.5);
+  });
+});
+
+describe('columnOrder', () => {
+  it('reads the saved tree in order and leaves out removed widgets', () => {
+    const tree = readTiles({ tiles: {
+      axis: 'x', ratio: 0.5,
+      first: { axis: 'y', ratio: 0.5, first: 'b', second: 'notes' },
+      second: 'a',
+    } }, ['timeline', 'notes', 'a', 'b']);
+    expect(columnOrder(tree, ['timeline'])).toEqual(['b', 'notes', 'a']);
   });
 });

@@ -1,6 +1,6 @@
 // Rows: the fields of one view in columns, a check and a link work in place, and a fast row to add.
 import { useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { ImagePlus, Plus, Trash2 } from 'lucide-react';
 import type { WidgetItem } from '../../shared/widgets';
 import { useT } from '../i18n';
@@ -12,7 +12,7 @@ import type { CardActions } from './ItemCard';
 
 const columns = { text: 'minmax(0, 1fr)', link: 'minmax(0, 1fr)', number: 'minmax(0, 0.5fr)', check: '24px', image: '32px' };
 
-export function ItemList({ items, fields, compact, dragging, actions, add, pick }: {
+export function ItemList({ items, fields, compact, dragging, actions, add, pick, footer }: {
   /** Already in the order to show, with the key of each. */
   items: { key: string; item: WidgetItem }[];
   fields: Field[];
@@ -22,6 +22,8 @@ export function ItemList({ items, fields, compact, dragging, actions, add, pick 
   add: (data: WidgetItem['data']) => void;
   /** Set when the items have a picture. */
   pick?: () => void;
+  /** Between the rows and the row that adds. */
+  footer?: ReactNode;
 }) {
   const t = useT();
   const [wrong, setWrong] = useState<string>();
@@ -80,6 +82,7 @@ export function ItemList({ items, fields, compact, dragging, actions, add, pick 
           );
         })}
       </ul>
+      {footer}
       {!compact && typed.length > 0 && (
         <form ref={form} className="item-addrow" noValidate onSubmit={(event) => {
           event.preventDefault();

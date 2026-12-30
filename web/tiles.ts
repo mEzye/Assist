@@ -78,6 +78,12 @@ function shares(tile: Tile, width = 16, height = 9): ({ id: WidgetId } & Size)[]
   ];
 }
 
+/** The widgets as a column shows them: the tree read in order, first before second. */
+export function columnOrder(tree: Tile, removed: WidgetId[]): WidgetId[] {
+  if (typeof tree === 'string') return removed.includes(tree) ? [] : [tree];
+  return [...columnOrder(tree.first, removed), ...columnOrder(tree.second, removed)];
+}
+
 function mapTiles(tile: Tile, map: (widget: WidgetId) => Tile): Tile {
   return typeof tile === 'string' ? map(tile) : {
     ...tile, first: mapTiles(tile.first, map), second: mapTiles(tile.second, map),

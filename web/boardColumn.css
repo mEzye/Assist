@@ -1,0 +1,176 @@
+/* The board as one column: every widget as tall as its content, and only the page scrolls. */
+
+/* The board scrolls under the header, not behind it. */
+.workspace[data-column] {
+  /* A border is outside what scrolls; a margin here would push the header down with it. */
+  border-top: var(--work-top) solid transparent;
+  padding-top: 2px;
+  padding-bottom: calc(var(--board-edge-height) + 12px + env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.workspace[data-column] > .widget-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: auto;
+  min-height: 100%;
+}
+.workspace[data-column] > .widget-grid > .panel {
+  position: relative;
+  flex: none;
+  /* Unlike `hidden`, leaves the page as the scroller for what is sticky inside. */
+  overflow: clip;
+  scroll-margin-block: 0 12px;
+}
+/* The timeline and notes take what is left of a screen the column does not fill. */
+.workspace[data-column] > .widget-grid > :is(.timeline, .notes-panel):not([data-folded]) {
+  flex: 1 0 auto;
+}
+
+/* Folding: the heading stays in its place. */
+.workspace[data-column] .panel[data-folded] > :not(.panel-head),
+.workspace[data-column] .panel[data-folded] > .panel-head > :is(.actions, .note-status, .selection-bar) {
+  display: none;
+}
+.workspace[data-column] .panel[data-folded] > .panel-head {
+  padding-bottom: 10px;
+  border-bottom-color: transparent;
+}
+.panel-head > .column-fold {
+  width: 44px;
+  height: 44px;
+  margin: -6px -10px -4px -4px;
+}
+.workspace[data-column] .panel-head > :is(.panel-title, .notes-back) {
+  margin-right: auto;
+}
+.column-fold > svg {
+  transition: rotate var(--motion-panel) var(--motion-ease);
+}
+.column-fold[aria-expanded='false'] > svg {
+  rotate: -90deg;
+}
+
+/* Nothing scrolls inside a widget. */
+.workspace[data-column] > .widget-grid > .panel > .widget-body {
+  flex: none;
+  overflow: visible;
+}
+.workspace[data-column] .notes-panel .note-list {
+  flex: 1 0 auto;
+  overflow: visible;
+  min-height: 0;
+}
+.workspace[data-column] .notes-panel > .notes-content {
+  overflow: visible;
+}
+
+/* The scale scrolls sideways only, as tall as its lanes. */
+.workspace[data-column] > .widget-grid > .timeline:not([data-folded]) > .timeline-view {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  overflow-y: hidden;
+}
+.workspace[data-column] > .widget-grid > .timeline .time-track {
+  flex: 1 0 auto;
+  min-height: 232px;
+}
+.workspace[data-column] > .widget-grid > .timeline > .all-day {
+  max-height: none;
+}
+
+/* An open note is for writing: most of the screen, with its own text scrolling above the toolbar. */
+.workspace[data-column] > .widget-grid > .notes-panel:not([data-folded]):has(.note-sheet) {
+  flex: none;
+  height: max(360px, calc(var(--column-height) - 24px));
+}
+.workspace[data-column] .notes-panel:has(.note-sheet) > .notes-content {
+  overflow: hidden;
+}
+.workspace[data-column] .note-sheet {
+  overscroll-behavior: auto;
+}
+
+/* Three covers side by side: the caption gets the whole width, what can be pressed goes under it. */
+.workspace[data-column] .item-grid {
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 16px 12px;
+}
+.workspace[data-column] .item-label {
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin-top: 6px;
+}
+.workspace[data-column] .item-label > .item-caption {
+  order: -1;
+  flex: 0 0 100%;
+  overflow-wrap: break-word;
+}
+.workspace[data-column] .item-label > :is(.item-check, .item-link) {
+  justify-content: center;
+  min-width: 36px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+}
+.workspace[data-column] .item-line {
+  white-space: normal;
+}
+
+/* Under a collection: the rest of it, and a way to add. */
+.column-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+.column-more:empty {
+  display: none;
+}
+.column-all,
+.column-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-inline: -8px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--accent-ink);
+}
+.column-add {
+  margin-left: auto;
+  color: var(--muted);
+}
+.workspace[data-column] .note-list > .column-all {
+  justify-self: start;
+  margin-inline: 0;
+}
+
+/* "Undo" stays on the screen, however tall the widget is. */
+.workspace[data-column] .item-undo {
+  position: sticky;
+  bottom: 8px;
+  left: auto;
+  align-self: center;
+  margin: -46px 0 8px;
+  translate: none;
+}
+/* A finger leaves `:hover` behind on what it tapped. */
+@media (hover: none) {
+  .panel > .panel-head > .column-fold:hover {
+    background: none;
+    color: var(--muted);
+  }
+}
+
+/* The lifted copy leaves the column and its styles, so it takes the cover alone. */
+body:has(.workspace[data-column]) > .item-ghost .item-label {
+  visibility: hidden;
+}

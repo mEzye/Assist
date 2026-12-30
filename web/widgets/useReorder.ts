@@ -87,7 +87,9 @@ export function useReorder(container: RefObject<HTMLElement | null>, keys: strin
         return;
       }
       follow(active, event.clientX, event.clientY);
-      const scroller = container.current?.closest<HTMLElement>('.widget-body');
+      // The widget scrolls in the mosaic, the whole board in a column.
+      const own = container.current?.closest<HTMLElement>('.widget-body');
+      const scroller = own && own.scrollHeight > own.clientHeight ? own : container.current?.closest<HTMLElement>('.workspace');
       if (scroller) {
         const box = scroller.getBoundingClientRect();
         if (event.clientY < box.top + 28) scroller.scrollTop -= 12;
@@ -123,12 +125,20 @@ export function useReorder(container: RefObject<HTMLElement | null>, keys: strin
     window.addEventListener('pointercancel', onCancel);
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('touchmove', holdScroll, { passive: false });
+    // A finger that holds a lifted item must not also open the menu of the widget.
+    const holdMenu = (event: Event) => {
+      if (!drag.current?.ghost) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('contextmenu', holdMenu, true);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('touchmove', holdScroll);
+      window.removeEventListener('contextmenu', holdMenu, true);
       finish.current(false);
     };
   }, []);
