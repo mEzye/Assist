@@ -28,7 +28,7 @@ import { expandTasks } from '../shared/recurrence';
 import type { TileRect } from './tiles';
 import { isAheadBefore, pickMode, taskKey as itemKey } from './selection';
 import type { PickMode } from './selection';
-import { WidgetCollapseStrip } from './WidgetCollapseStrip';
+import { WidgetFrame } from './widgets/WidgetFrame';
 import { EventClip, EventClipDefs } from './EventClip';
 import { isOverdue } from '../shared/overdue';
 import { openBefore } from '../shared/ties';
@@ -494,17 +494,17 @@ export function Timeline({
   }
 
   return (
-    <section className={'panel timeline' + (moving ? ' moving' : '')} data-widget="timeline" data-day={date} aria-label={t('timeline.label')} style={tile}>
-      {onCollapse && (
-        <WidgetCollapseStrip label={t('timeline.collapse')} onCollapse={onCollapse} />
-      )}
-      <div className="panel-head">
-        <div className="panel-title">
-          <div>
-            <h2>{t('timeline.title')}</h2>
-            <p>{dayFormat.format(localDate(date))}</p>
-          </div>
-        </div>
+    <WidgetFrame
+      id="timeline"
+      className={'timeline' + (moving ? ' moving' : '')}
+      data-day={date}
+      aria-label={t('timeline.label')}
+      tile={tile}
+      collapseLabel={t('timeline.collapse')}
+      onCollapse={onCollapse}
+      title={t('timeline.title')}
+      subtitle={dayFormat.format(localDate(date))}
+      actions={<>
         {!compact && (
           <div className="actions">
             <button
@@ -554,7 +554,8 @@ export function Timeline({
           </div>
         )}
         {selectionBar}
-      </div>
+      </>}
+    >
       {dayGroups.map(({ label, items }) => (
         <div className="all-day" key={label}>
           <span className="section-label">{label}</span>
@@ -809,6 +810,6 @@ export function Timeline({
           </div>
         )}
       </div>}
-    </section>
+    </WidgetFrame>
   );
 }

@@ -18,6 +18,8 @@ Open `http://localhost:3000` and create an account with an email and password. T
 
 For frontend development, run the API with `PORT=3001` and `APP_URL=http://localhost:3000`, and start Vite with `npm run dev` in a separate terminal.
 
+To see widgets on a filled board, run `npm run example`. How to make your own: [`examples/widgets`](examples/widgets/README.md).
+
 ## Self-hosting
 
 1. Copy `.env.example` to `.env` and set the HTTPS URL, a random `APP_SECRET` and the PostgreSQL password. Keep server data on an encrypted disk and back it up.

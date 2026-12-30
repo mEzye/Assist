@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 .data/
+.data-example/
 *.tsbuildinfo
 CONSTITUTION.md
 AGENT-NOTES.md

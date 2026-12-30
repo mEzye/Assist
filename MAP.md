@@ -1,6 +1,6 @@
 # Map
 
-Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminders, Obsidian sync. Frontend `web/` (React, Vite), backend `server/` (Fastify, PGlite locally or PostgreSQL), shared constants `shared/`. Most of the UI lives in `web/main.tsx`, `App`: search for the CSS class named below.
+Assist: boards with tiled widgets (day timeline, notes, pictures and custom ones), Markdown notes, reminders, Obsidian sync. Frontend `web/` (React, Vite), backend `server/` (Fastify, PGlite locally or PostgreSQL), shared code `shared/`. Most of the UI is wired in `web/main.tsx`, `App`: search for the CSS class named below. The goal of the project: `planning/IDEA.md`.
 
 ## Startup
 
@@ -27,7 +27,9 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
   - theme toggle, `ThemeToggle`;
   - settings gear, `.top-settings`;
   - avatar with initials, `.avatar`.
-- Center: widget grid made of tiles. `web/main.tsx`, `.widget-grid`; layout maths `web/tiles.ts`, `layoutTiles`, `placeTile`; drag and throw `web/useWidgetDrag.ts`, `useWidgetDrag`
+- Center: widget grid made of tiles, any number of widgets. `web/main.tsx`, `.widget-grid`, `widgetBlock`; which widgets a board has and what can be done with them `web/widgets/useBoardWidgets.ts`; saving a layout `web/widgets/useBoardLayout.ts`; layout maths `web/tiles.ts`, `readTiles`, `layoutTiles`, `placeTile`; drag and throw `web/useWidgetDrag.ts`, `useWidgetDrag`
+- The container of every widget: head, body, collapse strip, a message when the inside breaks. `web/widgets/WidgetFrame.tsx`; `web/widgets/ErrorBoundary.tsx`; `web/widgets/widgets.css`. Icon, name, smallest size and own component of a kind of widget: `web/widgets/registry.tsx`, `standard`
+- Center, a placed widget ("Pictures" or a custom one): cards or rows drawn from its template. `web/widgets/TemplateWidget.tsx`; card `ItemCard.tsx`, rows `ItemList.tsx`, the large view `ItemView.tsx`, values `FieldValues.tsx`, `fields.ts`; entries `useItems.ts`; adding pictures `useUploads.ts`, `images.ts`; dragging entries `useReorder.ts`; look `items.css`, all in `web/widgets/`; strings `web/strings/widgetItems.ts`
 - Center, timeline tile "Розклад дня": day navigation, "Зараз", "+", all-day row, hour grid with a now-line, "Без дати" backlog. `web/Timeline.tsx`, `Timeline`, `.all-day`, `.time-track`, `.now-line`, `.backlog`; wired in `web/main.tsx`, `timeline()`; lanes and dates `web/model.ts`, `lanesFor`, `dateKey`
 - Over "No date", on today only: the folding "Not done" list of past days' open tasks, newest first, each with a check and "To today"; drag one onto the scale for a time. `shared/overdue.ts`, `isOverdue`; `web/Timeline.tsx`, `overdue`, `toggleOverdue` (`assist-overdue`); `web/overdue.css`; selection in `web/selection.ts`, `shownTasks`
 - Tasks tied to an event ("before" / "after"): the "Before events" list above "Not done", the event's name on chips and cards, a mark with the number of open ones on the event's card, a quiet outline when the event is selected. `shared/ties.ts`, `openBefore`; `web/Timeline.tsx`, `ahead`, `kin`, `beforeMark`, `chip`; `.bottom-lists` in `web/overdue.css`; `web/tieView.tsx`; `web/ties.css`; `web/selection.ts`, `isAheadBefore`
@@ -35,14 +37,14 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
 - Selection: a click selects a task and outlines its linked notes, a double click opens it (a tap on touch); Ctrl and Shift select several tasks or notes; Delete, Enter, Escape. `web/selection.ts`, `nextPick`, `shownTasks`, `linkedNotes`; `web/Timeline.tsx`, `clickTask`, `openFirst`; `web/useSelection.ts`, `pick`; `web/main.tsx`, `pickedTasks`, `pickedNotes`; `web/selection.css`
 - Top right corner of a timeline card: a paperclip, opens or creates the note of the event; also the "Note" button of the task form. `web/EventClip.tsx`; `web/eventNote.css`; `web/main.tsx`, `openEventNote`; date headings of a repeating event `web/eventNote.ts`, `withDateHeading`; link `Task.eventNoteId`
 - Over the head of a widget with a selection: a bar with the count, "Move to…", delete and clear. `web/SelectionBar.tsx`; `web/main.tsx`, `selectionBar`, `movePicked`; `web/selection.css`
-- Center, notes tile "Замітки": "Створити замітку", the note list, the "Усі замітки" footer. `web/main.tsx`, `notesPanel()`, `.note-list`, `.note-row`, `.notes-footer`; excerpts `web/notePresentation.ts`, `noteExcerpt`
+- Center, notes tile "Замітки": "Створити замітку", the note list, the "Усі замітки" footer. `web/widgets/NotesPanel.tsx`, `.note-list`, `.note-row`, `.notes-footer`; wired in `web/main.tsx`, `notesPanel()`; excerpts `web/notePresentation.ts`, `noteExcerpt`
 - Between the tiles: a drag handle to resize them. `web/TileDivider.tsx`, `TileDivider`, `useTileCanvas`; `web/tiles.ts`, `resizeTiles`, `clampTileRatio`
 - Top edge of each tile: an invisible strip. Double-clicking it or throwing the tile left collapses the widget. `web/WidgetCollapseStrip.tsx`, `WidgetCollapseStrip`; `web/useWidgetDrag.ts`, `isLeftThrow`
-- Left edge: tabs for collapsed widgets. Hover shows a preview, click restores the widget. `web/main.tsx`, `.widget-dock-zone`, `.dock-item`, `.widget-preview`
+- Left edge: tabs for collapsed widgets. Hover shows a preview, click restores the widget. `web/widgets/WidgetDock.tsx`, `.widget-dock-zone`, `.dock-item`, `.widget-preview`
 - Right-click on a task (chip, card, its clip) or a note row opens its own menu: open, done, to today, to tomorrow, note, delete; on a part of a selection, for all of it. `web/main.tsx`, `itemsAt`, `taskActions`, `noteActions`; `data-item` in `web/Timeline.tsx`
-- Right-click on the rest of a widget opens a menu: collapse, swap, stack vertically, remove from board. `web/WidgetContextMenu.tsx`, `WidgetContextMenu`; actions built in `web/main.tsx` near `<WidgetContextMenu`
+- Right-click on the rest of a widget opens a menu: collapse, swap with its neighbour, change direction, add a widget, rename, remove. `web/WidgetContextMenu.tsx`, `WidgetContextMenu`; actions in `web/main.tsx`, `widgetActions`
 - Bottom: a grab handle. Hovering it opens the board switcher, with one button per board and "+". `web/main.tsx`, `nav.board-switcher`, `.board-options`, `.board-indicator`, `.board-add`; scroll and swipe `web/boardTransition.ts`, `startBoardScroll`, `animateBoardSwitch`
-- Empty grid: the "Додати віджет" button (not seen in the browser). `web/main.tsx`, `.empty-widget-grid`
+- Empty grid: the "Add widget" button. `web/main.tsx`, `.empty-widget-grid`
 - Bottom: toast messages (not seen in the browser). `web/main.tsx`, `.toast`
 - Narrow width (≤540px): the tiles stack vertically and "Зараз" becomes an icon. `web/style.css`, `@media (max-width: 540px)`; `web/tiles.ts`, `canSplitSideBySide`
 
@@ -53,7 +55,8 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
 - In the form, "Linked to an event": Before / After and the event; the date follows it until "Set own date". `web/TaskForm.tsx`, `tiedTo`, `placed`; `shared/ties.ts`, `tieEvents`, `placeBy`
 - Delete question for tasks and notes, one or several, with "This one" / "All" for repeating ones. `web/ConfirmDelete.tsx`; `web/main.tsx`, `askDeleteTasks`, `askDeleteNotes`
 - Command palette (`Ctrl+K`, `/`): search, quick add, list of shortcuts. `web/CommandPalette.tsx`; `web/paletteSearch.ts`, `search`; `shared/quickAdd.ts`, `parseQuickAdd` (`@before Event` ties); clickable hints of what the text understands `hints`, `.palette-hints`, `.palette-more`; `web/palette.css`; keys in `web/useShortcuts.ts`
-- New board: a modal with a name field, opened from "+" in the switcher. `web/main.tsx`, `dialog === 'board'`, `Modal`, `.modal`
+- New board: a modal with a name and what is on the board, opened from "+" in the switcher. `web/widgets/BoardForms.tsx`, `NewBoardForm`; also `RenameForm` of a widget
+- "Add widget": hidden timeline or notes, standard widgets, the user's templates, a new template from JSON. `web/widgets/AddWidget.tsx`; opened from the widget menu, the settings and an empty board
 - Settings: a popover under the gear or the avatar, with these rows:
   - Obsidian link code, "Отримати код", `.pair-code`;
   - browser notifications switch, when push is available, `.switch`, `web/usePush.ts`;
@@ -63,7 +66,7 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
 
 ### Note panel (inside the notes tile)
 
-- Header: "‹ Замітки" to go back, and the save status. `web/main.tsx`, `notesPanel()`, `.notes-back`, `.note-status`; close animation `web/notePresentation.ts`, `animateNoteClose`
+- Header: "‹ Замітки" to go back, and the save status. `web/widgets/NotesPanel.tsx`, `.notes-back`, `.note-status`; close animation `web/notePresentation.ts`, `animateNoteClose`
 - Body: title field and a live Markdown editor (CodeMirror). `web/NoteSheet.tsx`, `NoteSheet` (lazy-loaded), `.note-title-input`; `web/LiveNoteEditor.tsx`, `LiveNoteEditor`
 - Checkbox lines are tasks: a date chip, hidden `^t-` ids. `web/noteEditorTasks.ts`; `@` opens name and date fields in place of the line, `web/NoteFields.tsx`, `noteFields`, `.note-fields`; `web/AssistBlock.tsx` for inserted tasks and timelines; `web/noteTasks.css`
 - Ties in a note: "Before an event…" / "After an event…" in the date field, or typed `before …` / `до …`; the chip names the event. `web/NoteFields.tsx`, `eventWords`; `web/noteEditorTasks.ts`, `DateChip`; server `server/ties.ts`, `server/noteTasks.ts`
@@ -108,7 +111,9 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
   - Code: `server/store.ts`, `init`, `list`, `put`, `comparePut`.
 - Per-user write lock. `server/locks.ts`, `lockUser`
 - Background job that sends due reminders over Web Push. `server/worker.ts`, `reminders`, `dueReminders` (`Task.remindBefore`), `reminderBody`, `startWorker`; an edit never makes a past reminder due: `silencePast`
-- Tests (Vitest): `server/*.test.ts`, `web/*.test.ts`, `shared/*.test.ts`
+- Widgets: template, placed widget and entry, their checks and the standard templates `shared/widgets.ts`; routes `/api/templates`, `/api/widgets`, `/api/widgets/:id/items` in `server/widgets.ts`. Records of kind `templates`, `widgets` and `items:<widget id>`
+- Pictures: `POST /api/media`, `GET /api/media/:id`, files in `ASSIST_MEDIA_DIR` (default `media` in the data folder). `server/media.ts`, `MediaStore`, `diskStore`
+- Tests (Vitest): `server/*.test.ts`, `web/*.test.ts`, `web/widgets/*.test.ts`, `shared/*.test.ts`
 
 ## Obsidian plugin
 
@@ -117,7 +122,9 @@ Assist: boards with tiled widgets (day timeline, notes), Markdown notes, reminde
 ## Deploy and configuration
 
 - Docker image and Compose with PostgreSQL 16. `Dockerfile`, `compose.yaml`
-- Environment variables: `APP_URL`, `APP_SECRET`, `POSTGRES_PASSWORD`, `GOOGLE_*`, `VAPID_*`. `.env.example`
+- Environment variables: `APP_URL`, `APP_SECRET`, `ASSIST_MEDIA_DIR`, `POSTGRES_PASSWORD`, `GOOGLE_*`, `VAPID_*`. `.env.example`
 - Scripts: dev, server, build, typecheck, test, build:obsidian. `package.json`
 - Demo GIF recorder (`npm run demo`), a separate package: sample data `demo/content.ts`, steps (sign-in, quick add, overlap stack, `@` in a note, repeating task, boards, theme) `demo/scenario.ts`, mouse and typing `demo/stage.ts`, server, capture and encoding `demo/record.ts`
-- Project plan and an agent skill. `planning/PLAN.md`, `planning/luna-agent/SKILL.md`
+- The goal in the user's words `planning/IDEA.md`, the plan and an agent skill `planning/PLAN.md`, `planning/luna-agent/SKILL.md`
+- How to make a widget, with example templates. `examples/widgets/README.md`
+- A filled board to look at (`npm run example`). `examples/widgets/example.ts`

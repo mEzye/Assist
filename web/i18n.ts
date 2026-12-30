@@ -8,6 +8,8 @@ import * as repeat from './strings/repeat';
 import * as home from './strings/home';
 import * as palette from './strings/palette';
 import * as selection from './strings/selection';
+import * as widgets from './strings/widgets';
+import * as widgetItems from './strings/widgetItems';
 
 export type Lang = 'en' | 'uk';
 export const langs: Lang[] = ['en', 'uk'];
@@ -27,11 +29,11 @@ const core = {
   },
 };
 
-const en = { ...core.en, ...board.en, ...parts.en, ...repeat.en, ...noteTasks.en, ...eventNote.en, ...ties.en, ...home.en, ...palette.en, ...selection.en };
+const en = { ...core.en, ...board.en, ...parts.en, ...repeat.en, ...noteTasks.en, ...eventNote.en, ...ties.en, ...home.en, ...palette.en, ...selection.en, ...widgets.en, ...widgetItems.en };
 export type StringKey = keyof typeof en;
 const dictionaries: Record<Lang, Record<StringKey, string>> = {
   en,
-  uk: { ...core.uk, ...board.uk, ...parts.uk, ...repeat.uk, ...noteTasks.uk, ...eventNote.uk, ...ties.uk, ...home.uk, ...palette.uk, ...selection.uk },
+  uk: { ...core.uk, ...board.uk, ...parts.uk, ...repeat.uk, ...noteTasks.uk, ...eventNote.uk, ...ties.uk, ...home.uk, ...palette.uk, ...selection.uk, ...widgets.uk, ...widgetItems.uk },
 };
 
 function stored(): Lang {

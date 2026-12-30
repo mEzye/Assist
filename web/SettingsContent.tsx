@@ -1,12 +1,9 @@
 // What the settings popover holds: Obsidian pairing, notifications, widgets and the account.
-import { Bell, CircleUser, FileText, LayoutGrid, LogOut, Plus } from 'lucide-react';
+import { Bell, CircleUser, FileText, Images, LayoutGrid, LogOut, Plus } from 'lucide-react';
 import { useT } from './i18n';
 import { PrivateText } from './PrivateText';
 import { api } from './model';
 import type { Board, Session } from './model';
-import type { WidgetId } from './tiles';
-
-export const widgetTitles = { timeline: 'widget.timeline', notes: 'widget.notes' } as const;
 
 export function SettingsContent({
   user,
@@ -17,11 +14,8 @@ export function SettingsContent({
   pushActive,
   pushBusy,
   onTogglePush,
-  removedWidgets,
   onAddWidget,
-  verticalTiles,
-  onChangeAxis,
-  onSwap,
+  pair,
   onError,
 }: {
   user: NonNullable<Session['user']>;
@@ -33,11 +27,9 @@ export function SettingsContent({
   pushActive: boolean;
   pushBusy: boolean;
   onTogglePush: () => void;
-  removedWidgets: WidgetId[];
-  onAddWidget: (id: WidgetId) => void;
-  verticalTiles: boolean;
-  onChangeAxis: () => void;
-  onSwap: () => void;
+  onAddWidget: () => void;
+  /** How two widgets lie; unset when the board has another number of them. */
+  pair?: { vertical: boolean; turn: () => void; swap: () => void };
   onError: (error: unknown) => void;
 }) {
   const t = useT();
@@ -92,37 +84,33 @@ export function SettingsContent({
           />
         </div>
       )}
-      {removedWidgets.length > 0 && (
-        <div className="integration">
-          <span className="tile-icon lavender">
-            <LayoutGrid size={17} />
-          </span>
-          <div><strong>{t('widget.add')}</strong></div>
-          <div className="tile-settings-actions">
-            {removedWidgets.map((id) => (
-              <button type="button" className="button subtle" key={id}
-                onClick={() => onAddWidget(id)}>
-                <Plus size={15} /> {t(widgetTitles[id])}
-              </button>
-            ))}
-          </div>
+      <div className="integration">
+        <span className="tile-icon lavender">
+          <Images size={17} />
+        </span>
+        <div>
+          <strong>{t('widget.add')}</strong>
+          <p>{t('widgets.openHint')}</p>
         </div>
-      )}
-      {removedWidgets.length === 0 && <div className="integration">
+        <button type="button" className="button subtle" disabled={!board} onClick={onAddWidget}>
+          <Plus size={15} /> {t('widgets.open')}
+        </button>
+      </div>
+      {pair && <div className="integration">
         <span className="tile-icon lavender">
           <LayoutGrid size={17} />
         </span>
         <div>
           <strong>{t('settings.layout')}</strong>
           <p>
-            {verticalTiles ? t('settings.vertical') : t('settings.horizontal')}
+            {pair.vertical ? t('settings.vertical') : t('settings.horizontal')}
           </p>
         </div>
         <div className="tile-settings-actions">
-          <button className="button subtle" disabled={!board} onClick={onChangeAxis}>
+          <button className="button subtle" onClick={pair.turn}>
             {t('settings.changeDirection')}
           </button>
-          <button className="button subtle" disabled={!board} onClick={onSwap}>
+          <button className="button subtle" onClick={pair.swap}>
             {t('widget.swap')}
           </button>
         </div>

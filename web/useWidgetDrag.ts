@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { PointerEvent } from 'react';
-import { canSplitSideBySide, isWidgetId } from './tiles';
-import type { TileEdge, WidgetId } from './tiles';
+import { canSplitSideBySide } from './tiles';
+import type { MinimumOf, TileEdge, WidgetId } from './tiles';
 
 type WidgetDrop = 'dock' | { target: WidgetId; edge: TileEdge };
 type GridPointer = PointerEvent<HTMLDivElement>;
@@ -84,6 +84,7 @@ function clearDrag(drag: Drag, returnToSlot = false) {
 
 export function useWidgetDrag(
   boardId: string,
+  min: MinimumOf,
   onDrop: (widget: WidgetId, drop: WidgetDrop, clear?: () => void) => void,
 ) {
   const gesture = useRef<Drag | null>(null);
@@ -120,12 +121,15 @@ export function useWidgetDrag(
     const y = event.clientY;
     let target: HTMLElement | null = null;
     let drop: Exclude<WidgetDrop, 'dock'> | undefined;
-    for (const panel of active.grid.querySelectorAll<HTMLElement>(':scope > [data-widget]')) {
+    const panels = active.grid.querySelectorAll<HTMLElement>(':scope > [data-widget]');
+    for (const panel of panels) {
       const targetId = panel.dataset.widget;
-      if (panel === active.panel || !isWidgetId(targetId)) continue;
+      if (panel === active.panel || !targetId) continue;
       const bounds = panel.getBoundingClientRect();
       if (!includesPoint(bounds, x, y)) continue;
-      const sides = canSplitSideBySide(active.widget, targetId, active.grid.clientWidth);
+      // With two widgets the target gets the whole width once the dragged one has left.
+      const room = panels.length === 2 ? active.grid.clientWidth : bounds.width;
+      const sides = canSplitSideBySide(active.widget, targetId, room, min);
       drop = { target: targetId, edge: dropEdge(bounds, x, y, sides) };
       target = panel;
       break;
@@ -146,7 +150,7 @@ export function useWidgetDrag(
       const panel = handle.parentElement;
       const grid = event.currentTarget;
       const widget = panel?.dataset.widget;
-      if (panel?.parentElement !== grid || !isWidgetId(widget)) return;
+      if (panel?.parentElement !== grid || !widget) return;
       gesture.current = {
         grid,
         panel,

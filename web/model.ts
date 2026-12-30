@@ -7,6 +7,7 @@ export type Board = {
 };
 import type { OccurrenceChange, Repeat } from '../shared/recurrence';
 import type { Tie } from '../shared/ties';
+import type { PlacedWidget, WidgetTemplate } from '../shared/widgets';
 export type { OccurrenceChange, Repeat };
 export type Task = {
   id: string;
@@ -45,6 +46,9 @@ export type Workspace = {
   boards: Board[];
   tasks: Task[];
   notes: Note[];
+  widgets?: PlacedWidget[];
+  /** Custom ones only; the standard ones are in `shared/widgets.ts`. */
+  templates?: WidgetTemplate[];
 };
 export type Session = {
   user: { name: string; email: string } | null;

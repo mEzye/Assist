@@ -1,0 +1,79 @@
+/* A placed widget inside `WidgetFrame`, and the windows that add and name widgets. */
+.widget-grid > .panel[data-placed] {
+  view-transition-name: var(--widget-transition);
+}
+.widget-grid .panel-head .panel-title h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.widget-grid .panel-head .panel-title > div {
+  min-width: 0;
+}
+.dock-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.widget-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px var(--widget-inset) 10px;
+}
+.widget-message {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: auto;
+  padding: 12px var(--widget-inset);
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.add-widget section {
+  display: grid;
+  gap: 8px;
+}
+.add-widget h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.add-widget-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.add-widget-own {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.add-widget textarea {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+}
+.add-widget .form-error {
+  margin: 0;
+}
+.form .widget-choices {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.widget-choices legend {
+  margin-bottom: 5px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--muted);
+}
+.form .widget-choices .check-label {
+  color: var(--ink);
+}
+li.widget-message {
+  grid-column: 1 / -1;
+}
