@@ -44,8 +44,6 @@
   min-width: 0;
   text-align: left;
   overflow-wrap: anywhere;
-  /* A finger scrolls the list; "To today" is its way to move a task. */
-  touch-action: pan-y;
 }
 .overdue-day {
   margin-left: 7px;

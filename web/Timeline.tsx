@@ -44,6 +44,8 @@ const HOURS = Array.from({ length: 24 }, (_, index) => index);
 const DOUBLE_CLICK = 1000;
 // A narrower card has no room to offer a note it does not have yet.
 const CLIP_ROOM = 60;
+// How long a finger rests on a task before it may drag it.
+const HOLD = 350;
 const OVERDUE_KEY = 'assist-overdue';
 
 export function Timeline({
@@ -119,7 +121,17 @@ export function Timeline({
     startX: number;
     startY: number;
     moved: boolean;
+    pen: boolean;
+    /** A finger or a pen on a chip that had no scrolling of its own. */
+    fixed: boolean;
+    /** A finger waits for this before it may drag. */
+    hold?: number;
+    lifted: boolean;
   } | null>(null);
+  // The card or chip a finger has picked up.
+  const [lifted, setLifted] = useState<string>();
+  /** Set from the lift to the end of that touch, which must not end in a click. */
+  const held = useRef(false);
   const pan = useRef<{
     pointerId: number;
     startX: number;
@@ -247,7 +259,7 @@ export function Timeline({
   /** A task in the all-day row or in a list under the time scale. `after` stands outside its button. */
   const chip = (task: Task, details: ReactNode, after?: ReactNode) => (
     <div
-      className={'day-task' + (selected.has(itemKey(task)) ? ' selected' : kin(task) ? ' kin' : '')}
+      className={'day-task' + (lifted === itemKey(task) ? ' lifted' : '') + (selected.has(itemKey(task)) ? ' selected' : kin(task) ? ' kin' : '')}
       data-item={itemKey(task)}
       key={itemKey(task)}
     >
@@ -348,11 +360,54 @@ export function Timeline({
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>, task: Task) {
     if (event.button !== 0 || compact || drag.current) return;
-    drag.current = {
+    const active: NonNullable<(typeof drag)['current']> = {
       task, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false,
+      pen: event.pointerType === 'pen',
+      fixed: unplaced(task) && !event.currentTarget.closest('.overdue'),
+      lifted: false,
     };
+    drag.current = active;
+    held.current = false;
+    if (event.pointerType === 'touch')
+      active.hold = window.setTimeout(() => {
+        active.lifted = held.current = true;
+        firstClick.current = undefined;
+        setFollow(false);
+        setLifted(itemKey(task));
+      }, HOLD);
     event.currentTarget.setPointerCapture(event.pointerId);
   }
+
+  // A touch scrolls the page until the task is lifted; from then on the page stays still.
+  useEffect(() => {
+    const move = (event: TouchEvent) => {
+      const active = drag.current;
+      if (!active) return;
+      const touched = event.touches[0];
+      // A pen drags at once, as before.
+      const pen = active.pen && (active.fixed ||
+        Math.abs(touched.clientX - active.startX) > Math.abs(touched.clientY - active.startY));
+      if (active.lifted || pen) event.preventDefault();
+    };
+    const end = (event: TouchEvent) => {
+      if (held.current && event.cancelable) event.preventDefault();
+    };
+    // The menu of a held task waits for the finger to leave without a move.
+    const menu = (event: Event) => {
+      if (!event.isTrusted || drag.current?.hold === undefined) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('touchmove', move, { passive: false });
+    window.addEventListener('touchend', end, { passive: false });
+    window.addEventListener('contextmenu', menu, true);
+    return () => {
+      window.removeEventListener('touchmove', move);
+      window.removeEventListener('touchend', end);
+      window.removeEventListener('contextmenu', menu, true);
+      clearTimeout(drag.current?.hold);
+    };
+  }, []);
 
   function dropMinute(event: PointerEvent<HTMLButtonElement>) {
     const track = viewport.current?.querySelector('.time-track')?.getBoundingClientRect();
@@ -379,8 +434,14 @@ export function Timeline({
     const active = drag.current;
     if (!active || active.pointerId !== event.pointerId) return;
     const x = event.clientX - active.startX;
-    const y = unplaced(active.task) ? event.clientY - active.startY : 0;
+    const finger = active.hold !== undefined;
+    const y = finger || unplaced(active.task) ? event.clientY - active.startY : 0;
     if (!active.moved && Math.hypot(x, y) < 7) return;
+    // A finger that moves before the lift is scrolling.
+    if (finger && !active.lifted) {
+      cancelDrag(event);
+      return;
+    }
     active.moved = true;
     firstClick.current = undefined;
     setMoving(true);
@@ -393,6 +454,8 @@ export function Timeline({
     if (drag.current?.pointerId !== event.pointerId) return;
     const active = drag.current;
     drag.current = null;
+    clearTimeout(active.hold);
+    setLifted(undefined);
     setDragging(null);
     setMoving(false);
     return active;
@@ -400,6 +463,11 @@ export function Timeline({
 
   function pointerUp(event: PointerEvent<HTMLButtonElement>) {
     const active = cancelDrag(event);
+    // Held and let go in place: the menu of the task.
+    if (active?.lifted && !active.moved)
+      event.currentTarget.dispatchEvent(new window.MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY,
+      }));
     if (active?.moved) {
       suppressClick.current = true;
       const { task } = active;
@@ -681,6 +749,7 @@ export function Timeline({
                 className={[
                   'time-task color-' + place % 3, point && 'point', task.done && 'done',
                   stacked && 'stacked', layer > 0 && 'under', unfolded && 'open',
+                  lifted === itemKey(task) && 'lifted',
                   selected.has(itemKey(task)) ? 'selected' : kin(task) && 'kin', clip && hasNote && !tucked && 'noted',
                 ].filter(Boolean).join(' ')}
                 style={{

@@ -713,7 +713,18 @@ h1 {
 }
 .schedule-source {
   cursor: default;
-  touch-action: none;
+  touch-action: manipulation;
+}
+.schedule-source,
+.time-task {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.day-task.lifted,
+.time-track > .time-task.lifted {
+  scale: 1.06;
+  box-shadow: 0 8px 20px rgb(16 24 40 / 35%);
 }
 .time-task.schedule-preview {
   pointer-events: none;
@@ -802,7 +813,7 @@ h1 {
   background: var(--task-blue-bg);
   color: var(--task-blue-ink);
   z-index: 1;
-  touch-action: pan-y;
+  touch-action: manipulation;
   cursor: default;
 }
 .time-task:hover {
