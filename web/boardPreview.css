@@ -1,0 +1,74 @@
+/* The row of small boards above the switcher. */
+.board-previews {
+  position: absolute;
+  /* Stands on the capsule; the padding keeps the pointer inside on its way up. */
+  bottom: calc(env(safe-area-inset-bottom) + 10px + 44px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 10px;
+  max-width: calc(100vw - 2 * var(--edge, 16px));
+  padding: 4px 4px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+  animation: board-options-in var(--motion-panel) var(--motion-ease) both;
+}
+.board-previews > button {
+  flex: none;
+  width: 124px;
+  padding: 5px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 10px;
+  background: var(--float-fill);
+}
+.board-previews > button:hover { border-color: var(--tint-outline); }
+.board-previews > button[data-current] { box-shadow: 0 0 0 1px var(--accent-ink); }
+.board-preview {
+  position: relative;
+  display: block;
+  aspect-ratio: 5 / 3;
+}
+.board-preview-tile {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  /* Keeps the gap of the mosaic visible at this size. */
+  border: solid transparent;
+  border-width: 0 1px 1px 0;
+  border-radius: 5px;
+  background: var(--glass-well) padding-box;
+  box-shadow: inset 0 0 0 1px var(--glass-well-edge);
+  color: var(--muted);
+}
+.board-preview-tile[data-covers] {
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  padding: 2px;
+}
+.board-preview-tile img {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  border-radius: 3px;
+  object-fit: cover;
+}
+/* Over covers the icon sits in a corner, on its own chip. */
+.board-preview-tile[data-covers] > svg {
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+  box-sizing: content-box;
+  width: 9px;
+  height: 9px;
+  padding: 2px;
+  border-radius: 4px;
+  background: var(--float-fill);
+  color: var(--ink);
+}
+
+@media (max-width: 540px) {
+  .board-previews > button { width: 100px; }
+}

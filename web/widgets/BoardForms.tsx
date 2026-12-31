@@ -1,6 +1,7 @@
 // The small forms of boards and widgets: a new board with what is on it, and a new name of a widget.
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { Sun } from 'lucide-react';
 import { singleWidgets } from '../../shared/widgets';
 import type { WidgetTemplate } from '../../shared/widgets';
 import { useT } from '../i18n';
@@ -8,6 +9,8 @@ import { api } from '../model';
 import type { Board } from '../model';
 import { kindOf, placeable, templateName } from './registry';
 import './widgets.css';
+
+const daily = ['weather', 'today', 'dayNotes'];
 
 /** `onCreated` shows the new board. */
 export function NewBoardForm({ color, templates, onCreated, onError }: {
@@ -19,9 +22,16 @@ export function NewBoardForm({ color, templates, onCreated, onError }: {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const choices = [
-    ...singleWidgets.map((id) => ({ id: id as string, name: t(kindOf(id).name!), checked: true })),
-    ...[...placeable, ...templates].map((item) => ({ id: item.id, name: templateName(item), checked: false })),
+    ...singleWidgets.map((id) => ({ id: id as string, name: t(kindOf(id).name!), icon: kindOf(id).icon, checked: true })),
+    ...[...placeable, ...templates].map((item) =>
+      ({ id: item.id, name: templateName(item), icon: kindOf(item.id).icon, checked: false })),
   ];
+
+  /** The ready set of Daily: it fills the name and chooses its widgets and nothing else. */
+  function chooseDaily(form: HTMLFormElement) {
+    (form.elements.namedItem('title') as HTMLInputElement).value = t('daily.name');
+    for (const box of form.querySelectorAll<HTMLInputElement>('input[name="widget"]')) box.checked = daily.includes(box.value);
+  }
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,8 +46,15 @@ export function NewBoardForm({ color, templates, onCreated, onError }: {
         color,
         ...(removedWidgets.length ? { layout: { removedWidgets } } : {}),
       });
+      const ids: Record<string, string> = {};
       for (const template of picked.filter((id) => !singleWidgets.some((single) => single === id)))
-        await api('/widgets', 'POST', { boardId: board.id, template });
+        ids[template] = (await api<{ id: string }>('/widgets', 'POST', { boardId: board.id, template })).id;
+      // Daily lies well from the start: today large, the weather and the notes beside it.
+      if (picked.length === daily.length && daily.every((id) => ids[id]))
+        await api('/boards/' + board.id, 'PATCH', { layout: { removedWidgets, tiles: {
+          axis: 'x', ratio: 0.24, first: ids.weather,
+          second: { axis: 'x', ratio: 0.64, first: ids.today, second: ids.dayNotes },
+        } } });
     } catch (error) {
       onError(error);
     }
@@ -48,18 +65,24 @@ export function NewBoardForm({ color, templates, onCreated, onError }: {
 
   return (
     <form className="form" onSubmit={(event) => void create(event)}>
+      <button type="button" className="button subtle" onClick={(event) => chooseDaily(event.currentTarget.form!)}>
+        <Sun size={16} /> {t('daily.name')}
+      </button>
       <label>
         {t('board.name')}
         <input name="title" maxLength={100} required autoFocus />
       </label>
       <fieldset className="widget-choices">
         <legend>{t('widgets.onBoard')}</legend>
-        {choices.map((choice) => (
-          <label className="check-label" key={choice.id}>
-            <input type="checkbox" name="widget" value={choice.id} defaultChecked={choice.checked} />
-            {choice.name}
-          </label>
-        ))}
+        <div className="widget-tiles">
+          {choices.map((choice) => (
+            <label className="widget-tile" key={choice.id}>
+              <input type="checkbox" name="widget" value={choice.id} defaultChecked={choice.checked} />
+              <choice.icon size={22} aria-hidden="true" />
+              <span>{choice.name}</span>
+            </label>
+          ))}
+        </div>
       </fieldset>
       <div className="modal-actions">
         <button className="button primary" disabled={busy}>{t('common.create')}</button>

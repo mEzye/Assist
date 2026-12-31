@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
-  CalendarDays, CircleCheck, Clock3, FileText, House, Keyboard, LayoutGrid, Link2, LocateFixed, Plus, Search,
+  CalendarDays, CircleCheck, Clock3, FileText, House, Keyboard, LayoutGrid, Lightbulb, Link2, LocateFixed, Plus, Search,
   Square, SquarePen, X,
 } from 'lucide-react';
 import { HOME_BOARD } from '../shared/homeBoard';
@@ -51,6 +51,8 @@ export function CommandPalette({
   notes,
   boardId,
   help: startWithHelp,
+  idea,
+  onCreateIdea,
   onClose,
   onTask,
   onNote,
@@ -67,6 +69,9 @@ export function CommandPalette({
   boardId: string;
   /** Open on the list of shortcuts. */
   help: boolean;
+  /** Open ready to write an idea: the text is only that, and Enter saves it. */
+  idea?: boolean;
+  onCreateIdea: (text: string) => Promise<boolean>;
   /** `restoreFocus` is false when what follows takes the focus itself. */
   onClose: (restoreFocus?: boolean) => void;
   onTask: (task: Task) => void;
@@ -131,6 +136,11 @@ export function CommandPalette({
   }
   const createTask = () => quick.title && save(() => onCreateTask({ ...quick, boardId: targetId }));
   const createNote = () => noteTitle && save(() => onCreateNote(noteTitle, targetId));
+  const createIdea = () => text && save(() => onCreateIdea(text));
+  const ideaRow: Row = {
+    key: 'create-idea', group: 'create', icon: <Lightbulb size={16} />,
+    title: t('palette.createIdea', { title: text }), run: createIdea,
+  };
   const then = (run: () => void) => () => {
     onClose(false);
     run();
@@ -177,7 +187,9 @@ export function CommandPalette({
   // A date, time or board in the text means a new task, and so does text that finds nothing.
   const writing = quick.date !== null || quick.boardId !== null || !hits.length;
   let rows: Row[] = [];
-  if (text) {
+  if (idea) {
+    if (text) rows = [ideaRow];
+  } else if (text) {
     const create: Row[] = [
       {
         key: 'create-task', group: 'create', icon: <Plus size={17} />,
@@ -190,6 +202,7 @@ export function CommandPalette({
         side: <span className="palette-keys"><kbd>Shift</kbd><kbd>Enter</kbd></span>,
         disabled: !noteTitle, run: createNote,
       },
+      ideaRow,
     ];
     const found = hits.map(hitRow);
     // A new task comes first, so Enter creates it.
@@ -232,7 +245,7 @@ export function CommandPalette({
       if (rows.length) setActive((selected + step + rows.length) % rows.length);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (event.shiftKey && text) createNote();
+      if (event.shiftKey && text && !idea) createNote();
       else if (!rows[selected]?.disabled) rows[selected]?.run();
     }
   }
@@ -246,6 +259,7 @@ export function CommandPalette({
   const shortcuts: [string[], string][] = [
     [[paletteKey, '/'], t('palette.keyPalette')],
     [['N'], t('palette.newTask')],
+    [['I'], t('ideas.new')],
     [['M'], t('palette.newNote')],
     [['T'], t('palette.today')],
     [['←', '→'], t('palette.keyDays')],
@@ -256,7 +270,7 @@ export function CommandPalette({
     [['Delete'], t('select.keyDelete')],
   ];
   // How the text reads as a task: not shown over a plain search until the task row is chosen.
-  const chips = text && (writing || rows[selected]?.key === 'create-task') && (
+  const chips = !idea && text && (writing || rows[selected]?.key === 'create-task') && (
     <div className="palette-chips" id="palette-understood">
       <span className="palette-chip" data-empty={!quick.date || undefined}>
         <CalendarDays size={13} /> {quick.date ? dateLabel(quick.date) : t('palette.noDate')}
@@ -322,9 +336,9 @@ export function CommandPalette({
             aria-describedby={chips ? 'palette-understood' : undefined}
             aria-label={t('palette.label')}
             aria-busy={busy}
-            placeholder={t('palette.placeholder')}
+            placeholder={t(idea ? 'palette.ideaPlaceholder' : 'palette.placeholder')}
             value={query}
-            maxLength={200}
+            maxLength={idea ? 2000 : 200}
             autoComplete="off"
             spellCheck={false}
             enterKeyHint="go"
@@ -383,7 +397,8 @@ export function CommandPalette({
               ))}
             </dl>
           )}
-          {!text && !help && <>
+          {idea && !text && <p className="palette-note">{t('palette.ideaHint')}</p>}
+          {!idea && !text && !help && <>
             <div className="palette-group">{t('palette.hints')}</div>
             <dl className="palette-hints">
               {hints.map(({ label, words }) => (
@@ -395,7 +410,7 @@ export function CommandPalette({
         <div className="palette-foot" aria-hidden="true">
           <span><kbd>↑</kbd><kbd>↓</kbd> {t('palette.select')}</span>
           <span><kbd>Enter</kbd> {t('palette.run')}</span>
-          <span><kbd>Shift</kbd><kbd>Enter</kbd> {t('palette.note')}</span>
+          {!idea && <span><kbd>Shift</kbd><kbd>Enter</kbd> {t('palette.note')}</span>}
           <span><kbd>Esc</kbd> {t('common.close')}</span>
         </div>
         <p className="visually-hidden" role="status">

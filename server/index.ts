@@ -28,9 +28,12 @@ import {
   googleCallbackPath,
 } from './google.js';
 import { silencePast, startWorker } from './worker.js';
+import { startBackups } from './backup.js';
+import { pushKeys } from './pushKeys.js';
 import { boardsOf } from './boards.js';
 import { dropBoardWidgets, registerWidgets, templatesOf, widgetsOf } from './widgets.js';
 import { mediaRoutes } from './media.js';
+import { registerWeather } from './weather.js';
 import { defaultLead, reminderLeads } from '../shared/reminders.js';
 import { HOME_BOARD } from '../shared/homeBoard.js';
 import { lockUser } from './locks.js';
@@ -149,7 +152,7 @@ function sessionInfo(u: { name: string; email: string } | null) {
   return {
     user: u ? { name: u.name, email: u.email } : null,
     googleEnabled,
-    pushKey: process.env.VAPID_PRIVATE_KEY ? process.env.VAPID_PUBLIC_KEY || undefined : undefined,
+    pushKey: pushKeys?.publicKey,
   };
 }
 app.get('/api/session', async (req, reply) => {
@@ -375,6 +378,7 @@ for (const kind of ['boards', 'tasks', 'notes']) {
   });
 }
 registerWidgets(app, requireUser);
+registerWeather(app, requireUser);
 await app.register(mediaRoutes(requireUser));
 app.patch('/api/preferences', async (req: any, reply) => {
   const u = await requireUser(req, reply);
@@ -543,6 +547,7 @@ if (existsSync(dist)) {
   );
 }
 startWorker();
+startBackups();
 await app.listen({
   host: process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'),
   port: Number(process.env.PORT || 3000),

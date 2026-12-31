@@ -1,4 +1,5 @@
 // What the board needs to know about a kind of widget: icon, name, smallest size and, for one with its own code, the component.
+import { lazy } from 'react';
 import type { ComponentType } from 'react';
 import { Clock3, CloudSun, FileText, Images, LayoutList, Lightbulb, NotebookText, Sun } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -42,9 +43,18 @@ const standard: Record<string, WidgetKind> = {
   },
   pictures: { icon: Images, min: { width: 188, height: 164 }, name: 'widgets.pictures' },
   ideas: { icon: Lightbulb, min: { width: 188, height: 140 }, name: 'widgets.ideas' },
-  today: { icon: Sun, min: { width: 220, height: 164 }, name: 'widgets.today' },
-  dayNotes: { icon: NotebookText, min: { width: 188, height: 124 }, name: 'widgets.dayNotes' },
-  weather: { icon: CloudSun, min: { width: 188, height: 124 }, name: 'widgets.weather' },
+  today: {
+    icon: Sun, min: { width: 220, height: 164 }, name: 'widgets.today',
+    component: lazy(() => import('./daily/TodayWidget')),
+  },
+  dayNotes: {
+    icon: NotebookText, min: { width: 188, height: 124 }, name: 'widgets.dayNotes',
+    component: lazy(() => import('./daily/DayNotesWidget')),
+  },
+  weather: {
+    icon: CloudSun, min: { width: 188, height: 124 }, name: 'widgets.weather',
+    component: lazy(() => import('./daily/WeatherWidget')),
+  },
 };
 const custom: WidgetKind = { icon: LayoutList, min: { width: 188, height: 140 } };
 

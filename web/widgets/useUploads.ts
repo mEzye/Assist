@@ -1,4 +1,5 @@
 // Pictures on their way to a widget: each has its place in the widget before the server knows it.
+import { translate } from '../i18n';
 import { useCallback, useSyncExternalStore } from 'react';
 import type { WidgetItem } from '../../shared/widgets';
 import { UnreadableImage, uploadImage } from './images';
@@ -62,12 +63,14 @@ export function useUploads(
       if (!latest) return;
       const data: WidgetItem['data'] = { [imageField]: image };
       if (captionField && latest.caption) data[captionField] = latest.caption;
-      void add(data, latest.order, (id) => {
+      const id = await add(data, latest.order, (id) => {
         cardKeys.set(id, key);
         drop(widgetId, key);
       });
+      // Not saved: the card comes back with its picture and caption, to try again.
+      if (!id) set(widgetId, [...(uploads.get(widgetId) ?? []), { ...latest, error: translate('items.notSaved') }]);
       // The card is drawn from the local file for a moment longer.
-      setTimeout(() => URL.revokeObjectURL(latest.preview), 3000);
+      else setTimeout(() => URL.revokeObjectURL(latest.preview), 3000);
     } catch (error) {
       const latest = current(key);
       if (latest) replace(widgetId, { ...latest, error: (error as Error).message, hopeless: error instanceof UnreadableImage });

@@ -71,8 +71,50 @@
   font-weight: 560;
   color: var(--muted);
 }
-.form .widget-choices .check-label {
-  color: var(--ink);
+.widget-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 6px;
+}
+.form .widget-choices .widget-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 72px;
+  padding: 9px 6px;
+  border-radius: 14px;
+  background: var(--glass-well);
+  box-shadow: inset 0 0 0 1px var(--glass-well-edge);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: var(--transition-colors);
+}
+/* The real checkbox covers the tile, unseen: it takes the click and the keyboard. */
+.form .widget-tile > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.widget-tile > svg { flex: none; }
+.form .widget-choices .widget-tile:has(:checked) {
+  background: var(--tint-fill-hover);
+  box-shadow: inset 0 0 0 1.5px var(--accent-line);
+  color: var(--accent-ink);
+}
+.widget-tile:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
 }
 li.widget-message {
   grid-column: 1 / -1;

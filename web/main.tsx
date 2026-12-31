@@ -25,6 +25,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
+import { BoardPreview, useBoardCovers } from './BoardPreview';
 import { TaskForm } from './TaskForm';
 import { Modal } from './Modal';
 import { Popover } from './Popover';
@@ -62,7 +63,10 @@ import { kindOf, templateName } from './widgets/registry';
 import { TemplateWidget } from './widgets/TemplateWidget';
 import { useBoardLayout } from './widgets/useBoardLayout';
 import { idList, useBoardWidgets } from './widgets/useBoardWidgets';
+import { addFirst } from './widgets/useItems';
+import type { PlacedWidget } from '../shared/widgets';
 import { WidgetDock } from './widgets/WidgetDock';
+import { DailyContext } from './widgets/daily/context';
 import { WidgetFrame } from './widgets/WidgetFrame';
 import { WidgetContextMenu } from './WidgetContextMenu';
 import type { MenuAction } from './WidgetContextMenu';
@@ -169,10 +173,11 @@ function App() {
   // Tasks dropped in a new place that the server has not confirmed yet.
   const taskMoves = useRef(new Map<string, Task>());
   const [message, setMessage] = useState('');
-  const [palette, setPalette] = useState<{ help: boolean }>();
+  const [palette, setPalette] = useState<{ help: boolean; idea?: boolean }>();
   const paletteReturn = useRef<HTMLElement | null>(null);
   const [preview, setPreview] = useState<WidgetId>();
   const [boardsOpen, setBoardsOpen] = useState<'edge' | 'manual'>();
+  const boardCovers = useBoardCovers(Boolean(boardsOpen));
   const [widgetMenu, setWidgetMenu] = useState<WidgetMenu>();
   const widgetMenuKey = useRef(0);
   const boardSurface = useRef<HTMLDivElement>(null);
@@ -905,13 +910,13 @@ function App() {
         collapsed: Array.isArray(layout.collapsed) ? layout.collapsed.filter((item) => item !== 'timeline') : [],
       }), { animate: false, target });
   }
-  function openPalette(help = false) {
+  function openPalette(help = false, idea = false) {
     paletteReturn.current = document.activeElement as HTMLElement | null;
     setBoardsOpen(undefined);
     setWidgetMenu(undefined);
     setPreview(undefined);
     setDialog(null);
-    setPalette({ help });
+    setPalette({ help, idea });
   }
   function closePalette(restoreFocus = true) {
     setPalette(undefined);
@@ -985,12 +990,44 @@ function App() {
       return false;
     }
   }
+  /** A click in the switcher. */
+  function pickBoard(id: string) {
+    const place = (board: string) => boards.findIndex((item) => item.id === board);
+    selectBoard(id, place(id) > place(boardId) ? 'next' : 'previous');
+    setBoardsOpen(undefined);
+    if (boardsOpen === 'manual') boardTrigger.current?.focus();
+  }
+  /** Saves a thought to the ideas widget, of this board if it has one. The user stays where they are. */
+  async function createIdea(text: string) {
+    try {
+      const ideas = (workspace?.widgets ?? []).filter((item) => item.template === 'ideas');
+      let widget = ideas.find((item) => item.boardId === boardId) ?? ideas[0];
+      let title = boards.find((item) => item.id === widget?.boardId)?.title ?? '';
+      if (!widget) {
+        title = t('ideas.boardName');
+        const made = await api<Board>('/boards', 'POST', {
+          title, color: boardColors[Math.max(0, boards.length - 1) % boardColors.length],
+          layout: { removedWidgets: ['timeline', 'notes'] },
+        });
+        widget = await api<PlacedWidget>('/widgets', 'POST', { boardId: made.id, template: 'ideas' });
+      }
+      await addFirst(widget.id, { text });
+      closePalette();
+      await refresh().catch(report);
+      setMessage(t('ideas.saved', { board: title }));
+      return true;
+    } catch (error) {
+      report(error);
+      return false;
+    }
+  }
   useShortcuts({
     active: Boolean(session?.user && workspace && !palette && !boardPreviewId),
     date,
     setDate,
     boards,
     openPalette,
+    newIdea: () => openPalette(false, true),
     newTask: () => editTask(null),
     newNote,
     goToNow,
@@ -1096,10 +1133,15 @@ function App() {
     if (!widget) return;
     const Block = kindOf(widget.template).component ?? TemplateWidget;
     return (
-      <Suspense fallback={null}>
-        <Block widget={widget} template={template} tile={tile} compact={compact}
-          onCollapse={() => setCollapsed(id, true)} onError={report} />
-      </Suspense>
+      <DailyContext.Provider value={{
+        tasks: workspace?.tasks ?? [], notes: draftedNotes(), boards, toggleTask, openTask: editTask, openNote,
+        saveSettings: (widgetId, settings) => act(() => api('/widgets/' + widgetId, 'PATCH', { settings })),
+      }}>
+        <Suspense fallback={null}>
+          <Block widget={widget} template={template} tile={tile} compact={compact}
+            onCollapse={() => setCollapsed(id, true)} onError={report} />
+        </Suspense>
+      </DailyContext.Provider>
     );
   }
   /** A widget that fails to draw leaves its tile with a message, and the board works on. */
@@ -1236,7 +1278,10 @@ function App() {
             >
               {widgets.column
                 ? widgets.order.map(columnWidget)
-                : Array.from(tiling.tiles, ([widget, tile]) => safeWidgetBlock(widget, tile))}
+                // The same wrapper as in a column, so that turning the phone keeps what is being typed.
+                : Array.from(tiling.tiles, ([widget, tile]) => (
+                  <ColumnContext.Provider key={widget} value={null}>{safeWidgetBlock(widget, tile)}</ColumnContext.Provider>
+                ))}
               {!widgets.column && tiling.dividers.map((divider) => (
                 <TileDivider
                   key={divider.path}
@@ -1369,12 +1414,7 @@ function App() {
                 aria-current={item.id === boardId || undefined}
                 title={index < 9 ? `${item.title} (${index + 1})` : undefined}
                 aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
-                onClick={() => {
-                  const current = workspace.boards.findIndex((candidate) => candidate.id === boardId);
-                  selectBoard(item.id, index > current ? 'next' : 'previous');
-                  setBoardsOpen(undefined);
-                  if (boardsOpen === 'manual') boardTrigger.current?.focus();
-                }}
+                onClick={() => pickBoard(item.id)}
               >
                 {item.id === HOME_BOARD
                   ? <House size={14} />
@@ -1393,6 +1433,17 @@ function App() {
             <Plus size={18} />
           </button>
         </div>
+        {/* What the boards look like, above their names. The names are the way in for the keyboard and screen readers. */}
+        {boardsOpen && workspace && (
+          <div className="board-previews" aria-hidden="true">
+            {boards.map((item) => (
+              <button key={item.id} tabIndex={-1} title={item.title} data-current={item.id === boardId || undefined}
+                onClick={() => pickBoard(item.id)}>
+                <BoardPreview board={item} widgets={workspace.widgets ?? []} templates={widgets.templates} covers={boardCovers} />
+              </button>
+            ))}
+          </div>
+        )}
       </nav>
 
       {dialog === 'task' && (
@@ -1513,6 +1564,8 @@ function App() {
           notes={draftedNotes()}
           boardId={boardId}
           help={palette.help}
+          idea={palette.idea}
+          onCreateIdea={createIdea}
           onClose={closePalette}
           onTask={jumpToTask}
           onNote={openNote}

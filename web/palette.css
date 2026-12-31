@@ -214,6 +214,11 @@
   flex: none;
   gap: 3px;
 }
+.palette-note {
+  margin: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
 .palette-help {
   margin: 6px 10px 2px;
 }

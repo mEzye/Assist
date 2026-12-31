@@ -19,7 +19,8 @@ export function ItemList({ items, fields, compact, dragging, actions, add, pick,
   compact?: boolean;
   dragging?: string;
   actions: CardActions;
-  add: (data: WidgetItem['data']) => void;
+  /** Resolves to null when it was not saved. */
+  add: (data: WidgetItem['data']) => Promise<string | null>;
   /** Set when the items have a picture. */
   pick?: () => void;
   /** Between the rows and the row that adds. */
@@ -101,8 +102,14 @@ export function ItemList({ items, fields, compact, dragging, actions, add, pick,
           }
           setWrong(undefined);
           if (!Object.keys(data).length) return;
-          add(data);
-          event.currentTarget.reset();
+          const row = event.currentTarget;
+          void add(data).then((id) => {
+            // Not saved: the text comes back, unless the next row is being typed already.
+            if (id || typed.some((field) => (row.elements.namedItem(field.key) as HTMLInputElement).value)) return;
+            for (const field of typed)
+              (row.elements.namedItem(field.key) as HTMLInputElement).value = String(values.get(field.key) ?? '');
+          });
+          row.reset();
           (event.currentTarget.elements[0] as HTMLInputElement).focus();
         }}>
           {typed.map((field) => (

@@ -27,6 +27,43 @@ export type CardActions = {
   write: (key: string, text: string, next: 'next' | 'stop' | 'blur') => void;
 };
 
+/** An entry that is only words: a small card with the whole thought. */
+export function ThoughtCard({ cardKey, item, field, dragging, compact, actions }: {
+  cardKey: string;
+  item: WidgetItem;
+  field: Field;
+  dragging: boolean;
+  compact?: boolean;
+  actions: CardActions;
+}) {
+  const t = useT();
+  const text = asText(item.data[field.key]);
+  // Long thoughts would be read out whole as the name of each button.
+  const name = text.length > 60 ? text.slice(0, 60) + '…' : text || t('items.untitled');
+  return (
+    <li className="item-thought" data-key={cardKey} data-dragging={dragging || undefined}
+      onPointerDown={compact ? undefined : (event) => actions.dragStart(cardKey, event)}>
+      {!compact && (
+        <button type="button" className="item-thought-open" aria-label={t('items.open', { name })}
+          aria-description={t('items.moveHint')} onClick={() => actions.open(item.id)}
+          onKeyDown={(event) => {
+            if (event.key === 'Delete') {
+              event.preventDefault();
+              actions.remove(item.id);
+            } else actions.keyMove(cardKey, event);
+          }} />
+      )}
+      <p>{text}</p>
+      {!compact && (
+        <button type="button" className="item-tool" data-no-drag aria-label={`${t('items.delete')}: ${name}`}
+          onClick={() => actions.remove(item.id)}>
+          <Trash2 size={14} />
+        </button>
+      )}
+    </li>
+  );
+}
+
 export function ItemCard({ cardKey, item, upload, fields, cell, writing, dragging, compact, actions }: {
   cardKey: string;
   item?: WidgetItem;

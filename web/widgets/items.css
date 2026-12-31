@@ -142,7 +142,8 @@
 @media (hover: hover) {
   .item-card:hover .item-art { translate: 0 -3px; box-shadow: 0 2px 4px rgb(10 16 34 / 16%), 0 14px 22px -10px rgb(10 16 34 / 44%); }
   .item-cell:hover > .item-tool,
-  .item-row:hover > .item-tool { opacity: 1; }
+  .item-row:hover > .item-tool,
+  .item-thought:hover > .item-tool { opacity: 1; }
 }
 @media (hover: none) {
   .item-tool { display: none; }
@@ -284,6 +285,68 @@
 .items-body[data-compact] .item-grid { --cell: 54px; gap: 10px; }
 .items-body[data-compact] .item-grid[data-ratio='landscape'] { --cell: 84px; }
 .items-body[data-compact] .item-blank { padding: 3px; font-size: 9px; }
+
+/* Thoughts: small calm cards of words, each as tall as its text. */
+.item-think {
+  width: 100%;
+  min-height: 38px;
+  max-height: 30dvh;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  resize: none;
+  field-sizing: content;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.item-thoughts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  align-items: start;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item-thought {
+  position: relative;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--glass-well);
+  box-shadow: inset 0 0 0 1px var(--glass-well-edge);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-touch-callout: none;
+  user-select: none;
+  transition: background var(--motion-quick) var(--motion-ease);
+}
+.item-thought:hover { background: color-mix(in srgb, var(--accent-line) 9%, var(--glass-well)); }
+.items-body[data-compact] .item-thought:hover { background: var(--glass-well); }
+.item-thought p {
+  position: relative;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.item-thought-open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: inherit;
+}
+.item-thought > .item-tool { position: absolute; top: 4px; right: 4px; }
+.item-thought[data-dragging] { opacity: 0.25; }
+li.item-ghost.item-thought {
+  box-sizing: border-box;
+  background: var(--paper);
+  box-shadow: var(--panel-shadow);
+}
+.items-body[data-compact] .item-think { display: none; }
+.items-body[data-compact] .item-thoughts { gap: 4px; }
+.items-body[data-compact] .item-thought { padding: 5px 7px; border-radius: 8px; font-size: 10px; }
 
 /* Rows */
 .item-list ul {

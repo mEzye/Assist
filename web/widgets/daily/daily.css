@@ -1,0 +1,334 @@
+/* The widgets of Daily, inside the usual widget frame. */
+.daily-body {
+  scrollbar-width: thin;
+  padding-inline: 8px;
+}
+.daily-empty {
+  margin: 0;
+  padding: 10px 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Today: one row per thing, its time in a column of its own. */
+.day-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.day-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0 8px;
+  border-radius: 12px;
+}
+.day-row:hover {
+  background: var(--tint-fill);
+  box-shadow: 0 0 0 1px var(--tint-outline);
+}
+.day-row > .checkbox {
+  flex: none;
+  margin-top: 9px;
+}
+.day-row > button:disabled {
+  cursor: default;
+}
+.day-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 12px;
+  padding: 8px 0;
+  text-align: left;
+  border-radius: 8px;
+}
+.day-time {
+  display: grid;
+  flex: none;
+  align-content: start;
+  width: 62px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.day-time small {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 15px;
+  opacity: 0.8;
+}
+.day-text {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.day-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.day-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.day-meta .board-tag {
+  overflow: hidden;
+  font-size: 11px;
+}
+.day-repeat {
+  flex: none;
+  color: var(--muted);
+}
+.day-row.running .day-time {
+  color: var(--accent-ink);
+}
+.day-row.running {
+  background: var(--accent-soft);
+}
+.day-row.done .day-title {
+  text-decoration: line-through;
+  font-weight: 500;
+  color: var(--muted);
+}
+.day-row.done .day-open > * {
+  opacity: 0.7;
+}
+
+/* The current moment, as the timeline marks it. */
+.day-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  height: 16px;
+}
+.day-now > span {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--date-marker);
+  color: var(--on-marker);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.day-now::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--date-marker);
+}
+
+.day-late {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 45%;
+  padding: 5px 8px;
+  border-top: 1px solid var(--line);
+}
+.day-late-head {
+  display: flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+.day-late-head > svg,
+.day-late-count {
+  color: var(--muted);
+}
+.day-late-count {
+  font-size: 11px;
+  font-weight: 700;
+}
+.day-late > .day-list {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 1px;
+}
+
+/* Notes of the day: the note rows of the notes tile, with the event under them. */
+.day-notes {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+}
+.day-notes .note-row {
+  align-items: flex-start;
+}
+.day-notes .note-row > .note-row-arrow {
+  align-self: center;
+}
+.day-note-of {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 5px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--accent-ink);
+}
+.day-note-event {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.day-note-of .board-tag {
+  flex: none;
+  margin: 0;
+  color: var(--ink);
+}
+
+/* Weather. The size of the widget decides whether the hours stand in a row or a column. */
+.weather {
+  padding: 12px var(--widget-inset);
+}
+.weather-place p {
+  margin: 8px 2px 0;
+  font-size: 13px;
+  color: var(--danger);
+}
+.weather-now-and-next {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.weather-now {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.weather-now > svg {
+  color: var(--accent-ink);
+}
+.weather-now > strong {
+  font-size: 40px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.weather-now > p {
+  display: grid;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.weather-now > p > span:first-child {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.weather-steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  margin: 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.weather-steps li {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+.weather-steps li > span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.weather-steps li > svg {
+  color: var(--control-ink);
+}
+.weather-steps li > strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+.weather-tomorrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.weather-tomorrow > span:first-child {
+  color: var(--muted);
+}
+.weather-tomorrow > span:last-child {
+  margin-left: auto;
+  font-weight: 650;
+}
+
+/* A narrow tall tile: the description goes under the temperature, the hours one under another. */
+@container (max-width: 380px) {
+  .weather-now {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .weather-now > p {
+    grid-column: 1 / -1;
+  }
+  .weather-steps {
+    grid-auto-flow: row;
+    gap: 9px;
+  }
+  .weather-steps li {
+    grid-template-columns: 46px 20px 1fr;
+    justify-items: start;
+    align-items: center;
+    gap: 12px;
+  }
+  .weather-steps li > strong {
+    justify-self: end;
+  }
+}
+/* In the column of a phone the hours stay in a row, so the weather stays short. */
+.workspace[data-column] .weather-now {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+.workspace[data-column] .weather-now > p {
+  grid-column: auto;
+}
+.workspace[data-column] .weather-steps {
+  grid-auto-flow: column;
+}
+.workspace[data-column] .weather-steps li {
+  grid-template-columns: none;
+  justify-items: center;
+  gap: 5px;
+}
+.workspace[data-column] .weather-steps li > strong {
+  justify-self: center;
+}
+
+@media (pointer: coarse) {
+  .day-row > .checkbox {
+    width: 22px;
+    height: 22px;
+    margin-top: 7px;
+  }
+  .day-late-head {
+    min-height: 36px;
+  }
+}

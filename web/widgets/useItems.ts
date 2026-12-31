@@ -88,6 +88,16 @@ globalThis.addEventListener?.('pagehide', () => {
   }
 });
 
+/** Adds an entry first in a widget that need not be on the screen. */
+export async function addFirst(widgetId: string, data: WidgetItem['data']) {
+  const path = `/widgets/${widgetId}/items`;
+  const known = lists.get(widgetId) ?? (await api<{ items: WidgetItem[] }>(path)).items;
+  const order = Math.min(1, ...known.map((item) => item.order)) - 1;
+  const saved = await api<WidgetItem>(path, 'POST', { data, order });
+  // A widget that has its list shows the new one at once.
+  if (lists.has(widgetId)) update(widgetId, (list) => inOrder([...list, saved]));
+}
+
 /** `items` is undefined until the first load. */
 export function useItems(widgetId: string, onError: (error: unknown) => void) {
   const items = useSyncExternalStore(subscribe, () => lists.get(widgetId));
@@ -95,16 +105,22 @@ export function useItems(widgetId: string, onError: (error: unknown) => void) {
   const path = `/widgets/${widgetId}/items`;
 
   useEffect(() => {
-    const version = versions.get(widgetId) ?? 0;
-    if (busy.get(widgetId)) return;
-    api<{ items: WidgetItem[] }>(path).then((answer) => {
-      if ((versions.get(widgetId) ?? 0) !== version || busy.get(widgetId)) return;
-      // An item added here keeps the id it was shown with.
-      const local = new Map([...stored].map(([mine, theirs]) => [theirs, mine]));
-      update(widgetId, () => inOrder(answer.items
-        .map((item) => ({ ...item, id: local.get(item.id) ?? item.id }))
-        .filter((item) => !trash.has(item.id))));
-    }).catch(onError);
+    const load = () => {
+      const version = versions.get(widgetId) ?? 0;
+      if (document.hidden || busy.get(widgetId)) return;
+      api<{ items: WidgetItem[] }>(path).then((answer) => {
+        if ((versions.get(widgetId) ?? 0) !== version || busy.get(widgetId)) return;
+        // An item added here keeps the id it was shown with.
+        const local = new Map([...stored].map(([mine, theirs]) => [theirs, mine]));
+        update(widgetId, () => inOrder(answer.items
+          .map((item) => ({ ...item, id: local.get(item.id) ?? item.id }))
+          .filter((item) => !trash.has(item.id))));
+      }).catch(onError);
+    };
+    load();
+    // Back on this page: another device may have changed the entries.
+    document.addEventListener('visibilitychange', load);
+    return () => document.removeEventListener('visibilitychange', load);
   }, [widgetId]);
 
   /** Resolves to the id of the new item, or null when the server refused it. */

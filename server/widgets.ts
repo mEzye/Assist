@@ -5,7 +5,8 @@ import {
   filesOf, isSingleWidget, readItemData, readTemplate, standardTemplate,
   type PlacedWidget, type WidgetItem, type WidgetTemplate,
 } from '../shared/widgets.js';
-import { get, id, list, put, remove } from './store.js';
+import { validWeatherSettings } from '../shared/place.js';
+import { db, get, id, list, open, put, remove } from './store.js';
 import { media } from './media.js';
 import { fail } from './messages.js';
 
@@ -36,6 +37,32 @@ async function deleteWidget(userId: string, widgetId: string) {
   for (const item of items) await remove(userId, kindOfItems(widgetId), item.id);
   await remove(userId, 'widgets', widgetId);
   await removeFiles(userId, items.flatMap((item) => filesOf(item.data)));
+}
+
+/** How many entries of a widget are read for its covers: a few more than are shown, so that the order can count. */
+const coverReads = 12;
+const coverCount = 4;
+
+/** The first small pictures of each widget that has pictures, for the preview of its board. */
+async function coversOf(userId: string) {
+  const covers: Record<string, string[]> = {};
+  for (const widget of await widgetsOf(userId)) {
+    const template = await templateOf(userId, widget.template);
+    const field = Object.entries(template?.fields ?? {}).find(([, type]) => type === 'image')?.[0];
+    if (!field) continue;
+    const rows = await db.query(
+      'SELECT data FROM records WHERE user_id=$1 AND kind=$2 LIMIT $3',
+      [userId, kindOfItems(widget.id), coverReads],
+    );
+    const files = rows.rows.map((row: any) => open<WidgetItem>(row.data))
+      .sort((a: WidgetItem, b: WidgetItem) => a.order - b.order)
+      .flatMap((item: WidgetItem) => {
+        const value = item.data[field];
+        return typeof value === 'object' && value ? [value.small] : [];
+      });
+    if (files.length) covers[widget.id] = files.slice(0, coverCount);
+  }
+  return covers;
 }
 
 export async function dropBoardWidgets(userId: string, boardId: string) {
@@ -75,6 +102,8 @@ export function registerWidgets(app: FastifyInstance, requireUser: RequireUser) 
   const notFound = (req: any, reply: any) => reply.code(404).send(fail(req, 'recordNotFound'));
   const invalid = (req: any, reply: any) => reply.code(400).send(fail(req, 'invalidData'));
 
+  route('GET', '/api/board-covers', async (userId) => ({ covers: await coversOf(userId) }));
+
   route('POST', '/api/templates', async (userId, req, reply) => {
     const read = readTemplate(req.body);
     if ('wrong' in read) return reply.code(400).send(fail(req, 'invalidTemplate', { part: read.wrong }));
@@ -113,6 +142,8 @@ export function registerWidgets(app: FastifyInstance, requireUser: RequireUser) 
     for (const key of ['title', 'settings', 'boardId'] as const)
       if (Object.hasOwn(body, key)) Object.assign(next, { [key]: body[key] });
     if (!validWidget(next)) return invalid(req, reply);
+    if (old.template === 'weather' && Object.hasOwn(body, 'settings') && !validWeatherSettings(next.settings))
+      return invalid(req, reply);
     if (typeof next.boardId !== 'string' || !(await get(userId, 'boards', next.boardId)))
       return reply.code(404).send(fail(req, 'boardNotFound'));
     return put(userId, 'widgets', next);
@@ -154,8 +185,12 @@ export function registerWidgets(app: FastifyInstance, requireUser: RequireUser) 
     const { data: input, order = old.order } = bodyOf(req);
     if (!Number.isFinite(order) || (input !== undefined && !isRecord(input))) return invalid(req, reply);
     // A change of the order alone leaves the values as they are.
-    const data = input === undefined ? old.data : readItemData(template, { ...old.data, ...input });
-    if (!data) return invalid(req, reply);
+    const changed = readItemData(template, input ?? {});
+    if (!changed) return invalid(req, reply);
+    // Values the template no longer names stay as they are: its fields may have changed since.
+    const data = { ...old.data, ...changed };
+    for (const key of Object.keys(input ?? {}))
+      if (Object.hasOwn(template.fields, key) && !Object.hasOwn(changed, key)) delete data[key];
     if (!Object.keys(data).length) return reply.code(400).send(fail(req, 'emptyItem'));
     if (!(await ownFiles(userId, data, filesOf(old.data)))) return invalid(req, reply);
     const next = { id: old.id, order: order as number, data };

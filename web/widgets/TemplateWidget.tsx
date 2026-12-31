@@ -8,7 +8,7 @@ import { useT } from '../i18n';
 import type { TileRect } from '../tiles';
 import { fieldsOf } from './fields';
 import { isPicture, uploadImage } from './images';
-import { cellShapes, ItemCard } from './ItemCard';
+import { cellShapes, ItemCard, ThoughtCard } from './ItemCard';
 import type { CardActions } from './ItemCard';
 import { ItemList } from './ItemList';
 import { ItemView } from './ItemView';
@@ -39,6 +39,8 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
   const imageField = fields.all.find((field) => field.type === 'image');
   const captionField = fields.shown.find((field) => field.type === 'text');
   const grid = view?.type === 'grid' && !!imageField;
+  /** Cards of words: a grid without a picture, such as the ideas. */
+  const thoughts = view?.type === 'grid' && !imageField && !!captionField;
   const { uploads, start, retry, dismiss, setCaption } =
     useUploads(widget.id, imageField?.key ?? '', captionField?.key, items, add);
 
@@ -76,9 +78,20 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
   }
   const reorder = useReorder(body, entries.map((entry) => entry.key), place);
 
+  /** A new thought goes first, right under the field it was written in. */
+  async function think(field: HTMLTextAreaElement) {
+    const text = field.value.trim();
+    if (!text || !items) return;
+    field.value = '';
+    rows.setOpen(false);
+    const id = await add({ [captionField!.key]: text }, Math.min(1, ...items.map((item) => item.order)) - 1);
+    // Refused: the words come back.
+    if (!id && !field.value) field.value = text;
+  }
+
   useEffect(() => {
     if (!refocus.current) return;
-    body.current?.querySelector<HTMLElement>(`[data-key="${refocus.current}"] :is(.item-cover, .item-row-open)`)?.focus();
+    body.current?.querySelector<HTMLElement>(`[data-key="${refocus.current}"] :is(.item-cover, .item-row-open, .item-thought-open)`)?.focus();
     refocus.current = undefined;
   });
 
@@ -207,7 +220,30 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
       <div className="widget-body items-body" ref={body} data-compact={compact || undefined}>
         {!template ? (
           <p className="widget-message">{t('widgets.templateGone')}</p>
-        ) : !items ? null : grid ? (
+        ) : !items ? null : thoughts ? (
+          <>
+            {!compact && (
+              <textarea className="item-think" rows={1} maxLength={5000} enterKeyHint="enter"
+                aria-label={t('ideas.field')} placeholder={t('ideas.placeholder')}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  void think(event.currentTarget);
+                }} />
+            )}
+            {!items.length && compact && <p className="widget-message">{t('widgets.empty')}</p>}
+            <ul className="item-thoughts">
+              {shownKeys.map((key) => {
+                const item = byKey.get(key)?.item;
+                return item && (
+                  <ThoughtCard key={key} cardKey={key} item={item} field={captionField!}
+                    dragging={reorder.dragging === key} compact={compact} actions={actions} />
+                );
+              })}
+            </ul>
+            {more}
+          </>
+        ) : grid ? (
           <>
           <ul className="item-grid" data-ratio={ratio}
             style={column ? { '--columns': columns, columnGap } as CSSProperties : undefined}>
@@ -239,7 +275,7 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
               fields={fields.shown} compact={compact} dragging={reorder.dragging} actions={actions}
               add={(data) => {
                 rows.setOpen(true);
-                void add(data);
+                return add(data);
               }} pick={imageField ? pick : undefined} footer={more} />
           </>
         )}
