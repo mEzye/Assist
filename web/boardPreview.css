@@ -20,7 +20,8 @@
   padding: 5px;
   border: 1px solid var(--glass-edge);
   border-radius: 10px;
-  background: var(--float-fill);
+  /* What lies under it must not show through. */
+  background: var(--paper);
 }
 .board-previews > button:hover { border-color: var(--tint-outline); }
 .board-previews > button[data-current] { box-shadow: 0 0 0 1px var(--accent-ink); }
