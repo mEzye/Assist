@@ -23,15 +23,24 @@ function createFilter() {
   filter.id = `motion-trail-${++count}`;
   // Without sRGB the colours of the blurred thing shift for the time of the movement.
   filter.setAttribute('color-interpolation-filters', 'sRGB');
-  const blur = document.createElementNS(svg, 'feGaussianBlur');
-  filter.append(blur);
+  // One along and one across give the same picture as one slanted blur, for which the graphics card would first
+  // prepare a program: a stop of a quarter of a second in the first drag.
+  const along = document.createElementNS(svg, 'feGaussianBlur');
+  const across = document.createElementNS(svg, 'feGaussianBlur');
+  filter.append(along, across);
   filters.append(filter);
   return {
     value: `url(#${filter.id})`,
-    set: (x: number, y: number) => blur.setAttribute('stdDeviation', `${x.toFixed(2)} ${y.toFixed(2)}`),
+    set(x: number, y: number) {
+      along.setAttribute('stdDeviation', `${x.toFixed(2)} 0`);
+      across.setAttribute('stdDeviation', `0 ${y.toFixed(2)}`);
+    },
     remove: () => filter.remove(),
   };
 }
+
+/** The filter by itself, see `warmEffects.ts`. */
+export const trailSample = createFilter;
 
 /** Watches where a thing is, frame by frame, until `keep` says no and it stands still. */
 function follow(read: () => [number, number], show: (filter: string) => void, keep: () => boolean) {

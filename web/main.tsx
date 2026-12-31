@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
@@ -26,6 +26,9 @@ import {
   X,
 } from 'lucide-react';
 import { BoardPreviews, useBoardCovers } from './BoardPreview';
+import { itemsVersion } from './widgets/useItems';
+import { warmBoards } from './widgets/warmBoards';
+import { warmEffects } from './warmEffects';
 import type { BoardPreviewsHandle } from './BoardPreview';
 import { TaskForm } from './TaskForm';
 import { Modal } from './Modal';
@@ -49,7 +52,8 @@ import { ThemeToggle } from './ThemeToggle';
 import { LangToggle } from './LangToggle';
 import { useLang, useT } from './i18n';
 import { AuthForm } from './AuthForm';
-import { animateBoardSwitch, isBoardSwitching, moveBoardScroll, startBoardScroll } from './boardTransition';
+import { animateBoardSwitch, boardAhead, isBoardSwitching, moveBoardScroll, startBoardScroll } from './boardTransition';
+import { liveBoard, useBoardPictures } from './boardPictures';
 import type { BoardDirection } from './boardTransition';
 import { TileDivider, useTileCanvas } from './TileDivider';
 import { placeTile, resizeTiles } from './tiles';
@@ -101,7 +105,8 @@ import { newOverlaps } from '../shared/overlaps';
 import { HOME_BOARD } from '../shared/homeBoard';
 
 const boardColors = ['#2865f6', '#8a61e5', '#178668', '#e48749'];
-const NoteSheet = lazy(() => import('./NoteSheet').then((module) => ({ default: module.NoteSheet })));
+const loadNoteSheet = () => import('./NoteSheet').then((module) => ({ default: module.NoteSheet }));
+const NoteSheet = lazy(loadNoteSheet);
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const googleAuthKeys = { expired: 'google.expired', cancelled: 'google.cancelled', failed: 'google.failed' } as const;
 type DialogType = 'task' | 'board' | 'settings' | 'widget' | 'rename' | null;
@@ -178,7 +183,7 @@ function App() {
   const paletteReturn = useRef<HTMLElement | null>(null);
   const [preview, setPreview] = useState<WidgetId>();
   const [boardsOpen, setBoardsOpen] = useState<'edge' | 'manual'>();
-  const boardCovers = useBoardCovers(Boolean(boardsOpen));
+  const boardCovers = useBoardCovers(Boolean(workspace), Boolean(boardsOpen));
   // The capsule stays a moment after the switcher closes: the previews flow back under it first.
   const [capsuleUp, setCapsuleUp] = useState(false);
   if (boardsOpen && !capsuleUp) setCapsuleUp(true);
@@ -294,12 +299,33 @@ function App() {
   useEffect(() => {
     if (signedIn) api('/preferences', 'PATCH', { timeZone: zone, lang }).catch(() => {});
   }, [signedIn, lang]);
+  const boardPictures = useBoardPictures({
+    surface: boardSurface,
+    boardId: signedIn ? boardId : '',
+    boardIds: workspace?.boards.map((item) => item.id) ?? [],
+    plain: booted && !selectedNote && !here && !tileResize && !preview && !boardPreviewId,
+    describe(id) {
+      const { boards: all = [], widgets: placed = [], templates, tasks = [], notes: written = [] } = workspace ?? {};
+      const own = (item: { boardId: string }) => id === HOME_BOARD || item.boardId === id;
+      return JSON.stringify([
+        lang, date, allNotes, innerWidth, innerHeight, all.find((item) => item.id === id), templates, tasks.filter(own),
+        written.filter(own).map((item) => [item.id, item.title, item.revision]),
+        placed.filter((item) => item.boardId === id).map((item) => [item, itemsVersion(item.id)]),
+      ]);
+    },
+  });
   useEffect(() => {
     if (!session?.user) {
       setBooted(false);
       return;
     }
     refresh()
+      .then(async (result) => {
+        // The loading screen is up only the first time.
+        if (booted) return;
+        await warmBoards(result.widgets ?? [], [loadNoteSheet(), warmEffects()]);
+        await boardPictures.takeAll(setBoardPreviewId);
+      })
       .catch(report)
       .finally(() => setBooted(true));
     const poll = window.setInterval(() => {
@@ -391,8 +417,8 @@ function App() {
   }
 
   // Home is named in the reader's language, not by its stored title.
-  const boards = workspace?.boards.map((item) =>
-    item.id === HOME_BOARD ? { ...item, title: t('home.name') } : item) ?? [];
+  const boards = useMemo(() => workspace?.boards.map((item) =>
+    item.id === HOME_BOARD ? { ...item, title: t('home.name') } : item) ?? [], [workspace?.boards, lang]);
   const board = boards.find((item) => item.id === boardId);
   const visibleBoard = boardPreviewId
     ? boards.find((item) => item.id === boardPreviewId)
@@ -565,8 +591,21 @@ function App() {
     setWidgetMenu(undefined);
   }
 
+  /** The way to a board and its picture, if there is a good one. */
+  function boardTarget(id: string, direction: BoardDirection) {
+    const picture = id === boardId ? liveBoard(boardSurface.current!) ?? undefined : boardPictures.pictureOf(id);
+    return { id, direction, picture, title: boards.find((item) => item.id === id)?.title ?? '' };
+  }
   function selectBoard(id: string, direction?: BoardDirection) {
-    animateBoardSwitch(boardSurface.current, id === boardId ? undefined : direction, () => commitBoard(id));
+    if (id === (boardAhead() ?? boardId)) return;
+    animateBoardSwitch(boardSurface.current, direction && boardTarget(id, direction), () => commitBoard(id));
+    // React draws the new board when the movement is over; its tab in the switcher answers at once.
+    boards.forEach((item, index) => {
+      const tab = boardTab(index);
+      if (item.id !== id) return tab?.removeAttribute('aria-current');
+      tab?.setAttribute('aria-current', 'true');
+      if (tab) placeIndicator(tab.offsetLeft, tab.offsetWidth);
+    });
   }
   /**
    * Call after a task was created or moved: says what it now overlaps.
@@ -1217,12 +1256,14 @@ function App() {
             <button
               ref={boardTrigger}
               className="board-trigger"
+              data-home={visibleBoardId === HOME_BOARD ? '' : undefined}
               aria-controls="board-options"
               aria-expanded={Boolean(boardsOpen)}
               aria-label={board ? t('board.current', { name: board.title }) : t('board.boards')}
               onClick={homeClick.clickName}
             >
-              {visibleBoardId === HOME_BOARD ? <House size={14} /> : <LayoutGrid size={14} />}
+              <House size={14} />
+              <LayoutGrid size={14} />
               <span>{visibleBoard?.title ?? t('board.workspace')}</span>
             </button>
           </h1>
@@ -1305,12 +1346,6 @@ function App() {
             </div>
           )}
         </main>
-        <div className="board-glass" aria-hidden="true">
-          <span data-glass="plate-out" />
-          <span data-glass="grain-out" />
-          <span data-glass="plate-in" />
-          <span data-glass="grain-in" />
-        </div>
       </div>
 
       {collapsed.length > 0 && !widgets.column && (
@@ -1399,7 +1434,7 @@ function App() {
                 boardPreviews.current?.place(index + direction * progress);
               }
             : undefined;
-          if (startBoardScroll(boardSurface.current, motion, distance, () => setBoardPreviewId(id), (selected) => {
+          if (startBoardScroll(boardSurface.current, boardTarget(id, motion), distance, () => setBoardPreviewId(id), (selected) => {
             setBoardPreviewId(undefined);
             if (selected) commitBoard(id);
             else restIndicator();

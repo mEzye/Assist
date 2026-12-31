@@ -356,199 +356,94 @@ h1 {
   .timeline .actions { gap: 3px; }
   .timeline .actions .icon-button { width: 28px; }
 }
-::view-transition,
-.board-surface::view-transition {
+::view-transition {
   pointer-events: none;
 }
 :root {
   --glass-grain-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='.33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --glass-noise-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-:root[data-board-transition] {
-  --board-out-scale: 0.89;
-  --board-in-scale: 1.065;
-}
-:root[data-board-transition='previous'] {
-  --board-out-scale: 1.075;
-  --board-in-scale: 0.91;
-}
+/* Switching boards, see `boardTransition.ts`. Each board has its grain and frame directly above it, and the closer
+   (larger) board is on top. The opaque canvas under them (below the header) lets the grain blend with real colours. */
 :root[data-board-transition] .board-surface {
-  view-transition-name: none;
+  background: linear-gradient(var(--canvas) 0 0) 0 var(--work-top) / 100% calc(100% - var(--work-top)) no-repeat;
 }
-:root[data-board-transition] .workspace {
-  view-transition-name: assist-board;
+/* Always a layer of its own, so that it can move without being drawn again. */
+@media (hover: hover) and (pointer: fine) {
+  .workspace { will-change: transform, opacity; }
 }
-:root[data-board-transition] .board-trigger > span {
-  view-transition-name: assist-board-title;
+.workspace[data-board] {
+  position: relative;
+  z-index: 4;
 }
-/* Two glass plates (outgoing and incoming board), present only in the new-state capture so the live page never shows them. */
-.board-glass {
-  display: none;
+.workspace[data-board='leaving'] { z-index: 1; }
+.workspace[data-board-copy] {
+  position: absolute;
+  inset: 0;
+  contain: strict;
 }
-:root[data-board-plate] .board-glass {
-  display: contents;
+/* A picture of a board waits here drawn but unseen, see `boardPictures.ts`. */
+.workspace[data-board-copy]:not([data-board]) {
+  z-index: -1;
+  opacity: 0;
 }
-.board-glass > * {
+[data-board-copy] {
+  pointer-events: none;
+}
+/* A name on two elements would stop every other view transition. */
+[data-board-copy],
+[data-board-copy] * {
+  view-transition-name: none !important;
+}
+[data-board-copy] :is(*, ::before, ::after) {
+  animation: none !important;
+  transition: none !important;
+}
+.board-pane {
   position: absolute;
   inset: var(--work-top) max(var(--edge), env(safe-area-inset-right)) max(var(--board-edge-height), env(safe-area-inset-bottom)) max(var(--edge), env(safe-area-inset-left));
   border-radius: var(--radius);
+  /* Panes scale around the centre of the workspace, like the boards. */
+  transform-origin: 50% calc(50% + (max(var(--board-edge-height), env(safe-area-inset-bottom)) - var(--work-top)) / 2);
+  will-change: transform, opacity;
   pointer-events: none;
+  z-index: -1;
+  opacity: 0;
 }
-.board-glass > [data-glass^='plate'] {
+.board-pane[data-pane^='plate'] {
   border: 1px solid var(--plate-edge);
   box-shadow: inset 0 1px 0 var(--plate-highlight), 0 0 0 1px var(--plate-outline), 0 24px 48px -20px var(--glass-shadow);
 }
 /* Opaque mid-grey grain, soft-light blended so it adds texture without shifting brightness. */
-.board-glass > [data-glass^='grain'] {
+.board-pane[data-pane^='grain'] {
   background: var(--glass-grain-image);
-  opacity: 0.35;
 }
-.board-glass > [data-glass='plate-out'] { view-transition-name: assist-plate-out; }
-.board-glass > [data-glass='grain-out'] { view-transition-name: assist-grain-out; }
-.board-glass > [data-glass='plate-in'] { view-transition-name: assist-plate-in; }
-.board-glass > [data-glass='grain-in'] { view-transition-name: assist-grain-in; }
-:root[data-board-transition] .widget-grid > [data-widget] {
-  view-transition-name: none;
-}
-.board-surface::view-transition-group(assist-board),
-.board-surface::view-transition-group(assist-board-title),
-.board-surface::view-transition-group(assist-plate-out),
-.board-surface::view-transition-group(assist-grain-out),
-.board-surface::view-transition-group(assist-plate-in),
-.board-surface::view-transition-group(assist-grain-in) {
-  animation: none;
-}
-/* The board group is not a stacking context (no transform, no isolation), so its old/new images interleave
-   with the plate groups: the closer (larger) board is on top, each with its grain and frame directly above it.
-   next: old board, old grain + frame, new board, new grain + frame. previous: the reverse.
-   The opaque canvas under the snapshots (below the header) lets the grain blend with real colours. */
-.board-surface::view-transition-group(assist-board) {
-  transform: none;
-  will-change: auto;
-  background: linear-gradient(var(--canvas) 0 0) 0 var(--work-top) / 100% calc(100% - var(--work-top)) no-repeat;
-}
-.board-surface::view-transition-image-pair(assist-board),
-.board-surface::view-transition-image-pair(assist-grain-out),
-.board-surface::view-transition-image-pair(assist-grain-in) {
-  isolation: auto;
-}
-.board-surface::view-transition-old(assist-board) { z-index: 1; }
-.board-surface::view-transition-group(assist-grain-out) { z-index: 2; }
-.board-surface::view-transition-group(assist-plate-out) { z-index: 3; }
-.board-surface::view-transition-new(assist-board) { z-index: 4; }
-.board-surface::view-transition-group(assist-grain-in) { z-index: 5; }
-.board-surface::view-transition-group(assist-plate-in) { z-index: 6; }
-:root[data-board-transition='previous'] .board-surface::view-transition-new(assist-board) { z-index: 1; }
-:root[data-board-transition='previous'] .board-surface::view-transition-group(assist-grain-in) { z-index: 2; }
-:root[data-board-transition='previous'] .board-surface::view-transition-group(assist-plate-in) { z-index: 3; }
-:root[data-board-transition='previous'] .board-surface::view-transition-old(assist-board) { z-index: 4; }
-:root[data-board-transition='previous'] .board-surface::view-transition-group(assist-grain-out) { z-index: 5; }
-:root[data-board-transition='previous'] .board-surface::view-transition-group(assist-plate-out) { z-index: 6; }
-.board-surface::view-transition-group(assist-grain-out),
-.board-surface::view-transition-group(assist-grain-in) {
+:root[data-board-transition] .board-pane[data-pane^='grain'] {
   mix-blend-mode: soft-light;
 }
-.board-surface::view-transition-old(assist-plate-out),
-.board-surface::view-transition-old(assist-grain-out),
-.board-surface::view-transition-old(assist-plate-in),
-.board-surface::view-transition-old(assist-grain-in) {
-  display: none;
+:root[data-board-transition] .board-pane[data-pane='blur'] { z-index: 7; }
+.board-pane[data-pane='blur'] {
+  inset: 0;
+  border-radius: 0;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
 }
-/* Plates scale around the workspace centre, like the boards, while the box is the grid rect. */
-.board-surface::view-transition-new(assist-plate-out),
-.board-surface::view-transition-new(assist-grain-out),
-.board-surface::view-transition-new(assist-plate-in),
-.board-surface::view-transition-new(assist-grain-in) {
-  transform-origin: 50% calc(50% + (max(var(--board-edge-height), env(safe-area-inset-bottom)) - var(--work-top)) / 2);
-}
-.board-surface::view-transition-new(assist-plate-out),
-.board-surface::view-transition-new(assist-grain-out) {
-  animation: board-plate-move-out 225ms cubic-bezier(0.28, 0.05, 0.44, 1) both, board-plate-fade-out 225ms linear both;
-}
-.board-surface::view-transition-new(assist-plate-in),
-.board-surface::view-transition-new(assist-grain-in) {
-  animation: board-plate-move-in 265ms cubic-bezier(0.16, 0.75, 0.28, 1) both, board-plate-fade-in 265ms linear both;
-}
-.board-surface::view-transition-image-pair(assist-board-title) {
-  isolation: isolate;
-}
-.board-surface::view-transition-group(assist-board-title) {
-  z-index: 7;
-  overflow: visible;
-}
-.board-surface::view-transition-old(assist-board-title),
-.board-surface::view-transition-new(assist-board-title) {
-  width: auto;
-  height: 100%;
+:root[data-board-transition] .board-pane[data-pane='grain-out'] { z-index: 2; }
+:root[data-board-transition] .board-pane[data-pane='plate-out'] { z-index: 3; }
+:root[data-board-transition] .board-pane[data-pane='grain-in'] { z-index: 5; }
+:root[data-board-transition] .board-pane[data-pane='plate-in'] { z-index: 6; }
+:root[data-board-transition='previous'] .workspace[data-board='coming'] { z-index: 1; }
+:root[data-board-transition='previous'] .board-pane[data-pane='grain-in'] { z-index: 2; }
+:root[data-board-transition='previous'] .board-pane[data-pane='plate-in'] { z-index: 3; }
+:root[data-board-transition='previous'] .workspace[data-board='leaving'] { z-index: 4; }
+:root[data-board-transition='previous'] .board-pane[data-pane='grain-out'] { z-index: 5; }
+:root[data-board-transition='previous'] .board-pane[data-pane='plate-out'] { z-index: 6; }
+:root[data-board-transition] .workspace-controls { z-index: 8; }
+:root[data-board-transition] .board-trigger > span {
   transform-origin: left center;
 }
-.board-surface::view-transition-old(assist-board),
-.board-surface::view-transition-new(assist-board),
-.board-surface::view-transition-old(assist-board-title),
-.board-surface::view-transition-new(assist-board-title) {
-  mix-blend-mode: normal;
-}
-.board-surface::view-transition-old(assist-board),
-.board-surface::view-transition-old(assist-board-title) {
-  animation: board-recede 225ms cubic-bezier(0.28, 0.05, 0.44, 1) both;
-}
-.board-surface::view-transition-new(assist-board),
-.board-surface::view-transition-new(assist-board-title) {
-  animation: board-focus 265ms cubic-bezier(0.16, 0.75, 0.28, 1) both;
-}
-:root[data-board-scrub] .board-surface::view-transition-old(assist-board),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-board),
-:root[data-board-scrub] .board-surface::view-transition-old(assist-board-title),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-board-title),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-plate-out),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-grain-out),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-plate-in),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-grain-in) {
-  animation-play-state: paused;
-  animation-timing-function: linear;
-}
-/* Frosted glass: the blur lives in a filter list so every scrub progress interpolates. */
-@keyframes board-recede {
-  from {
-    opacity: 1;
-    filter: blur(0);
-    transform: none;
-  }
-  to {
-    opacity: 0;
-    filter: blur(var(--board-blur));
-    transform: scale(var(--board-out-scale));
-  }
-}
-@keyframes board-plate-move-out {
-  from { transform: none; }
-  to { transform: scale(var(--board-out-scale)); }
-}
-@keyframes board-plate-move-in {
-  from { transform: scale(var(--board-in-scale)); }
-  to { transform: none; }
-}
-@keyframes board-plate-fade-out {
-  0% { opacity: 0; }
-  35% { opacity: 0.75; }
-  100% { opacity: 0; }
-}
-@keyframes board-plate-fade-in {
-  0% { opacity: 0; }
-  60% { opacity: 0.85; }
-  100% { opacity: 0; }
-}
-@keyframes board-focus {
-  from {
-    opacity: 0;
-    filter: blur(calc(var(--board-blur) * 0.55));
-    transform: scale(var(--board-in-scale));
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: none;
-  }
+.board-trigger > span[data-board-copy] {
+  position: absolute;
 }
 /* The view transition overlay paints above the live page, so an expanding widget would cover the dock.
    Capturing the dock as its own group lets it stack above the widget groups. It shows its new state at once:
@@ -1072,6 +967,10 @@ h1 {
 .board-trigger svg {
   flex: none;
 }
+.board-trigger[data-home] .lucide-layout-grid,
+.board-trigger:not([data-home]) .lucide-house {
+  display: none;
+}
 .board-trigger span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1137,6 +1036,9 @@ h1 {
   display: flex;
   gap: 2px;
   min-width: 0;
+  /* Scrolling clips at the edge: room for the 1px ring of the indicator. */
+  margin: -1px;
+  padding: 1px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -1172,7 +1074,7 @@ h1 {
 /* One pill slides behind the tabs: positioned by --indicator-x/w, driven by the board scroll progress. */
 .board-indicator {
   position: absolute;
-  inset-block: 0;
+  inset-block: 1px;
   left: 0;
   width: var(--indicator-w, 0);
   translate: var(--indicator-x, 0) 0;

@@ -1,19 +1,11 @@
 // The strip of board cards above the switcher, drawn on one canvas. Every card is a swarm of dots that carry
 // their own piece of its picture: whole in the middle, smaller, scattered and faint at the sides. The strip flows
-// out from under the capsule as a wave of water and back again.
-import { cardHeight, cardWidth, drawCard } from './boardSketch';
-import type { Sketch } from './boardSketch';
-import { motionBlurOn } from './motionBlur';
+// out from under the capsule as a wave of water and back again. It all runs in a worker (`boardStrip.worker.ts`), so it
+// neither waits for the page nor holds it up; the page talks to it through `boardStripLink.ts`.
+import { cardHeight, cardWidth, pitch, stripHeight as height, stripWidth as width } from './boardStripSize';
 
-/** The canvas, in CSS pixels. */
-const width = 640;
-const height = 200;
 const centreX = width / 2;
 const centreY = height / 2;
-/** From one card to the next. */
-const pitch = 192;
-/** How far the bottom of the canvas reaches below the top of the capsule. */
-const underCapsule = 25;
 
 /** Side dots let go of their place from this much of the way to the edge. */
 const letGo = 0.3;
@@ -50,7 +42,6 @@ const front = (time: number) => reach * (1 - (1 - Math.max(0, time - delay) / (d
 const swell = (passed: number) => passed < 0 ? 1.3 * smooth(-ahead, 14, passed) : 1 + 0.3 * (1 - smooth(15, 90, passed));
 /** How loose a dot is for its distance from the middle of the canvas. */
 const sideOf = (x: number) => smooth(66, 284, Math.abs(x - centreX));
-const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** A dot belongs to a card, not to the screen: `x`, `y` are its piece of the picture. */
 type Dot = {
@@ -61,18 +52,34 @@ type Dot = {
   offsetX: number; offsetY: number; speedX: number; speedY: number;
   /** Not reached by the wave: it appears in its place, without a spring. */
   fresh: boolean;
+  /** The average colour of its piece. */
+  red: number; green: number; blue: number;
 };
 
-export type BoardStrip = ReturnType<typeof createBoardStrip>;
+/** A board as the strip draws it: the pixels of its card. */
+export type Card = { id: string; pixels: Uint8ClampedArray<ArrayBuffer> };
+export type StripPlace = {
+  /** Device pixels to a CSS pixel. */
+  ratio: number;
+  /** The left edge of the canvas on the page. */
+  left: number;
+  /** The glass capsule with the names, on the canvas: the strip flows from under it and never shows through it. */
+  capsule?: { x: number; y: number; width: number; height: number };
+};
+export type StripMotion = { still: boolean; soft: boolean };
+/** A name in the switcher: its left and right edge on the page. */
+export type NameSpan = [left: number, right: number];
 
-export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }: {
-  /** The glass capsule with the names: the strip flows from under it and never shows through it. */
-  capsule: () => HTMLElement | null;
+export function createBoardStrip(canvas: OffscreenCanvas, { onUnder, onGone, onMove }: {
   /** The boards have flowed back under the capsule, which may go too. */
   onUnder: () => void;
+  /** Nothing is left on the canvas. */
+  onGone: () => void;
+  /** Which card is in the middle, as it changes. */
+  onMove: (position: number) => void;
 }) {
   const context = canvas.getContext('2d')!;
-  const layer = document.createElement('canvas');
+  const layer = new OffscreenCanvas(1, 1);
   const layerContext = layer.getContext('2d')!;
 
   // Everything below is in whole device pixels, so dots and pictures stay crisp.
@@ -83,11 +90,10 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
   let bandTop = 0, bandBottom = 0;
   let output: ImageData;
   let covered: Float32Array, frame: Float32Array, shown: Float32Array, sums: Float32Array;
-  let left = 0, top = 0;
+  let capsule: StripPlace['capsule'];
+  let motion: StripMotion = { still: false, soft: true };
 
-  let boards: Sketch[] = [];
-  let boardsKey = '';
-  let cards: Uint8ClampedArray[] = [];
+  let boards: Card[] = [];
   const swarms = new Map<string, Dot[]>();
 
   /** Which card is in the middle; between two whole numbers while moving. */
@@ -105,8 +111,8 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
   let previous = 0;
   let stirred = 0;
 
-  let settleTimer = 0;
-  let restTimer = 0;
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+  let restTimer: ReturnType<typeof setTimeout> | undefined;
   let stoppedAt: number | null = null;
   let chasing = false;
 
@@ -119,23 +125,52 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
         dots.push({
           x, y, leanX: Math.cos(angle), leanY: Math.sin(angle), far: 0.6 + 0.7 * Math.random(), late: Math.random() - 0.5,
           spring: 0.05 + 0.07 * Math.random(), phase: angle, offsetX: 0, offsetY: 0, speedX: 0, speedY: 0, fresh: false,
+          red: 0, green: 0, blue: 0,
         });
       }
     return dots;
   }
 
-  function redraw() {
-    if (!ratio) return;
-    cards = boards.map((board) => drawCard(board, ratio, redraw).data);
-    for (const board of boards) if (!swarms.has(board.id)) swarms.set(board.id, makeDots());
+  function averageColours(dots: Dot[], picture: Uint8ClampedArray) {
+    const around = cell >> 1;
+    for (const dot of dots) {
+      // A dot past the edge takes the colour of the nearest place on the card.
+      const x = clamp(dot.x, 0, cardPixelsWide - 1 - around);
+      const y = clamp(dot.y, 0, cardPixelsHigh - 1 - around);
+      let red = 0, green = 0, blue = 0, weight = 0;
+      for (let v = Math.max(0, y - around); v <= y + around; v++)
+        for (let u = Math.max(0, x - around); u <= x + around; u++) {
+          const s = (v * cardPixelsWide + u) * 4;
+          const alpha = picture[s + 3];
+          red += picture[s] * alpha;
+          green += picture[s + 1] * alpha;
+          blue += picture[s + 2] * alpha;
+          weight += alpha;
+        }
+      weight ||= 1;
+      dot.red = red / weight;
+      dot.green = green / weight;
+      dot.blue = blue / weight;
+    }
+  }
+
+  function setCards(next: Card[]) {
+    boards = next;
+    goal = clamp(goal, 0, Math.max(0, boards.length - 1));
+    for (const { id, pixels } of boards) {
+      // Another screen scale makes other dots.
+      if (pixels.length !== cardPixelsWide * cardPixelsHigh * 4) continue;
+      if (!swarms.has(id)) swarms.set(id, makeDots());
+      averageColours(swarms.get(id)!, pixels);
+    }
     wake();
   }
 
-  /** Sizes the buffers for the screen and puts the canvas on whole device pixels over the capsule. */
-  function place() {
-    const next = Math.min(3, devicePixelRatio || 1);
-    if (next !== ratio) {
-      ratio = next;
+  /** Sizes the buffers for the screen. */
+  function setPlace(next: StripPlace) {
+    capsule = next.capsule;
+    if (next.ratio !== ratio) {
+      ratio = next.ratio;
       pixelsWide = Math.round(width * ratio);
       pixelsHigh = Math.round(height * ratio);
       cardPixelsWide = Math.round(cardWidth * ratio);
@@ -147,38 +182,26 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
       bandBottom = Math.min(pixelsHigh, Math.round((centreY + cardHeight / 2 + 60) * ratio));
       canvas.width = layer.width = pixelsWide;
       canvas.height = layer.height = pixelsHigh;
-      canvas.style.width = pixelsWide / ratio + 'px';
-      canvas.style.height = pixelsHigh / ratio + 'px';
       output = context.createImageData(pixelsWide, pixelsHigh);
       covered = new Float32Array(pixelsWide * pixelsHigh);
       frame = new Float32Array(pixelsWide * pixelsHigh * 4);
       shown = new Float32Array(pixelsWide * pixelsHigh * 4);
       sums = new Float32Array((pixelsWide + 2 * blurPad + 2) * 4);
       swarms.clear();
-      redraw();
+      boards = [];
     }
-    const glass = capsule();
-    const parent = glass?.offsetParent;
-    if (!glass || !parent) return;
-    // Offsets, not the rectangle: the capsule may be in the middle of its appearing animation.
-    const box = parent.getBoundingClientRect();
-    const snap = (value: number) => Math.round(value * ratio) / ratio;
-    left = snap(box.left + box.width / 2 - centreX);
-    top = snap(box.top + glass.offsetTop + underCapsule - height);
-    canvas.style.left = left + 'px';
-    canvas.style.top = top + 'px';
+    wake();
   }
 
   /** The capsule is glass: nothing of the strip may be seen through it. */
   function cutCapsule() {
-    const box = capsule()?.getBoundingClientRect();
-    if (!box?.width) return;
+    if (!capsule) return;
     context.save();
     context.globalCompositeOperation = 'destination-out';
     context.fillStyle = '#000';
     context.beginPath();
-    context.roundRect((box.left - left) * ratio, (box.top - top) * ratio, box.width * ratio, box.height * ratio,
-      box.height / 2 * ratio);
+    context.roundRect(capsule.x * ratio, capsule.y * ratio, capsule.width * ratio, capsule.height * ratio,
+      capsule.height / 2 * ratio);
     context.fill();
     context.restore();
   }
@@ -195,11 +218,11 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
     const cardTop = Math.round((centreY - cardHeight / 2) * ratio);
     const inward = Math.ceil(2 * ratio);
     const half = cell >> 1;
-    for (let n = 0; n < cards.length; n++) {
-      const picture = cards[n];
+    for (let n = 0; n < boards.length; n++) {
+      const picture = boards[n].pixels;
       const cardLeft = shift + Math.round(n * pitch * ratio);
       if (cardLeft < -cardWide || cardLeft > wide) continue;
-      for (const dot of swarms.get(boards[n].id)!) {
+      for (const dot of swarms.get(boards[n].id) ?? []) {
         const atX = (cardLeft + dot.x) / ratio;
         const atY = (cardTop + dot.y) / ratio;
         const fromX = (atX - centreX) * (1 - slant);
@@ -249,24 +272,30 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
           } else moving = true;
         }
         // A dot at home with its neighbours closed up: copy its cell, which is three times cheaper than a circle.
-        if (t <= 0 && passed > 0 && Math.abs(push) < 0.45 && !dot.offsetX && !dot.offsetY) {
-          const fromColumn = Math.max(0, dot.x - half, -cardLeft);
+        // Under the first shrinking dots the cell stays and fades, so the gaps between them open softly and not as
+        // a grid of dark pinholes.
+        const under = passed > 0 && Math.abs(push) < 0.45 ? 1 - smooth(0.2, 0.5, t) : 0;
+        if (under > 0.02) {
+          const whole = t <= 0 && !dot.offsetX && !dot.offsetY;
+          const mark = whole ? 50 : under;
+          // Every other row starts one cell in: its first dot also fills the cell before it.
+          const fromColumn = Math.max(0, dot.x - half === cell ? 0 : dot.x - half, -cardLeft);
           const toColumn = Math.min(cardWide, dot.x - half + cell * 2, wide - cardLeft);
           const fromRow = Math.max(0, dot.y - half);
           const toRow = Math.min(cardHigh, dot.y - half + cell);
           for (let v = fromRow; v < toRow; v++)
             for (let u = fromColumn, s = (v * cardWide + u) * 4, i = (v + cardTop) * wide + cardLeft + u; u < toColumn; u++, s += 4, i++) {
               const alpha = picture[s + 3];
-              if (!alpha || taken[i] >= 50) continue;
-              taken[i] = 50;
-              const h = alpha / 255;
+              if (!alpha || taken[i] >= mark) continue;
+              taken[i] = mark;
+              const h = alpha / 255 * under;
               const k = i * 4;
               to[k] = picture[s] * h;
               to[k + 1] = picture[s + 1] * h;
               to[k + 2] = picture[s + 2] * h;
-              to[k + 3] = alpha;
+              to[k + 3] = alpha * under;
             }
-          continue;
+          if (whole) continue;
         }
         const breath = still ? 0 : 0.07 * go * Math.sin(now / 700 + dot.phase);
         let radius = fullRadius * (1 - t) ** 0.85 * (1 - 0.3 * go) * swell(passed) * (1 + breath);
@@ -281,6 +310,9 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
         const pictureY = cardTop + Math.round(dot.offsetY * loosened + (4 * dot.leanY * ride - push * fromY / home) * ratio);
         const x = pictureX + dot.x;
         const y = pictureY + dot.y;
+        // A loose dot is one clean colour: stripes and letters of a picture in it look like splinters.
+        const own = 1 - smooth(0, 0.35, go);
+        const red = dot.red * (1 - own), green = dot.green * (1 - own), blue = dot.blue * (1 - own);
         const beyond = Math.max(smooth(0.05, 0.4, go), smooth(0, 0.3, ride));
         const outer = radius + 0.5 / dotEdge;
         const squared = radius * radius;
@@ -311,9 +343,9 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
             taken[i] = c * see;
             const z = a * see * (c < 1 ? c : 1);
             const h = z / 255;
-            to[k] = picture[s] * h;
-            to[k + 1] = picture[s + 1] * h;
-            to[k + 2] = picture[s + 2] * h;
+            to[k] = (picture[s] * own + red) * h;
+            to[k + 1] = (picture[s + 1] * own + green) * h;
+            to[k + 2] = (picture[s + 2] * own + blue) * h;
             to[k + 3] = z;
           }
       }
@@ -427,7 +459,7 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
       drawnTime = waveTime;
       return false;
     }
-    const soft = !still && motionBlurOn();
+    const soft = !still && motion.soft;
     const wave = front(waveTime);
     const gone = Math.abs(wave - front(drawnTime));
     const rolling = soft && gone > 0.6 && wave < 330;
@@ -450,11 +482,12 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
     const elapsed = clamp(now - (previous || now - 16), 1, 40);
     const step = elapsed / 16.7;
     previous = now;
-    const still = stillMotion();
+    const { still } = motion;
     const before = position;
     position = still ? goal : position + (goal - position) * (1 - 0.885 ** step);
     if (Math.abs(goal - position) < 0.0008) position = goal;
     loose += ((still ? 0 : Math.min(0.2, Math.abs(position - before) / step * 4)) - loose) * (1 - 0.9 ** step);
+    if (position !== before) onMove(position);
     const waveBefore = waveTime;
     // Back under the capsule faster than out of it, and fastest where there is nothing left to see.
     if (closing) waveTime = still ? 0 : Math.max(0, waveTime - elapsed * (front(waveTime) > 270 ? 9 : 2.4));
@@ -481,14 +514,14 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
     request = 0;
     previous = 0;
     visible = false;
-    canvas.hidden = true;
+    onGone();
   }
 
   /** Moves to a card; with `rest` it ends on that one, otherwise on the nearest, once nothing else asks. */
   function glide(to: number, rest?: number) {
     goal = clamp(to, 0, Math.max(0, boards.length - 1));
     clearTimeout(settleTimer);
-    settleTimer = window.setTimeout(() => {
+    settleTimer = setTimeout(() => {
       goal = rest ?? Math.round(goal);
       wake();
     }, restTime);
@@ -501,44 +534,29 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
     clearTimeout(restTimer);
   }
 
-  const resized = () => {
-    if (!visible) return;
-    place();
-    wake();
-  };
-  addEventListener('resize', resized);
-  const theme = new MutationObserver(redraw);
-  theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  canvas.hidden = true;
-
   return {
-    setBoards(next: Sketch[]) {
-      const key = JSON.stringify(next);
-      if (key === boardsKey) return;
-      boardsKey = key;
-      boards = next;
-      goal = clamp(goal, 0, Math.max(0, boards.length - 1));
-      redraw();
+    setCards,
+    setPlace,
+    setMotion(next: StripMotion) {
+      motion = next;
     },
     /** Flows out with the card `at` in the middle; midway back it turns around where it is. */
     show(at: number) {
-      if (!visible) position = goal = at;
-      else goal = at;
+      if (!visible) {
+        position = goal = at;
+        onMove(position);
+      } else goal = at;
       closing = false;
       under = false;
       visible = true;
-      canvas.hidden = false;
-      place();
       wake();
     },
-    /** False when there was nothing on screen to take back. */
     hide() {
       leave();
       clearTimeout(settleTimer);
-      if (!visible) return false;
+      if (!visible) return;
       closing = true;
       wake();
-      return true;
     },
     /** `at` may lie between two cards, while the boards are being scrolled. */
     place(at: number) {
@@ -551,10 +569,10 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
      * The pointer over the names. The strip stays on the board under it and follows it only after it has travelled a
      * good part of a step; when it stops, the strip settles on the board under it.
      */
-    follow(x: number, names: DOMRect[]) {
+    follow(x: number, names: NameSpan[]) {
       if (!names.length || closing) return;
-      const middle = (box: DOMRect) => box.left + box.width / 2;
-      const distance = (box: DOMRect) => Math.max(box.left - x, x - box.right, 0);
+      const middle = ([from, to]: NameSpan) => (from + to) / 2;
+      const distance = ([from, to]: NameSpan) => Math.max(from - x, x - to, 0);
       const hovered = names.reduce((best, box, i) => distance(box) < distance(names[best]) ? i : best, 0);
       if (stoppedAt === null) {
         stoppedAt = x;
@@ -575,24 +593,12 @@ export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }
         glide(between, hovered);
       }
       clearTimeout(restTimer);
-      restTimer = window.setTimeout(() => {
+      restTimer = setTimeout(() => {
         stoppedAt = x;
         chasing = false;
         glide(hovered, hovered);
       }, restTime);
     },
     leave,
-    /** The card under a point of the screen. */
-    boardAt(clientX: number) {
-      const at = Math.round(position + (clientX - left - centreX) / pitch);
-      return at >= 0 && at < boards.length ? at : undefined;
-    },
-    destroy() {
-      stop();
-      clearTimeout(settleTimer);
-      clearTimeout(restTimer);
-      removeEventListener('resize', resized);
-      theme.disconnect();
-    },
   };
 }

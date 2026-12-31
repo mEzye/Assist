@@ -5,6 +5,7 @@ import {
   Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, MapPin, Moon, Sun,
 } from 'lucide-react';
 import { readPlace } from '../../../shared/place';
+import type { PlacedWidget } from '../../../shared/widgets';
 import type { Weather } from '../../../server/weather';
 import { useT } from '../../i18n';
 import type { StringKey } from '../../i18n';
@@ -31,7 +32,19 @@ function sky(code: number, day: boolean): { icon: typeof Sun; name: StringKey } 
 const degrees = (value: number) => (Math.round(value) || 0) + '°';
 const failure = (error: unknown): StringKey =>
   error instanceof ApiError && (error.status === 404 || error.status === 400) ? 'weather.notFound' : 'weather.noAnswer';
-const ask = (place: string) => api<Weather>('/weather?place=' + encodeURIComponent(place));
+/** The last answers, so that coming back to a board shows the weather at once. */
+const known = new Map<string, Weather>();
+async function ask(place: string) {
+  const weather = await api<Weather>('/weather?place=' + encodeURIComponent(place));
+  known.set(place, weather);
+  return weather;
+}
+
+/** Asks before the widget is on the screen. */
+export async function warm(widget: PlacedWidget) {
+  const place = readPlace(widget.settings.place);
+  if (place) await ask(place);
+}
 
 export default function WeatherWidget({ widget, tile, compact, onCollapse }: WidgetProps) {
   const t = useT();
@@ -40,7 +53,8 @@ export default function WeatherWidget({ widget, tile, compact, onCollapse }: Wid
   const now = useNow();
   // Asked again every 20 minutes and on a new day.
   const stamp = dateKey(now) + ':' + Math.floor(now.getTime() / (20 * 60_000));
-  const [answer, setAnswer] = useState<{ place: string; weather?: Weather; error?: StringKey }>();
+  const [answer, setAnswer] = useState<{ place: string; weather?: Weather; error?: StringKey } | undefined>(
+    () => place && known.has(place) ? { place, weather: known.get(place) } : undefined);
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState<StringKey>();

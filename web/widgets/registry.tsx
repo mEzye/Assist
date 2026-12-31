@@ -28,9 +28,25 @@ type WidgetKind = {
   name?: StringKey;
   expand?: StringKey;
   collapse?: StringKey;
-  /** Draws a standard widget whose view is `builtin`; use `lazy`. Without it `TemplateWidget` draws the template. */
+  /** Draws a standard widget whose view is `builtin`; use `separate`. Without it `TemplateWidget` draws the template. */
   component?: ComponentType<WidgetProps>;
+  /** Loads the code, and what it shows, before the widget is on the screen. */
+  warm?: (widget: PlacedWidget) => Promise<unknown>;
 };
+
+/** The code of a widget in its own file. Loaded ahead, it is drawn at once, without waiting as `lazy` does. */
+function separate(
+  load: () => Promise<{ default: ComponentType<WidgetProps>; warm?: (widget: PlacedWidget) => Promise<unknown> }>,
+): Pick<WidgetKind, 'component' | 'warm'> {
+  return {
+    component: lazy(load),
+    async warm(widget) {
+      const module = await load();
+      kindOf(widget.template).component = module.default;
+      await module.warm?.(widget);
+    },
+  };
+}
 
 const standard: Record<string, WidgetKind> = {
   timeline: {
@@ -45,15 +61,15 @@ const standard: Record<string, WidgetKind> = {
   ideas: { icon: Lightbulb, min: { width: 188, height: 140 }, name: 'widgets.ideas' },
   today: {
     icon: Sun, min: { width: 220, height: 164 }, name: 'widgets.today',
-    component: lazy(() => import('./daily/TodayWidget')),
+    ...separate(() => import('./daily/TodayWidget')),
   },
   dayNotes: {
     icon: NotebookText, min: { width: 188, height: 124 }, name: 'widgets.dayNotes',
-    component: lazy(() => import('./daily/DayNotesWidget')),
+    ...separate(() => import('./daily/DayNotesWidget')),
   },
   weather: {
     icon: CloudSun, min: { width: 188, height: 124 }, name: 'widgets.weather',
-    component: lazy(() => import('./daily/WeatherWidget')),
+    ...separate(() => import('./daily/WeatherWidget')),
   },
 };
 const custom: WidgetKind = { icon: LayoutList, min: { width: 188, height: 140 } };

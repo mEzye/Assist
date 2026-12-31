@@ -1,4 +1,4 @@
-// What the boards look like, above their names in the switcher. The drawing is in `boardStrip.ts`; the names stay
+// What the boards look like, above their names in the switcher. The drawing is in `boardStrip.ts`, in a worker; the names stay
 // the way in for the keyboard and screen readers.
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref } from 'react';
@@ -6,22 +6,23 @@ import type { PlacedWidget, WidgetTemplate } from '../shared/widgets';
 import './boardPreview.css';
 import { describeBoard } from './boardSketch';
 import type { BoardCovers } from './boardSketch';
-import { createBoardStrip } from './boardStrip';
-import type { BoardStrip } from './boardStrip';
+import { openBoardStrip } from './boardStripLink';
+import type { BoardStrip } from './boardStripLink';
+import { whenIdle } from './idle';
 import { api } from './model';
 import type { Board } from './model';
 
 /** How long the capsule takes to fade, see `boardPreview.css`. */
 const capsuleFade = 300;
 
-/** Asked when the switcher first opens and again each time it opens. */
-export function useBoardCovers(open: boolean) {
+/** Asked once the boards are here and again each time the switcher opens. */
+export function useBoardCovers(ready: boolean, open: boolean) {
   const [covers, setCovers] = useState<BoardCovers>({});
   useEffect(() => {
-    if (!open) return;
+    if (!ready) return;
     // Without covers the preview still shows the places of the pictures.
     api<{ covers: BoardCovers }>('/board-covers').then((answer) => setCovers(answer.covers)).catch(() => {});
-  }, [open]);
+  }, [ready, open]);
   return covers;
 }
 
@@ -49,7 +50,7 @@ export function BoardPreviews({ ref, open, current, boards, widgets, templates, 
   const capsule = () => canvas.current?.parentElement?.querySelector<HTMLElement>('.board-options') ?? null;
 
   useLayoutEffect(() => {
-    strip.current = createBoardStrip(canvas.current!, {
+    strip.current = openBoardStrip(canvas.current!, {
       capsule,
       onUnder() {
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) return gone.current();
@@ -69,10 +70,12 @@ export function BoardPreviews({ ref, open, current, boards, widgets, templates, 
     place: (at) => strip.current?.place(at),
   }), []);
 
-  // Unchanged boards are not drawn again.
+  // Unchanged boards are not drawn again. A closed strip draws them when the browser has nothing else to do.
   useLayoutEffect(() => {
-    if (open) strip.current?.setBoards(boards.map((board) => describeBoard(board, widgets, templates, covers)));
-  });
+    const draw = () => strip.current?.setBoards(boards.map((board) => describeBoard(board, widgets, templates, covers)));
+    if (open) return draw();
+    return whenIdle(draw);
+  }, [open, boards, widgets, templates, covers]);
 
   useLayoutEffect(() => {
     if (!open) {

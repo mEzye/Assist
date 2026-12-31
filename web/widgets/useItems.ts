@@ -98,6 +98,24 @@ export async function addFirst(widgetId: string, data: WidgetItem['data']) {
   if (lists.has(widgetId)) update(widgetId, (list) => inOrder([...list, saved]));
 }
 
+/** Grows with every change of the items of a widget. */
+export const itemsVersion = (widgetId: string) => versions.get(widgetId) ?? 0;
+
+/** Asks the server for the items of a widget; an answer with nothing new draws nothing. */
+export async function loadItems(widgetId: string) {
+  const version = versions.get(widgetId) ?? 0;
+  if (busy.get(widgetId)) return;
+  const answer = await api<{ items: WidgetItem[] }>(`/widgets/${widgetId}/items`);
+  if ((versions.get(widgetId) ?? 0) !== version || busy.get(widgetId)) return;
+  // An item added here keeps the id it was shown with.
+  const local = new Map([...stored].map(([mine, theirs]) => [theirs, mine]));
+  const items = inOrder(answer.items
+    .map((item) => ({ ...item, id: local.get(item.id) ?? item.id }))
+    .filter((item) => !trash.has(item.id)));
+  if (JSON.stringify(items) !== JSON.stringify(lists.get(widgetId))) update(widgetId, () => items);
+  return items;
+}
+
 /** `items` is undefined until the first load. */
 export function useItems(widgetId: string, onError: (error: unknown) => void) {
   const items = useSyncExternalStore(subscribe, () => lists.get(widgetId));
@@ -106,16 +124,7 @@ export function useItems(widgetId: string, onError: (error: unknown) => void) {
 
   useEffect(() => {
     const load = () => {
-      const version = versions.get(widgetId) ?? 0;
-      if (document.hidden || busy.get(widgetId)) return;
-      api<{ items: WidgetItem[] }>(path).then((answer) => {
-        if ((versions.get(widgetId) ?? 0) !== version || busy.get(widgetId)) return;
-        // An item added here keeps the id it was shown with.
-        const local = new Map([...stored].map(([mine, theirs]) => [theirs, mine]));
-        update(widgetId, () => inOrder(answer.items
-          .map((item) => ({ ...item, id: local.get(item.id) ?? item.id }))
-          .filter((item) => !trash.has(item.id))));
-      }).catch(onError);
+      if (!document.hidden) loadItems(widgetId).catch(onError);
     };
     load();
     // Back on this page: another device may have changed the entries.

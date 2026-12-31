@@ -2,14 +2,13 @@
 // sketch of each widget. The strip above the switcher then shows these pixels as dots.
 import { isSingleWidget, singleWidgets } from '../shared/widgets';
 import type { PlacedWidget, WidgetTemplate } from '../shared/widgets';
+import { cardHeight, cardWidth } from './boardStripSize';
 import type { Board } from './model';
 import { layoutTiles, readTiles } from './tiles';
 import { mediaUrl } from './widgets/images';
 import { describeWidget } from './widgets/registry';
 import { idList } from './widgets/useBoardWidgets';
 
-export const cardWidth = 176;
-export const cardHeight = 112;
 
 /** The small picture ids of each picture widget, by widget id. */
 export type BoardCovers = Record<string, string[]>;
