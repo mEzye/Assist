@@ -32,7 +32,7 @@ async function startServer() {
   const port = await freePort();
   const origin = `http://localhost:${port}`;
   const env: NodeJS.ProcessEnv = {
-    ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_URL: origin, ASSIST_DATA_DIR: join(temp, 'data'),
+    ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_URL: origin, ASSIST_DATA_DIR: join(temp, 'data'), ASSIST_BACKUP_DIR: 'off',
   };
   // Never touch a real database or real integrations.
   for (const key of ['DATABASE_URL', 'NODE_ENV', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'VAPID_PRIVATE_KEY'])

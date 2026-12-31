@@ -11,6 +11,8 @@
     "server": "tsx server/index.ts",
     "build": "vite build --outDir dist/client",
     "example": "npm run build && tsx examples/widgets/example.ts",
+    "restore": "tsx server/restore.ts",
+    "autostart": "node scripts/autostart.mjs",
     "typecheck": "tsc --noEmit",
     "build:obsidian": "mkdir -p dist/obsidian && cp obsidian/main.js obsidian/manifest.json dist/obsidian/",
     "test": "vitest run",

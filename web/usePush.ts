@@ -3,6 +3,10 @@ import { useEffect, useState } from 'react';
 import { api } from './model';
 import { useT } from './i18n';
 
+const keyBytes = (key: string) =>
+  Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0));
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, index) => byte === b[index]);
+
 export function usePush(pushKey: string | undefined, report: (error: unknown) => void) {
   const t = useT();
   const [active, setActive] = useState(false);
@@ -11,14 +15,19 @@ export function usePush(pushKey: string | undefined, report: (error: unknown) =>
     'serviceWorker' in navigator && 'Notification' in window && 'PushManager' in window);
 
   useEffect(() => {
-    if ('serviceWorker' in navigator) {
-      void navigator.serviceWorker
-        .getRegistration('/')
-        .then((registration) => registration?.pushManager.getSubscription())
-        .then((subscription) => setActive(Boolean(subscription)))
-        .catch(() => {});
-    }
-  }, []);
+    if (!canUse || !pushKey) return;
+    void (async () => {
+      const registration = await navigator.serviceWorker.getRegistration('/');
+      const subscription = await registration?.pushManager.getSubscription();
+      setActive(Boolean(subscription));
+      // The server has other keys now, so reminders no longer reach the old subscription.
+      const key = subscription?.options.applicationServerKey;
+      if (key && !sameBytes(new Uint8Array(key), keyBytes(pushKey))) {
+        await disable();
+        await enable();
+      }
+    })().catch(() => {});
+  }, [canUse, pushKey]);
 
   async function disable() {
     try {
@@ -41,15 +50,11 @@ export function usePush(pushKey: string | undefined, report: (error: unknown) =>
         return report(t('notifications.notGranted'));
       await navigator.serviceWorker.register('/sw.js');
       const registration = await navigator.serviceWorker.ready;
-      const key = pushKey.replace(/-/g, '+').replace(/_/g, '/');
-      const applicationServerKey = Uint8Array.from(atob(key), (char) =>
-        char.charCodeAt(0),
-      );
       const subscription =
         (await registration.pushManager.getSubscription()) ||
         (await registration.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey,
+          applicationServerKey: keyBytes(pushKey),
         }));
       await api('/push', 'POST', subscription.toJSON());
       setActive(true);

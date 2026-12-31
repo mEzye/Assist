@@ -1,5 +1,6 @@
 import * as webpush from 'web-push';
 import { comparePut, db, list, remove, userById } from './store.js';
+import { pushKeys } from './pushKeys.js';
 import { isLang, message } from './messages.js';
 import type { Lang } from './messages.js';
 import { addDays, daysBetween, occurrencesOn } from '../shared/recurrence.js';
@@ -159,11 +160,9 @@ function schedule(label: string, work: () => Promise<void>) {
 }
 
 export function startWorker() {
-  if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return;
+  if (!pushKeys) return;
   webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT || 'mailto:admin@example.com',
-    process.env.VAPID_PUBLIC_KEY,
-    process.env.VAPID_PRIVATE_KEY,
+    process.env.VAPID_SUBJECT || 'mailto:admin@example.com', pushKeys.publicKey, pushKeys.privateKey,
   );
   schedule('Reminder worker:', reminders);
 }

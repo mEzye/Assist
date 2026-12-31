@@ -42,9 +42,8 @@ export function diskStore(root: string): MediaStore {
   };
 }
 
-export const media = diskStore(
-  resolve(process.env.ASSIST_MEDIA_DIR || join(process.env.ASSIST_DATA_DIR || '.data', 'media')),
-);
+export const mediaRoot = resolve(process.env.ASSIST_MEDIA_DIR || join(process.env.ASSIST_DATA_DIR || '.data', 'media'));
+export const media = diskStore(mediaRoot);
 
 /** The type by the first bytes; the header of a request proves nothing. */
 export function imageType(data: Buffer) {

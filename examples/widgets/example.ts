@@ -9,7 +9,7 @@ const origin = 'http://localhost:3100';
 const account = { email: 'example@example.com', password: 'example-board' };
 
 Object.assign(process.env, {
-  PORT: '3100', HOST: '127.0.0.1', APP_URL: origin, ASSIST_DATA_DIR: resolve(here, '../../.data-example'),
+  PORT: '3100', HOST: '127.0.0.1', APP_URL: origin, ASSIST_DATA_DIR: resolve(here, '../../.data-example'), ASSIST_BACKUP_DIR: 'off',
 });
 // Never a real database or real integrations.
 for (const key of ['DATABASE_URL', 'ASSIST_MEDIA_DIR', 'NODE_ENV', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'VAPID_PRIVATE_KEY'])
