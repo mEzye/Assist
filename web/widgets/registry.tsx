@@ -1,6 +1,6 @@
 // What the board needs to know about a kind of widget: icon, name, smallest size and, for one with its own code, the component.
 import type { ComponentType } from 'react';
-import { Clock3, FileText, Images, LayoutList } from 'lucide-react';
+import { Clock3, CloudSun, FileText, Images, LayoutList, Lightbulb, NotebookText, Sun } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { isSingleWidget, standardTemplate, standardTemplates } from '../../shared/widgets';
 import type { PlacedWidget, WidgetTemplate } from '../../shared/widgets';
@@ -41,6 +41,10 @@ const standard: Record<string, WidgetKind> = {
     expand: 'widget.expandNotes', collapse: 'widget.collapseNotes',
   },
   pictures: { icon: Images, min: { width: 188, height: 164 }, name: 'widgets.pictures' },
+  ideas: { icon: Lightbulb, min: { width: 188, height: 140 }, name: 'widgets.ideas' },
+  today: { icon: Sun, min: { width: 220, height: 164 }, name: 'widgets.today' },
+  dayNotes: { icon: NotebookText, min: { width: 188, height: 124 }, name: 'widgets.dayNotes' },
+  weather: { icon: CloudSun, min: { width: 188, height: 124 }, name: 'widgets.weather' },
 };
 const custom: WidgetKind = { icon: LayoutList, min: { width: 188, height: 140 } };
 

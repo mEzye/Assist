@@ -60,6 +60,10 @@ export const standardTemplates: WidgetTemplate[] = [
     view: { type: 'grid', show: ['photo', 'caption'], ratio: 'portrait' },
     access: [],
   },
+  { id: 'ideas', version: 1, name: 'Ideas', fields: { text: 'text' }, view: { type: 'grid', show: ['text'] }, access: [] },
+  { id: 'today', version: 1, name: 'Today', fields: {}, view: { type: 'builtin' }, access: ['tasks:read'] },
+  { id: 'dayNotes', version: 1, name: 'Notes of the day', fields: {}, view: { type: 'builtin' }, access: ['tasks:read', 'notes:read'] },
+  { id: 'weather', version: 1, name: 'Weather', fields: {}, view: { type: 'builtin' }, access: [] },
 ];
 
 export const isSingleWidget = (id: unknown): id is SingleWidget => singleWidgets.some((item) => item === id);

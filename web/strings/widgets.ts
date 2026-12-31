@@ -1,6 +1,10 @@
 // Strings of placed widgets and of the window that adds them.
 export const en = {
   'widgets.pictures': 'Pictures',
+  'widgets.ideas': 'Ideas',
+  'widgets.today': 'Today',
+  'widgets.dayNotes': 'Notes of the day',
+  'widgets.weather': 'Weather',
   'widgets.unknown': 'Widget',
   'widgets.expandNamed': 'Expand {name}',
   'widgets.collapseNamed': 'Collapse {name}',
@@ -31,6 +35,10 @@ export const en = {
 
 export const uk: Record<keyof typeof en, string> = {
   'widgets.pictures': 'Картинки',
+  'widgets.ideas': 'Ідеї',
+  'widgets.today': 'Сьогодні',
+  'widgets.dayNotes': 'Замітки дня',
+  'widgets.weather': 'Погода',
   'widgets.unknown': 'Віджет',
   'widgets.expandNamed': 'Розгорнути «{name}»',
   'widgets.collapseNamed': 'Згорнути «{name}»',
