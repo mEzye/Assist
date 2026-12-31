@@ -50,7 +50,8 @@ export function WidgetContextMenu({ title, x, y, anchor, actions, onClose }: {
     }
     const style = getComputedStyle(panel);
     const animation = panel.animate(
-      [{ opacity: style.opacity, transform: style.transform }, { opacity: 0, transform: 'scale(.97)' }],
+      [{ opacity: style.opacity, transform: style.transform, filter: 'blur(0)' },
+        { opacity: 0, transform: 'scale(.97)', filter: 'blur(var(--motion-blur))' }],
       { duration: 95, easing: 'ease-in', fill: 'forwards' },
     );
     exit.current = animation;

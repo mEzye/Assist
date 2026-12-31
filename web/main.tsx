@@ -25,7 +25,8 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { BoardPreview, useBoardCovers } from './BoardPreview';
+import { BoardPreviews, useBoardCovers } from './BoardPreview';
+import type { BoardPreviewsHandle } from './BoardPreview';
 import { TaskForm } from './TaskForm';
 import { Modal } from './Modal';
 import { Popover } from './Popover';
@@ -178,6 +179,10 @@ function App() {
   const [preview, setPreview] = useState<WidgetId>();
   const [boardsOpen, setBoardsOpen] = useState<'edge' | 'manual'>();
   const boardCovers = useBoardCovers(Boolean(boardsOpen));
+  // The capsule stays a moment after the switcher closes: the previews flow back under it first.
+  const [capsuleUp, setCapsuleUp] = useState(false);
+  if (boardsOpen && !capsuleUp) setCapsuleUp(true);
+  const boardPreviews = useRef<BoardPreviewsHandle>(null);
   const [widgetMenu, setWidgetMenu] = useState<WidgetMenu>();
   const widgetMenuKey = useRef(0);
   const boardSurface = useRef<HTMLDivElement>(null);
@@ -1385,16 +1390,20 @@ function App() {
           const from = boardTab(index);
           const to = boardTab(next);
           const track = from && to
-            ? (progress: number) => placeIndicator(
-                from.offsetLeft + (to.offsetLeft - from.offsetLeft) * progress,
-                from.offsetWidth + (to.offsetWidth - from.offsetWidth) * progress,
-                true,
-              )
+            ? (progress: number) => {
+                placeIndicator(
+                  from.offsetLeft + (to.offsetLeft - from.offsetLeft) * progress,
+                  from.offsetWidth + (to.offsetWidth - from.offsetWidth) * progress,
+                  true,
+                );
+                boardPreviews.current?.place(index + direction * progress);
+              }
             : undefined;
           if (startBoardScroll(boardSurface.current, motion, distance, () => setBoardPreviewId(id), (selected) => {
             setBoardPreviewId(undefined);
             if (selected) commitBoard(id);
             else restIndicator();
+            boardPreviews.current?.place(selected ? next : index);
           }, track)) {
             boardWheelDelta.current = 0;
             return;
@@ -1405,8 +1414,15 @@ function App() {
           selectBoard(id, motion);
         }}
       >
-        <div className="board-options" id="board-options" hidden={!boardsOpen}>
-          <div className="board-scroll">
+        <BoardPreviews ref={boardPreviews} open={Boolean(boardsOpen)}
+          current={Math.max(0, boards.findIndex((item) => item.id === boardId))} boards={workspace ? boards : []}
+          widgets={workspace?.widgets ?? []} templates={widgets.templates} covers={boardCovers} onPick={pickBoard}
+          onGone={() => setCapsuleUp(false)} />
+        <div className="board-options" id="board-options" hidden={!boardsOpen && !capsuleUp}>
+          {/* While the capsule leaves, only its content is inert: the pointer back on it opens the switcher again. */}
+          <div className="board-scroll" inert={!boardsOpen} onPointerLeave={() => boardPreviews.current?.leave()}
+            onPointerMove={(event) => event.pointerType === 'mouse' && boardPreviews.current?.follow(event.clientX,
+              Array.from(event.currentTarget.querySelectorAll('button'), (name) => name.getBoundingClientRect()))}>
             <span className="board-indicator" aria-hidden="true" />
             {workspace && boards.map((item, index) => (
               <button
@@ -1415,6 +1431,7 @@ function App() {
                 title={index < 9 ? `${item.title} (${index + 1})` : undefined}
                 aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
                 onClick={() => pickBoard(item.id)}
+                onFocus={(event) => event.currentTarget.matches(':focus-visible') && boardPreviews.current?.place(index)}
               >
                 {item.id === HOME_BOARD
                   ? <House size={14} />
@@ -1424,6 +1441,7 @@ function App() {
           </div>
           <button
             className="board-add"
+            inert={!boardsOpen}
             aria-label={t('board.new')}
             onClick={() => {
               setBoardsOpen(undefined);
@@ -1433,17 +1451,6 @@ function App() {
             <Plus size={18} />
           </button>
         </div>
-        {/* What the boards look like, above their names. The names are the way in for the keyboard and screen readers. */}
-        {boardsOpen && workspace && (
-          <div className="board-previews" aria-hidden="true">
-            {boards.map((item) => (
-              <button key={item.id} tabIndex={-1} title={item.title} data-current={item.id === boardId || undefined}
-                onClick={() => pickBoard(item.id)}>
-                <BoardPreview board={item} widgets={workspace.widgets ?? []} templates={widgets.templates} covers={boardCovers} />
-              </button>
-            ))}
-          </div>
-        )}
       </nav>
 
       {dialog === 'task' && (

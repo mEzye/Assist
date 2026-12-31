@@ -1,68 +1,105 @@
-// A board as the switcher shows it: the tiles of its mosaic in their real proportions, each with the icon of its
-// widget, and the first covers of its pictures.
-import { useEffect, useState } from 'react';
-import { isSingleWidget, singleWidgets } from '../shared/widgets';
+// What the boards look like, above their names in the switcher. The drawing is in `boardStrip.ts`; the names stay
+// the way in for the keyboard and screen readers.
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import type { Ref } from 'react';
 import type { PlacedWidget, WidgetTemplate } from '../shared/widgets';
 import './boardPreview.css';
+import { describeBoard } from './boardSketch';
+import type { BoardCovers } from './boardSketch';
+import { createBoardStrip } from './boardStrip';
+import type { BoardStrip } from './boardStrip';
 import { api } from './model';
 import type { Board } from './model';
-import { layoutTiles, readTiles } from './tiles';
-import { mediaUrl } from './widgets/images';
-import { describeWidget } from './widgets/registry';
-import { idList } from './widgets/useBoardWidgets';
 
-/** The small picture ids of each picture widget, by widget id. */
-export type BoardCovers = Record<string, string[]>;
+/** How long the capsule takes to fade, see `boardPreview.css`. */
+const capsuleFade = 300;
 
 /** Asked when the switcher first opens and again each time it opens. */
 export function useBoardCovers(open: boolean) {
   const [covers, setCovers] = useState<BoardCovers>({});
   useEffect(() => {
     if (!open) return;
-    // Without covers the preview still shows the icons.
+    // Without covers the preview still shows the places of the pictures.
     api<{ covers: BoardCovers }>('/board-covers').then((answer) => setCovers(answer.covers)).catch(() => {});
   }, [open]);
   return covers;
 }
 
-/** A board of a usual desktop shape; the preview is this, scaled down. */
-const size = { width: 1200, height: 720 };
+export type BoardPreviewsHandle = Pick<BoardStrip, 'follow' | 'leave' | 'place'>;
 
-export function BoardPreview({ board, widgets, templates, covers }: {
-  board: Board;
+export function BoardPreviews({ ref, open, current, boards, widgets, templates, covers, onPick, onGone }: {
+  ref: Ref<BoardPreviewsHandle>;
+  open: boolean;
+  /** The place of the open board. */
+  current: number;
+  boards: Board[];
   /** All placed widgets of the user. */
   widgets: PlacedWidget[];
   templates: WidgetTemplate[];
   covers: BoardCovers;
+  onPick: (id: string) => void;
+  /** The strip and the capsule are gone, after `open` turned false. */
+  onGone: () => void;
 }) {
-  const placed = widgets.filter((item) => item.boardId === board.id);
-  const ids = [...singleWidgets, ...placed.map((item) => item.id)];
-  const hidden = [
-    ...idList(board.layout?.removedWidgets).filter(isSingleWidget),
-    ...idList(board.layout?.collapsed),
-  ];
-  const describe = (id: string) => describeWidget(id, placed, templates);
-  const { tiles, minHeight } = layoutTiles(readTiles(board.layout, ids), hidden, size, (id) => describe(id).min);
-  const height = Math.max(size.height, minHeight);
-  const percent = (value: number, of: number) => (value / of) * 100 + '%';
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const strip = useRef<BoardStrip>(undefined);
+  const fade = useRef<number>(undefined);
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  const capsule = () => canvas.current?.parentElement?.querySelector<HTMLElement>('.board-options') ?? null;
+
+  useLayoutEffect(() => {
+    strip.current = createBoardStrip(canvas.current!, {
+      capsule,
+      onUnder() {
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return gone.current();
+        capsule()?.setAttribute('data-gone', '');
+        fade.current = window.setTimeout(() => gone.current(), capsuleFade);
+      },
+    });
+    return () => {
+      clearTimeout(fade.current);
+      strip.current?.destroy();
+    };
+  }, []);
+
+  useImperativeHandle(ref, () => ({
+    follow: (x, names) => strip.current?.follow(x, names),
+    leave: () => strip.current?.leave(),
+    place: (at) => strip.current?.place(at),
+  }), []);
+
+  // Unchanged boards are not drawn again.
+  useLayoutEffect(() => {
+    if (open) strip.current?.setBoards(boards.map((board) => describeBoard(board, widgets, templates, covers)));
+  });
+
+  useLayoutEffect(() => {
+    if (!open) {
+      if (!strip.current?.hide()) gone.current();
+      return;
+    }
+    clearTimeout(fade.current);
+    capsule()?.removeAttribute('data-gone');
+    // No preview where there is no pointer to hover with.
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) strip.current?.show(current);
+  }, [open]);
+
+  useEffect(() => {
+    if (open) strip.current?.place(current);
+  }, [current]);
 
   return (
-    <span className="board-preview" aria-hidden="true">
-      {Array.from(tiles, ([id, tile]) => {
-        const Icon = describe(id).icon;
-        const pictures = covers[id];
-        return (
-          <i key={id} className="board-preview-tile" data-covers={pictures?.length ? true : undefined} style={{
-            left: percent(tile.left, size.width),
-            top: percent(tile.top, height),
-            width: percent(tile.width, size.width),
-            height: percent(tile.height, height),
-          }}>
-            {pictures?.map((file) => <img key={file} src={mediaUrl(file)} alt="" draggable={false} decoding="async" />)}
-            <Icon size={12} />
-          </i>
-        );
-      })}
-    </span>
+    <>
+      <canvas ref={canvas} className="board-strip" aria-hidden="true" />
+      {/* Takes the clicks on the middle of the strip and keeps the pointer inside the switcher on its way up. */}
+      <button type="button" className="board-strip-hit" tabIndex={-1} aria-hidden="true" hidden={!open}
+        onClick={(event) => {
+          const at = strip.current?.boardAt(event.clientX);
+          if (at === undefined) return;
+          strip.current?.place(at);
+          onPick(boards[at].id);
+        }} />
+    </>
   );
 }

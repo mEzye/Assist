@@ -31,9 +31,11 @@ export function WidgetFrame({
     const unfolded = wasFolded.current && column && !column.folded;
     wasFolded.current = column?.folded;
     if (!unfolded || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    for (const child of section.current?.querySelectorAll(':scope > :not(.panel-head)') ?? [])
+    for (const child of section.current?.querySelectorAll(':scope > :not(.panel-head)') ?? []) {
       child.animate([{ opacity: 0, translate: '0 -6px' }, { opacity: 1, translate: '0 0' }],
         { duration: 190, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+      child.animate([{ filter: 'blur(var(--motion-blur))' }, { filter: 'blur(0)', offset: 0.7 }, { filter: 'blur(0)' }], 190);
+    }
   }, [column?.folded]);
   return (
     <section

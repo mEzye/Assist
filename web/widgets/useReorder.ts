@@ -1,6 +1,7 @@
 // Dragging an item to a new place inside its widget. A mouse drags at once, a finger after a short hold.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
+import { trail } from '../motionTrail';
 
 type Drag = {
   key: string;
@@ -33,9 +34,11 @@ export function useReorder(container: RefObject<HTMLElement | null>, keys: strin
       const now = element.getBoundingClientRect();
       const old = places.current.get(key);
       next.set(key, now);
-      if (old && drag.current?.ghost && !still() && (old.x !== now.x || old.y !== now.y))
+      if (old && drag.current?.ghost && !still() && (old.x !== now.x || old.y !== now.y)) {
         element.animate([{ translate: `${old.x - now.x}px ${old.y - now.y}px` }, { translate: '0 0' }],
           { duration: 160, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+        trail(element);
+      }
     }
     places.current = next;
   });
@@ -67,6 +70,7 @@ export function useReorder(container: RefObject<HTMLElement | null>, keys: strin
     active.offset = { x: active.x - box.left, y: active.y - box.top };
     dragged.current = true;
     follow(active, x, y);
+    trail(ghost, () => true);
     setDragging({ key: active.key, order: active.order });
   }
 

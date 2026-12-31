@@ -45,7 +45,7 @@ Assist: boards with tiled widgets (day timeline, notes, pictures and custom ones
 - Right-click on a task (chip, card, its clip) or a note row opens its own menu: open, done, to today, to tomorrow, note, delete; on a part of a selection, for all of it. `web/main.tsx`, `itemsAt`, `taskActions`, `noteActions`; `data-item` in `web/Timeline.tsx`
 - Right-click on the rest of a widget opens a menu: collapse, swap with its neighbour, change direction, add a widget, rename, remove. `web/WidgetContextMenu.tsx`, `WidgetContextMenu`; actions in `web/main.tsx`, `widgetActions`
 - Bottom: a grab handle. Hovering it opens the board switcher, with one button per board and "+". `web/main.tsx`, `nav.board-switcher`, `.board-options`, `.board-indicator`, `.board-add`; scroll and swipe `web/boardTransition.ts`, `startBoardScroll`, `animateBoardSwitch`
-- In the switcher each board shows a small copy of its layout with real covers. `web/BoardPreview.tsx`, `web/boardPreview.css`; covers `GET /api/board-covers` in `server/widgets.ts`
+- Above the switcher a strip of small boards flows out from under the capsule on hover (a canvas of dots, each with its piece of the board) and follows the pointer or the wheel. `web/BoardPreview.tsx`, `BoardPreviews`; engine `web/boardStrip.ts`; the drawing of a board `web/boardSketch.ts`; `web/boardPreview.css`; covers `GET /api/board-covers` in `server/widgets.ts`
 - Daily board: weather, today, notes of the day, all boards together. `web/widgets/daily/`; tasks and actions reach them through `DailyContext` from `web/main.tsx`; the ready set `chooseDaily` in `web/widgets/BoardForms.tsx`; weather from Open-Meteo `server/weather.ts`, place `shared/place.ts`
 - Ideas: a widget of text cards; `I` or the "Idea" row of the palette throws one in from any board. `web/main.tsx`, `createIdea`; `web/widgets/useItems.ts`, `addFirst`; `web/widgets/ItemCard.tsx`, `ThoughtCard`; `web/strings/ideas.ts`
 - Empty grid: the "Add widget" button. `web/main.tsx`, `.empty-widget-grid`
@@ -64,6 +64,7 @@ Assist: boards with tiled widgets (day timeline, notes, pictures and custom ones
 - Settings: a popover under the gear or the avatar, with these rows:
   - Obsidian link code, "Отримати код", `.pair-code`;
   - browser notifications switch, when push is available, `.switch`, `web/usePush.ts`;
+  - "Motion blur" switch, `web/motionBlur.ts` (`motionBlurOn`, `data-motion-blur="off"` on `<html>`): turns off `--motion-blur` in `web/style.css`, the blur along the way of dragged and moved things (`web/motionTrail.ts`, `trail`) and the blur of the board previews;
   - widget layout and "Додати віджет";
   - account with the email blurred until a click (`web/PrivateText.tsx`) and "Вийти".
   - Code: `web/SettingsContent.tsx`, `.integration`; `web/Popover.tsx`; `web/main.tsx`, `openSettings`.

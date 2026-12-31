@@ -121,7 +121,7 @@ button.note-task-card:hover { transform: translateY(-1px); background: var(--acc
   box-shadow: var(--glass-ring);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  animation: note-fields-in var(--motion-quick) var(--motion-ease) both;
+  animation: note-fields-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
 }
 .note-fields-choices p { margin: 0; padding: 4px 10px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .note-fields-choices button {

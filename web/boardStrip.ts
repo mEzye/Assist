@@ -1,0 +1,598 @@
+// The strip of board cards above the switcher, drawn on one canvas. Every card is a swarm of dots that carry
+// their own piece of its picture: whole in the middle, smaller, scattered and faint at the sides. The strip flows
+// out from under the capsule as a wave of water and back again.
+import { cardHeight, cardWidth, drawCard } from './boardSketch';
+import type { Sketch } from './boardSketch';
+import { motionBlurOn } from './motionBlur';
+
+/** The canvas, in CSS pixels. */
+const width = 640;
+const height = 200;
+const centreX = width / 2;
+const centreY = height / 2;
+/** From one card to the next. */
+const pitch = 192;
+/** How far the bottom of the canvas reaches below the top of the capsule. */
+const underCapsule = 25;
+
+/** Side dots let go of their place from this much of the way to the edge. */
+const letGo = 0.3;
+const dotEdge = 3;
+/** Room beside a row of sums for the longest smear: 20 pixels at the largest scale, and its offset. */
+const blurPad = 96;
+
+// The wave: every dot starts hidden behind the capsule, a front drives them up and out, they bunch into a
+// crest, and each one passes its place a little before it comes back.
+const origin = height - 2;
+/** The front is an ellipse, wider than it is tall. */
+const slant = 0.4;
+const delay = 100;
+const duration = 1100 + delay;
+const reach = 350;
+const ahead = 230;
+const crestWidth = 24;
+const overshoot = 7;
+
+/** How far the pointer goes from where it stopped before the strip follows it, as a share of the step between names. */
+const chaseAfter = 0.65;
+const restTime = 200;
+/** After this long without any movement the loop stops until something happens. */
+const idleTime = 2000;
+
+const clamp = (value: number, min = 0, max = 1) => value < min ? min : value > max ? max : value;
+/** 0 below `from`, 1 above `to`, smooth in between. */
+const smooth = (from: number, to: number, value: number) => {
+  const t = clamp((value - from) / (to - from));
+  return t * t * (3 - 2 * t);
+};
+const front = (time: number) => reach * (1 - (1 - Math.max(0, time - delay) / (duration - delay)) ** 1.7);
+/** A dot ahead of the front is still growing, one in the crest is swollen. */
+const swell = (passed: number) => passed < 0 ? 1.3 * smooth(-ahead, 14, passed) : 1 + 0.3 * (1 - smooth(15, 90, passed));
+/** How loose a dot is for its distance from the middle of the canvas. */
+const sideOf = (x: number) => smooth(66, 284, Math.abs(x - centreX));
+const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** A dot belongs to a card, not to the screen: `x`, `y` are its piece of the picture. */
+type Dot = {
+  x: number; y: number;
+  /** Which way it leans, how far it goes and how late it lets go. */
+  leanX: number; leanY: number; far: number; late: number;
+  spring: number; phase: number;
+  offsetX: number; offsetY: number; speedX: number; speedY: number;
+  /** Not reached by the wave: it appears in its place, without a spring. */
+  fresh: boolean;
+};
+
+export type BoardStrip = ReturnType<typeof createBoardStrip>;
+
+export function createBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }: {
+  /** The glass capsule with the names: the strip flows from under it and never shows through it. */
+  capsule: () => HTMLElement | null;
+  /** The boards have flowed back under the capsule, which may go too. */
+  onUnder: () => void;
+}) {
+  const context = canvas.getContext('2d')!;
+  const layer = document.createElement('canvas');
+  const layerContext = layer.getContext('2d')!;
+
+  // Everything below is in whole device pixels, so dots and pictures stay crisp.
+  let ratio = 0;
+  let pixelsWide = 0, pixelsHigh = 0, cardPixelsWide = 0, cardPixelsHigh = 0;
+  let cell = 0, fullRadius = 0, leastRadius = 0;
+  /** The rows the cards can touch, the only ones blurred. */
+  let bandTop = 0, bandBottom = 0;
+  let output: ImageData;
+  let covered: Float32Array, frame: Float32Array, shown: Float32Array, sums: Float32Array;
+  let left = 0, top = 0;
+
+  let boards: Sketch[] = [];
+  let boardsKey = '';
+  let cards: Uint8ClampedArray[] = [];
+  const swarms = new Map<string, Dot[]>();
+
+  /** Which card is in the middle; between two whole numbers while moving. */
+  let position = 0;
+  let goal = 0;
+  /** Extra looseness while the strip moves fast. */
+  let loose = 0;
+  let speed = 0;
+  let waveTime = 0;
+  let drawnTime = 0;
+  let closing = true;
+  let under = true;
+  let visible = false;
+  let request = 0;
+  let previous = 0;
+  let stirred = 0;
+
+  let settleTimer = 0;
+  let restTimer = 0;
+  let stoppedAt: number | null = null;
+  let chasing = false;
+
+  function makeDots() {
+    const dots: Dot[] = [];
+    for (let row = 0, y = cell >> 1; y < cardPixelsHigh + cell; row++, y += cell)
+      for (let column = 0, x = cell >> 1; x < cardPixelsWide + cell; column++, x += cell) {
+        if ((column + row) % 2) continue;
+        const angle = Math.random() * 6.283;
+        dots.push({
+          x, y, leanX: Math.cos(angle), leanY: Math.sin(angle), far: 0.6 + 0.7 * Math.random(), late: Math.random() - 0.5,
+          spring: 0.05 + 0.07 * Math.random(), phase: angle, offsetX: 0, offsetY: 0, speedX: 0, speedY: 0, fresh: false,
+        });
+      }
+    return dots;
+  }
+
+  function redraw() {
+    if (!ratio) return;
+    cards = boards.map((board) => drawCard(board, ratio, redraw).data);
+    for (const board of boards) if (!swarms.has(board.id)) swarms.set(board.id, makeDots());
+    wake();
+  }
+
+  /** Sizes the buffers for the screen and puts the canvas on whole device pixels over the capsule. */
+  function place() {
+    const next = Math.min(3, devicePixelRatio || 1);
+    if (next !== ratio) {
+      ratio = next;
+      pixelsWide = Math.round(width * ratio);
+      pixelsHigh = Math.round(height * ratio);
+      cardPixelsWide = Math.round(cardWidth * ratio);
+      cardPixelsHigh = Math.round(cardHeight * ratio);
+      cell = Math.max(2, Math.round(4 * ratio));
+      fullRadius = cell + 0.6;
+      leastRadius = 1.45 * ratio;
+      bandTop = Math.max(0, Math.round((centreY - cardHeight / 2 - 24) * ratio));
+      bandBottom = Math.min(pixelsHigh, Math.round((centreY + cardHeight / 2 + 60) * ratio));
+      canvas.width = layer.width = pixelsWide;
+      canvas.height = layer.height = pixelsHigh;
+      canvas.style.width = pixelsWide / ratio + 'px';
+      canvas.style.height = pixelsHigh / ratio + 'px';
+      output = context.createImageData(pixelsWide, pixelsHigh);
+      covered = new Float32Array(pixelsWide * pixelsHigh);
+      frame = new Float32Array(pixelsWide * pixelsHigh * 4);
+      shown = new Float32Array(pixelsWide * pixelsHigh * 4);
+      sums = new Float32Array((pixelsWide + 2 * blurPad + 2) * 4);
+      swarms.clear();
+      redraw();
+    }
+    const glass = capsule();
+    const parent = glass?.offsetParent;
+    if (!glass || !parent) return;
+    // Offsets, not the rectangle: the capsule may be in the middle of its appearing animation.
+    const box = parent.getBoundingClientRect();
+    const snap = (value: number) => Math.round(value * ratio) / ratio;
+    left = snap(box.left + box.width / 2 - centreX);
+    top = snap(box.top + glass.offsetTop + underCapsule - height);
+    canvas.style.left = left + 'px';
+    canvas.style.top = top + 'px';
+  }
+
+  /** The capsule is glass: nothing of the strip may be seen through it. */
+  function cutCapsule() {
+    const box = capsule()?.getBoundingClientRect();
+    if (!box?.width) return;
+    context.save();
+    context.globalCompositeOperation = 'destination-out';
+    context.fillStyle = '#000';
+    context.beginPath();
+    context.roundRect((box.left - left) * ratio, (box.top - top) * ratio, box.width * ratio, box.height * ratio,
+      box.height / 2 * ratio);
+    context.fill();
+    context.restore();
+  }
+
+  /** Draws the dots of every card in reach into `frame`. True while any of them is still moving. */
+  function paint(wave: number, now: number, step: number, still: boolean) {
+    // Locals in the pixel loops: the engine reads them much faster than the variables around.
+    const to = frame, taken = covered;
+    const wide = pixelsWide, high = pixelsHigh, cardWide = cardPixelsWide, cardHigh = cardPixelsHigh;
+    let moving = false;
+    taken.fill(0);
+    // The whole part of the shift is drawn pixel for pixel; the fraction and the blur are added at the end.
+    const shift = Math.floor((centreX - cardWidth / 2 - position * pitch) * ratio + 0.002);
+    const cardTop = Math.round((centreY - cardHeight / 2) * ratio);
+    const inward = Math.ceil(2 * ratio);
+    const half = cell >> 1;
+    for (let n = 0; n < cards.length; n++) {
+      const picture = cards[n];
+      const cardLeft = shift + Math.round(n * pitch * ratio);
+      if (cardLeft < -cardWide || cardLeft > wide) continue;
+      for (const dot of swarms.get(boards[n].id)!) {
+        const atX = (cardLeft + dot.x) / ratio;
+        const atY = (cardTop + dot.y) / ratio;
+        const fromX = (atX - centreX) * (1 - slant);
+        const fromY = origin - atY;
+        const home = Math.hypot(fromX, fromY);
+        const passed = wave - home;
+        if (passed <= -ahead) {
+          dot.fresh = true;
+          continue;
+        }
+        // `aim` is where the dot flies (past its place), `ride` how much the front still carries it.
+        const aim = home + overshoot * Math.exp(-passed * passed / 1800);
+        const crest = 0.01 + crestWidth * dot.far * Math.min(1, wave / 45);
+        const behind = aim - wave;
+        const ride = behind > 0 ? 1 - Math.exp(-behind / crest) : 0;
+        const push = behind > 0 ? wave + crest * ride - home : aim - home;
+
+        const side = clamp(sideOf(atX) * (1 + loose * 0.6) + loose);
+        let t = smooth(0.06, 1, side);
+        t = clamp(t + dot.late * 0.55 * t * (1 - t));
+        // A dot that lets go leaves its place on the card, and the pull brings it back.
+        const go = t <= letGo ? 0 : (t - letGo) / (1 - letGo);
+        let targetX = 0;
+        let targetY = 0;
+        if (go) {
+          const away = go * go * (3 - 2 * go) * dot.far * ratio;
+          targetX = Math.round(away * (9 * clamp((atX - centreX) / 80, -1, 1) + 5 * dot.leanX));
+          targetY = Math.round(away * 5 * dot.leanY);
+        }
+        if (t >= 1 || dot.fresh || still) {
+          dot.offsetX = targetX;
+          dot.offsetY = targetY;
+          dot.speedX = dot.speedY = 0;
+          dot.fresh = false;
+          if (t >= 1) continue;
+        }
+        if (!still && (go || dot.offsetX || dot.offsetY)) {
+          const drag = 0.74 ** step;
+          dot.speedX = (dot.speedX + (targetX - dot.offsetX) * dot.spring * step + speed * ratio * 0.05 * go * dot.far) * drag;
+          dot.speedY = (dot.speedY + (targetY - dot.offsetY) * dot.spring * step) * drag;
+          dot.offsetX += dot.speedX * step;
+          dot.offsetY += dot.speedY * step;
+          if (Math.abs(dot.offsetX - targetX) + Math.abs(dot.offsetY - targetY) + Math.abs(dot.speedX) + Math.abs(dot.speedY) < 0.12) {
+            dot.offsetX = targetX;
+            dot.offsetY = targetY;
+            dot.speedX = dot.speedY = 0;
+          } else moving = true;
+        }
+        // A dot at home with its neighbours closed up: copy its cell, which is three times cheaper than a circle.
+        if (t <= 0 && passed > 0 && Math.abs(push) < 0.45 && !dot.offsetX && !dot.offsetY) {
+          const fromColumn = Math.max(0, dot.x - half, -cardLeft);
+          const toColumn = Math.min(cardWide, dot.x - half + cell * 2, wide - cardLeft);
+          const fromRow = Math.max(0, dot.y - half);
+          const toRow = Math.min(cardHigh, dot.y - half + cell);
+          for (let v = fromRow; v < toRow; v++)
+            for (let u = fromColumn, s = (v * cardWide + u) * 4, i = (v + cardTop) * wide + cardLeft + u; u < toColumn; u++, s += 4, i++) {
+              const alpha = picture[s + 3];
+              if (!alpha || taken[i] >= 50) continue;
+              taken[i] = 50;
+              const h = alpha / 255;
+              const k = i * 4;
+              to[k] = picture[s] * h;
+              to[k + 1] = picture[s + 1] * h;
+              to[k + 2] = picture[s + 2] * h;
+              to[k + 3] = alpha;
+            }
+          continue;
+        }
+        const breath = still ? 0 : 0.07 * go * Math.sin(now / 700 + dot.phase);
+        let radius = fullRadius * (1 - t) ** 0.85 * (1 - 0.3 * go) * swell(passed) * (1 + breath);
+        // An outer dot does not vanish at once: all of it grows fainter while its edge stays sharp.
+        const see = smooth(0.45, 2, radius / ratio);
+        if (see < 0.02) continue;
+        if (radius < leastRadius) radius = leastRadius;
+        // Its piece of the picture moves with the dot, pixel for pixel. The nearer the middle, the more firmly
+        // it holds its own place, so the card there is always whole.
+        const loosened = smooth(0, 0.45, go);
+        const pictureX = cardLeft + Math.round(dot.offsetX * loosened + (push * fromX / home + 7 * dot.leanX * ride) * ratio);
+        const pictureY = cardTop + Math.round(dot.offsetY * loosened + (4 * dot.leanY * ride - push * fromY / home) * ratio);
+        const x = pictureX + dot.x;
+        const y = pictureY + dot.y;
+        const beyond = Math.max(smooth(0.05, 0.4, go), smooth(0, 0.3, ride));
+        const outer = radius + 0.5 / dotEdge;
+        const squared = radius * radius;
+        const sharp = dotEdge / 2 / radius;
+        const x0 = Math.max(0, Math.ceil(x - outer));
+        const x1 = Math.min(wide - 1, Math.floor(x + outer));
+        const y0 = Math.max(0, Math.ceil(y - outer));
+        const y1 = Math.min(high - 1, Math.floor(y + outer));
+        for (let q = y0; q <= y1; q++)
+          for (let p = x0; p <= x1; p++) {
+            const c = (squared - (p - x) * (p - x) - (q - y) * (q - y)) * sharp + 0.5;
+            const i = q * wide + p;
+            if (c <= 0 || c * see <= taken[i]) continue;
+            // A dot on the very edge of the card stays round: what is past the edge it takes from the next pixel.
+            let u = p - pictureX;
+            let v = q - pictureY;
+            let a = 1;
+            if (u < 0 || v < 0 || u >= cardWide || v >= cardHigh) {
+              a = beyond;
+              u = u < 0 ? inward : u >= cardWide ? cardWide - 1 - inward : u;
+              v = v < 0 ? inward : v >= cardHigh ? cardHigh - 1 - inward : v;
+            }
+            if (!a) continue;
+            const s = (v * cardWide + u) * 4;
+            const k = i * 4;
+            a *= picture[s + 3];
+            if (!a) continue;
+            taken[i] = c * see;
+            const z = a * see * (c < 1 ? c : 1);
+            const h = z / 255;
+            to[k] = picture[s] * h;
+            to[k + 1] = picture[s + 1] * h;
+            to[k + 2] = picture[s + 2] * h;
+            to[k + 3] = z;
+          }
+      }
+    }
+    return moving;
+  }
+
+  /**
+   * Motion blur. `length` is how far the strip moved in the frame, smeared along the movement. `mix` blends the new
+   * frame into the previous one, so the last alignment does not jump by a pixel. At rest the picture is sharp.
+   */
+  function blur(part: number, length: number, mix: number) {
+    const target = output.data;
+    const from = frame, kept = shown, total = sums, wide = pixelsWide;
+    if (part || length > 0.05) {
+      const over = 1 / (1 + length);
+      const offset = part + length / 2;
+      const row = wide * 4;
+      // Each pixel is the sum from `x - offset` over `1 + length` pixels. Both ends lie the same whole number of
+      // pixels and the same fraction away for every x, so those are found once.
+      const first = Math.floor(-offset), last = Math.floor(1 + length - offset);
+      const fa = -offset - first, ga = 1 - fa;
+      const fz = 1 + length - offset - last, gz = 1 - fz;
+      for (let y = bandTop; y < bandBottom; y++) {
+        const o = y * row;
+        let r = 0, g = 0, b = 0, a = 0, low = -1, high = 0;
+        for (let x = 0, k = blurPad * 4; x < wide; x++, k += 4) {
+          const alpha = from[o + x * 4 + 3];
+          if (alpha) {
+            r += from[o + x * 4];
+            g += from[o + x * 4 + 1];
+            b += from[o + x * 4 + 2];
+            a += alpha;
+            if (low < 0) low = x;
+            high = x;
+          }
+          total[k + 4] = r;
+          total[k + 5] = g;
+          total[k + 6] = b;
+          total[k + 7] = a;
+        }
+        if (low < 0) continue;
+        low = Math.max(0, low - Math.ceil(length) - 1);
+        high = Math.min(wide - 1, high + Math.ceil(length) + 2);
+        // Past the row the sum stays what it is. Before the row it is zero, and that part is never written.
+        for (let k = (blurPad + wide + 1) * 4, end = k + blurPad * 4; k < end; k += 4) {
+          total[k] = r;
+          total[k + 1] = g;
+          total[k + 2] = b;
+          total[k + 3] = a;
+        }
+        for (let x = low, e = o + low * 4, p = (blurPad + low + first) * 4, q = (blurPad + low + last) * 4; x <= high; x++, e += 4, p += 4, q += 4) {
+          from[e] = (total[q] * gz + total[q + 4] * fz - total[p] * ga - total[p + 4] * fa) * over;
+          from[e + 1] = (total[q + 1] * gz + total[q + 5] * fz - total[p + 1] * ga - total[p + 5] * fa) * over;
+          from[e + 2] = (total[q + 2] * gz + total[q + 6] * fz - total[p + 2] * ga - total[p + 6] * fa) * over;
+          from[e + 3] = (total[q + 3] * gz + total[q + 7] * fz - total[p + 3] * ga - total[p + 7] * fa) * over;
+        }
+      }
+    }
+    for (let k = bandTop * wide * 4, end = bandBottom * wide * 4; k < end; k += 4) {
+      const next = from[k + 3];
+      const old = kept[k + 3];
+      if (next < 0.4 && old < 0.4) {
+        if (old) kept[k] = kept[k + 1] = kept[k + 2] = kept[k + 3] = target[k + 3] = 0;
+        continue;
+      }
+      const alpha = kept[k + 3] = old + (next - old) * mix;
+      const full = 255 / alpha;
+      target[k] = (kept[k] += (from[k] - kept[k]) * mix) * full;
+      target[k + 1] = (kept[k + 1] += (from[k + 1] - kept[k + 1]) * mix) * full;
+      target[k + 2] = (kept[k + 2] += (from[k + 2] - kept[k + 2]) * mix) * full;
+      target[k + 3] = alpha;
+    }
+  }
+
+  /**
+   * Motion blur of the wave: the finished frame is laid over itself a few times, stretched away from the capsule by
+   * as much as the wave ran in the frame. Only where the crest rolls: a card behind it already stands and stays sharp.
+   */
+  function smear(wave: number, gone: number) {
+    layerContext.putImageData(output, 0, 0);
+    context.clearRect(0, 0, pixelsWide, pixelsHigh);
+    context.drawImage(layer, 0, 0);
+    const copies = Math.min(8, 3 + Math.ceil(gone / 2.5));
+    const x = centreX * ratio;
+    const y = origin * ratio;
+    for (const [back, part] of [[70, 0.25], [48, 0.5], [26, 0.75], [6, 1]]) {
+      const inner = Math.max(0, wave - back);
+      context.save();
+      context.beginPath();
+      context.rect(0, 0, pixelsWide, pixelsHigh);
+      context.ellipse(x, y, inner / (1 - slant) * ratio, inner * ratio, 0, 0, 7);
+      context.clip('evenodd');
+      context.clearRect(0, 0, pixelsWide, pixelsHigh);
+      context.globalCompositeOperation = 'lighter';
+      context.globalAlpha = 1 / copies;
+      for (let i = 0; i < copies; i++) {
+        const scale = 1 - Math.min(gone, 15) * 0.7 * part / Math.max(40, wave) * (i / (copies - 1) - 0.5);
+        context.setTransform(scale, 0, 0, scale, x * (1 - scale), y * (1 - scale));
+        context.drawImage(layer, 0, 0);
+      }
+      context.restore();
+    }
+  }
+
+  function draw(now: number, step: number, still: boolean) {
+    if (waveTime <= delay) {
+      shown.fill(0);
+      output.data.fill(0);
+      context.clearRect(0, 0, pixelsWide, pixelsHigh);
+      drawnTime = waveTime;
+      return false;
+    }
+    const soft = !still && motionBlurOn();
+    const wave = front(waveTime);
+    const gone = Math.abs(wave - front(drawnTime));
+    const rolling = soft && gone > 0.6 && wave < 330;
+    drawnTime = waveTime;
+    frame.fill(0);
+    const moving = paint(wave, now, step, still);
+    const exact = (centreX - cardWidth / 2 - position * pitch) * ratio;
+    const part = exact - Math.floor(exact + 0.002);
+    const length = soft ? Math.min(20 * ratio, Math.max(0, Math.abs(speed) * ratio * 0.65 - 0.1)) : 0;
+    const blend = soft ? 1 - (0.76 - 0.64 * Math.min(1, Math.max(Math.abs(speed) / 5, rolling ? gone / 11 : 0))) ** step : 1;
+    blur(part < 0.004 ? 0 : part, length, blend);
+    if (rolling) smear(wave, gone);
+    else context.putImageData(output, 0, 0);
+    cutCapsule();
+    return moving;
+  }
+
+  function tick(now: number) {
+    request = 0;
+    const elapsed = clamp(now - (previous || now - 16), 1, 40);
+    const step = elapsed / 16.7;
+    previous = now;
+    const still = stillMotion();
+    const before = position;
+    position = still ? goal : position + (goal - position) * (1 - 0.885 ** step);
+    if (Math.abs(goal - position) < 0.0008) position = goal;
+    loose += ((still ? 0 : Math.min(0.2, Math.abs(position - before) / step * 4)) - loose) * (1 - 0.9 ** step);
+    const waveBefore = waveTime;
+    // Back under the capsule faster than out of it, and fastest where there is nothing left to see.
+    if (closing) waveTime = still ? 0 : Math.max(0, waveTime - elapsed * (front(waveTime) > 270 ? 9 : 2.4));
+    else waveTime = still ? duration : Math.min(duration, waveTime + elapsed);
+    speed = still ? 0 : speed + ((position - before) * pitch - speed) * 0.5;
+    const springs = draw(now, Math.min(step, 2), still);
+    if (closing && !under && waveTime <= delay + 60) {
+      under = true;
+      onUnder();
+    }
+    if (closing && !waveTime) return stop();
+    if (springs || position !== goal || waveTime !== waveBefore || loose > 0.002 || Math.abs(speed) > 0.05) stirred = now;
+    if (now - stirred < idleTime) request = requestAnimationFrame(tick);
+    else previous = 0;
+  }
+
+  function wake() {
+    stirred = performance.now();
+    if (visible && !request) request = requestAnimationFrame(tick);
+  }
+
+  function stop() {
+    cancelAnimationFrame(request);
+    request = 0;
+    previous = 0;
+    visible = false;
+    canvas.hidden = true;
+  }
+
+  /** Moves to a card; with `rest` it ends on that one, otherwise on the nearest, once nothing else asks. */
+  function glide(to: number, rest?: number) {
+    goal = clamp(to, 0, Math.max(0, boards.length - 1));
+    clearTimeout(settleTimer);
+    settleTimer = window.setTimeout(() => {
+      goal = rest ?? Math.round(goal);
+      wake();
+    }, restTime);
+    wake();
+  }
+
+  function leave() {
+    stoppedAt = null;
+    chasing = false;
+    clearTimeout(restTimer);
+  }
+
+  const resized = () => {
+    if (!visible) return;
+    place();
+    wake();
+  };
+  addEventListener('resize', resized);
+  const theme = new MutationObserver(redraw);
+  theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  canvas.hidden = true;
+
+  return {
+    setBoards(next: Sketch[]) {
+      const key = JSON.stringify(next);
+      if (key === boardsKey) return;
+      boardsKey = key;
+      boards = next;
+      goal = clamp(goal, 0, Math.max(0, boards.length - 1));
+      redraw();
+    },
+    /** Flows out with the card `at` in the middle; midway back it turns around where it is. */
+    show(at: number) {
+      if (!visible) position = goal = at;
+      else goal = at;
+      closing = false;
+      under = false;
+      visible = true;
+      canvas.hidden = false;
+      place();
+      wake();
+    },
+    /** False when there was nothing on screen to take back. */
+    hide() {
+      leave();
+      clearTimeout(settleTimer);
+      if (!visible) return false;
+      closing = true;
+      wake();
+      return true;
+    },
+    /** `at` may lie between two cards, while the boards are being scrolled. */
+    place(at: number) {
+      leave();
+      clearTimeout(settleTimer);
+      goal = clamp(at, 0, Math.max(0, boards.length - 1));
+      wake();
+    },
+    /**
+     * The pointer over the names. The strip stays on the board under it and follows it only after it has travelled a
+     * good part of a step; when it stops, the strip settles on the board under it.
+     */
+    follow(x: number, names: DOMRect[]) {
+      if (!names.length || closing) return;
+      const middle = (box: DOMRect) => box.left + box.width / 2;
+      const distance = (box: DOMRect) => Math.max(box.left - x, x - box.right, 0);
+      const hovered = names.reduce((best, box, i) => distance(box) < distance(names[best]) ? i : best, 0);
+      if (stoppedAt === null) {
+        stoppedAt = x;
+        chasing = false;
+        glide(hovered, hovered);
+      }
+      const step = (middle(names[names.length - 1]) - middle(names[0])) / Math.max(1, names.length - 1);
+      if (Math.abs(x - stoppedAt) >= chaseAfter * step) chasing = true;
+      if (chasing) {
+        // Where the pointer is between two names, eased so that it lingers on each.
+        let between = x <= middle(names[0]) ? 0 : names.length - 1;
+        for (let i = 1; i < names.length && x > middle(names[0]); i++)
+          if (x < middle(names[i])) {
+            const part = (x - middle(names[i - 1])) / (middle(names[i]) - middle(names[i - 1]));
+            between = i - 1 + part * part * (3 - 2 * part);
+            break;
+          }
+        glide(between, hovered);
+      }
+      clearTimeout(restTimer);
+      restTimer = window.setTimeout(() => {
+        stoppedAt = x;
+        chasing = false;
+        glide(hovered, hovered);
+      }, restTime);
+    },
+    leave,
+    /** The card under a point of the screen. */
+    boardAt(clientX: number) {
+      const at = Math.round(position + (clientX - left - centreX) / pitch);
+      return at >= 0 && at < boards.length ? at : undefined;
+    },
+    destroy() {
+      stop();
+      clearTimeout(settleTimer);
+      clearTimeout(restTimer);
+      removeEventListener('resize', resized);
+      theme.disconnect();
+    },
+  };
+}

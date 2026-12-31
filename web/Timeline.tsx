@@ -35,6 +35,7 @@ import { openBefore } from '../shared/ties';
 import { TieOf, tieView } from './tieView';
 import { dateLabel } from './dateLabel';
 import { useLang, useT } from './i18n';
+import { blurStacks } from './motionTrail';
 
 // The height of a lane, and how far each next card of a folded stack sticks out. The CSS gets both.
 const LANE = 65;
@@ -712,6 +713,7 @@ export function Timeline({
             width: 1440 * SCALE, height: 49 + count * LANE,
             '--lane-step': LANE + 'px', '--layer-step': LAYER + 'px',
           } as CSSProperties}
+          ref={blurStacks}
         >
           {!compact && <EventClipDefs />}
           {HOURS.map((hour) => (

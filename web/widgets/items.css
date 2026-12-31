@@ -500,7 +500,7 @@ li.item-ghost.item-row {
   backdrop-filter: blur(18px) saturate(160%);
   font-size: 13px;
   white-space: nowrap;
-  animation: item-rise var(--motion-panel) var(--motion-ease) both;
+  animation: item-rise var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
 }
 .item-undo button {
   display: flex;
@@ -526,7 +526,7 @@ li.item-ghost.item-row {
 /* The large view */
 .item-view {
   width: 420px;
-  animation: item-rise var(--motion-panel) var(--motion-ease) both;
+  animation: item-rise var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
 }
 .item-view:focus-visible { outline: none; }
 .item-view[data-picture] {

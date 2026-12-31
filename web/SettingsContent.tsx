@@ -1,6 +1,7 @@
 // What the settings popover holds: Obsidian pairing, notifications, widgets and the account.
-import { Bell, CircleUser, FileText, Images, LayoutGrid, LogOut, Plus } from 'lucide-react';
+import { Bell, CircleUser, FileText, Images, LayoutGrid, LogOut, Plus, Wind } from 'lucide-react';
 import { useT } from './i18n';
+import { setMotionBlur, useMotionBlur } from './motionBlur';
 import { PrivateText } from './PrivateText';
 import { api } from './model';
 import type { Board, Session } from './model';
@@ -33,6 +34,7 @@ export function SettingsContent({
   onError: (error: unknown) => void;
 }) {
   const t = useT();
+  const motionBlur = useMotionBlur();
   return (
     <>
       <div className="integration">
@@ -115,6 +117,23 @@ export function SettingsContent({
           </button>
         </div>
       </div>}
+      <div className="integration">
+        <span className="tile-icon mint">
+          <Wind size={17} />
+        </span>
+        <div>
+          <strong>{t('settings.motionBlur')}</strong>
+          <p>{t('settings.motionBlurFor')}</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          className="switch"
+          aria-checked={motionBlur}
+          aria-label={t('settings.motionBlur')}
+          onClick={() => setMotionBlur(!motionBlur)}
+        />
+      </div>
       <div className="integration">
         <span className="tile-icon blue">
           <CircleUser size={17} />

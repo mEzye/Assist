@@ -44,7 +44,7 @@
   align-items: center;
   gap: 6px;
   padding: 0 var(--widget-inset, 18px);
-  animation: selection-bar-in var(--motion-quick) var(--motion-ease) both;
+  animation: selection-bar-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
 }
 @keyframes selection-bar-in {
   from { opacity: 0; }

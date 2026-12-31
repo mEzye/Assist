@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { flushSync } from 'react-dom';
 import { api } from '../model';
+import { trailViewTransition } from '../motionTrail';
 import type { Board, Workspace } from '../model';
 
 export type BoardLayout = NonNullable<Board['layout']>;
@@ -63,6 +64,7 @@ export function useBoardLayout({ board, dialogOpen, setWorkspace, clearPreview, 
     ) {
       const transition = document.startViewTransition(update);
       void transition.ready.catch(() => {});
+      trailViewTransition(transition);
       applied = transition.updateCallbackDone;
     } else {
       update();

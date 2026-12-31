@@ -18,12 +18,31 @@
   --motion-quick: 140ms;
   --motion-panel: 190ms;
   --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* The blur of things that move; every such blur is this or a share of it. */
+  --motion-blur: 3px;
   --transition-colors: background var(--motion-quick) var(--motion-ease), color var(--motion-quick) var(--motion-ease);
   --glass-ring: inset 0 1px 0 var(--glass-highlight), 0 0 0 1px var(--glass-outline);
   view-transition-name: none;
 }
 * {
   box-sizing: border-box;
+}
+:root[data-motion-blur='off'] {
+  --motion-blur: 0px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-blur: 0px;
+  }
+}
+/* Motion blur: a second animation beside the movement, without a fill mode, so that no filter stays on a
+   thing at rest. It is strongest where the easing is fastest and gone before the end. */
+@keyframes motion-blur-in {
+  0%, 15% { filter: blur(var(--motion-blur)); }
+  70%, 100% { filter: blur(0); }
+}
+@keyframes motion-blur-out {
+  60%, 100% { filter: blur(var(--motion-blur)); }
 }
 body {
   margin: 0;
@@ -555,12 +574,12 @@ h1 {
 ::view-transition-new(assist-timeline):only-child,
 ::view-transition-new(assist-notes):only-child {
   --enter-x: -18px;
-  animation: surface-in var(--motion-panel) var(--motion-ease) both;
+  animation: surface-in var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
 }
 ::view-transition-old(assist-timeline):only-child,
 ::view-transition-old(assist-notes):only-child {
   transform-origin: left center;
-  animation: widget-out var(--motion-quick) ease-in both;
+  animation: widget-out var(--motion-quick) ease-in both, motion-blur-out var(--motion-quick) linear;
 }
 @keyframes widget-out {
   to {
@@ -1104,7 +1123,8 @@ h1 {
   border-radius: 999px;
   overscroll-behavior: contain;
   transform-origin: bottom center;
-  animation: board-options-in var(--motion-panel) var(--motion-ease) both;
+  /* No forwards fill: it would stop the fade of the closing capsule. */
+  animation: board-options-in var(--motion-panel) var(--motion-ease) backwards;
 }
 @keyframes board-options-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
@@ -1293,7 +1313,7 @@ h1 {
   pointer-events: none;
   border-radius: var(--radius);
   --enter-x: -8px;
-  animation: surface-in var(--motion-quick) var(--motion-ease) both;
+  animation: surface-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
 }
 .widget-preview .panel {
   background: none;
@@ -1314,7 +1334,7 @@ h1 {
   overflow: auto;
   border-radius: 16px;
   box-shadow: var(--glass-ring), 0 24px 48px -16px var(--glass-shadow);
-  animation: widget-menu-in var(--motion-quick) var(--motion-ease) both;
+  animation: widget-menu-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
 }
 .widget-context-menu button {
   display: flex;
@@ -1391,13 +1411,13 @@ h1 {
   width: min(485px, calc(100vw - 32px));
   border-radius: 24px;
   overscroll-behavior: contain;
-  animation: popover-in var(--motion-panel) var(--motion-ease) both;
+  animation: popover-in var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
 }
 .popover:focus-visible {
   outline: none;
 }
 .popover[data-closing] {
-  animation: popover-out var(--motion-quick) var(--motion-ease) both;
+  animation: popover-out var(--motion-quick) var(--motion-ease) both, motion-blur-out var(--motion-quick) linear;
 }
 @keyframes popover-in {
   from { opacity: 0; transform: scale(0.96); }
@@ -1608,7 +1628,7 @@ textarea {
   min-height: 0;
   overflow: hidden;
   background: var(--grid);
-  animation: note-unfold 235ms cubic-bezier(0.22, 0.8, 0.25, 1) backwards;
+  animation: note-unfold 235ms cubic-bezier(0.22, 0.8, 0.25, 1) backwards, note-blur-in 235ms linear;
 }
 @keyframes note-unfold {
   from {
@@ -1638,12 +1658,19 @@ textarea {
 }
 :root[data-note-transition='close']::view-transition-old(assist-note) {
   z-index: 1;
-  animation: note-fold 185ms cubic-bezier(0.45, 0.03, 0.6, 1) both;
+  animation: note-fold 185ms cubic-bezier(0.45, 0.03, 0.6, 1) both, note-blur-out 185ms linear;
 }
 :root[data-note-transition='close']::view-transition-new(assist-note) {
-  animation: note-list-arrive 185ms var(--motion-ease) both;
+  animation: note-list-arrive 185ms var(--motion-ease) both, note-blur-in 185ms linear;
 }
 
+@keyframes note-blur-in {
+  0%, 15% { filter: blur(calc(var(--motion-blur) * 0.7)); }
+  65%, 100% { filter: blur(0); }
+}
+@keyframes note-blur-out {
+  60%, 100% { filter: blur(calc(var(--motion-blur) * 0.7)); }
+}
 @keyframes note-fold {
   from { clip-path: inset(0 round 0); }
   72% { opacity: 1; }
@@ -1769,7 +1796,7 @@ textarea {
   padding: 6px var(--widget-inset);
   border-bottom: 1px solid var(--line);
   --enter-y: 4px;
-  animation: surface-in var(--motion-quick) var(--motion-ease) both;
+  animation: surface-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
   font-size: 13px;
 }
 .note-inserts select {
@@ -1789,7 +1816,7 @@ textarea {
   color: var(--danger);
   font-size: 13px;
   --enter-y: 4px;
-  animation: surface-in var(--motion-quick) var(--motion-ease) both;
+  animation: surface-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
 }
 .note-conflict .button {
   margin-top: 6px;
@@ -1810,7 +1837,7 @@ textarea {
   padding-block: 12px 20px;
   cursor: auto;
   --enter-y: 5px;
-  animation: surface-in var(--motion-panel) var(--motion-ease) both;
+  animation: surface-in var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
 }
 .markdown {
   font-size: 14px;

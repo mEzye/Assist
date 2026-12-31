@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom';
+import { motionBlurOn } from './motionBlur';
 
 export type BoardDirection = 'next' | 'previous';
 type BoardSurface = HTMLElement & {
@@ -32,7 +33,7 @@ function startTransition(surface: BoardSurface | null, direction: BoardDirection
   ) return;
 
   root.dataset.boardTransition = direction;
-  root.style.setProperty('--board-blur', `${9 + Math.random() * 2}px`);
+  root.style.setProperty('--board-blur', motionBlurOn() ? `${9 + Math.random() * 2}px` : '0px');
   const transition = surface.startViewTransition(() => {
     if (activeTransition !== transition) return;
     // Plate and grain exist only in the new capture, so the live page never shows them.

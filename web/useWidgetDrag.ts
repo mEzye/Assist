@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { PointerEvent } from 'react';
+import { trail } from './motionTrail';
 import { canSplitSideBySide } from './tiles';
 import type { MinimumOf, TileEdge, WidgetId } from './tiles';
 
@@ -23,6 +24,8 @@ type Drag = {
   x: number;
   y: number;
   moved: boolean;
+  /** Ends the blur of the dragged widget. */
+  stopTrail?: () => void;
   samples: Point[];
 };
 
@@ -69,6 +72,7 @@ function dropEdge(bounds: DOMRect, x: number, y: number, sides: boolean): TileEd
 
 function clearDrag(drag: Drag, returnToSlot = false) {
   if (!drag.moved) return;
+  drag.stopTrail?.();
   const animateReturn = returnToSlot && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const offset = animateReturn ? getComputedStyle(drag.panel).translate : 'none';
   drag.panel.style.removeProperty('--drag-x');
@@ -80,6 +84,7 @@ function clearDrag(drag: Drag, returnToSlot = false) {
       duration: 160,
       easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
     });
+  if (animateReturn) trail(drag.panel);
 }
 
 export function useWidgetDrag(
@@ -173,6 +178,7 @@ export function useWidgetDrag(
         if (Math.hypot(event.clientX - active.x, event.clientY - active.y) < 7) return;
         active.moved = true;
         active.panel.dataset.dragging = '';
+        active.stopTrail = trail(active.panel, () => 'dragging' in active.panel.dataset);
       }
       locate(active, event);
     },
@@ -191,6 +197,7 @@ export function useWidgetDrag(
         return;
       }
       lastTap.current = null;
+      active.stopTrail?.();
       const slot = locate(active, event);
       const drop = isLeftThrow(active.samples, release) ? 'dock' : slot;
       if (!drop) {
