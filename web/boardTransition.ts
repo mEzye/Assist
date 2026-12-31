@@ -167,11 +167,13 @@ function startTransition(surface: HTMLElement | null, target: BoardTarget, updat
   return active = transition;
 }
 
-/** Runs from the first frame the browser has ready, so a slow start does not eat the beginning of the movement. */
+/** The first frame puts the layers in place, which is slow on a phone: the movement does not jump over that time. */
 function play(transition: Transition) {
   let start = 0;
+  let frames = 0;
   const frame = (now: number) => {
     start ||= now;
+    if (++frames === 2) start = Math.max(start, now - 17);
     const time = now - start;
     transition.show(time);
     if (time < comeTime) playing = requestAnimationFrame(frame);

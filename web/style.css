@@ -369,9 +369,7 @@ h1 {
   background: linear-gradient(var(--canvas) 0 0) 0 var(--work-top) / 100% calc(100% - var(--work-top)) no-repeat;
 }
 /* Always a layer of its own, so that it can move without being drawn again. */
-@media (hover: hover) and (pointer: fine) {
-  .workspace { will-change: transform, opacity; }
-}
+.workspace { will-change: transform, opacity; }
 .workspace[data-board] {
   position: relative;
   z-index: 4;
@@ -439,7 +437,8 @@ h1 {
 :root[data-board-transition='previous'] .board-pane[data-pane='grain-out'] { z-index: 5; }
 :root[data-board-transition='previous'] .board-pane[data-pane='plate-out'] { z-index: 6; }
 :root[data-board-transition] .workspace-controls { z-index: 8; }
-:root[data-board-transition] .board-trigger > span {
+/* Not only during a switch: a condition here would restyle every `span` of every board at its start. */
+.board-trigger > span {
   transform-origin: left center;
 }
 .board-trigger > span[data-board-copy] {

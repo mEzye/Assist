@@ -47,6 +47,12 @@ export function copyScroll(from: Element, to: Element) {
   for (const [element, left, top] of scrolled) element.scrollTo({ left, top, behavior: 'instant' });
 }
 
+/** A board in a column opens at its top, see `useColumnScroll`. */
+function scrollLike(live: HTMLElement, picture: HTMLElement) {
+  copyScroll(live, picture);
+  if (live.hasAttribute('data-column')) picture.scrollTop = 0;
+}
+
 const paneKinds = ['grain-out', 'plate-out', 'grain-in', 'plate-in', 'blur'] as const;
 let panes: Record<(typeof paneKinds)[number], HTMLElement> | undefined;
 
@@ -96,13 +102,13 @@ export function useBoardPictures({ surface, boardId, boardIds, plain, describe }
     const known = pictures.current.get(id);
     if (known?.markup === markup) {
       known.shows = shows;
-      return copyScroll(live, known.element);
+      return scrollLike(live, known.element);
     }
     drop(id);
     const element = stillCopy(live);
     pictures.current.set(id, { element, shows, markup });
     surface.current!.append(element);
-    copyScroll(live, element);
+    scrollLike(live, element);
     // The one taken longest ago goes first.
     for (const old of [...pictures.current.keys()].slice(0, -most)) drop(old);
   }
@@ -110,8 +116,7 @@ export function useBoardPictures({ surface, boardId, boardIds, plain, describe }
   // The open board, each time it has changed and is calm again.
   useEffect(() => {
     const live = surface.current && liveBoard(surface.current);
-    // Pictures are for a computer: a phone shows its boards in a column and has less memory.
-    if (!live || !boardId || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    if (!live || !boardId) return;
     layPanes(surface.current!);
     let timer = 0;
     let cancel = () => {};
@@ -156,7 +161,6 @@ export function useBoardPictures({ surface, boardId, boardIds, plain, describe }
     },
     /** Behind the loading screen: shows the other boards one after another and takes a picture of each. */
     async takeAll(show: (id: string | undefined) => void) {
-      if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
       try {
         const { boardId: open, boardIds: ids } = now.current;
         for (const id of ids.filter((item) => item !== open).slice(0, most - 1)) {
