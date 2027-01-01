@@ -2,6 +2,7 @@
 import type { CSSProperties } from 'react';
 import { ChevronRight, FileText } from 'lucide-react';
 import { HOME_BOARD } from '../../../shared/homeBoard';
+import { withoutMarks } from '../../../shared/plainText';
 import { useT } from '../../i18n';
 import { clockText, dateKey } from '../../model';
 import { noteExcerpt } from '../../notePresentation';
@@ -36,7 +37,7 @@ export default function DayNotesWidget({ widget, tile, compact, onCollapse }: Wi
                 {excerpt && <small>{excerpt}</small>}
                 <span className="day-note-of">
                   <span className="day-note-event">
-                    {event.start === null ? '' : clockText(event.start) + ' '}{event.title}
+                    {event.start === null ? '' : clockText(event.start) + ' '}{withoutMarks(event.title)}
                     {more.length > 0 && ` +${more.length}`}
                   </span>
                   {board && <span className="board-tag" style={{ '--board-color': board.color } as CSSProperties}>{board.title}</span>}
