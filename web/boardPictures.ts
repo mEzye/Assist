@@ -4,7 +4,7 @@ import { startTransition, useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { canHover } from './boardMiniature';
-import { whenIdle } from './idle';
+import { whenIdle, whenQuiet } from './idle';
 
 /** Quiet for this long before a picture of the open board is taken. */
 const calm = 700;
@@ -165,9 +165,9 @@ export function useBoardPictures({ surface, boardId, boardIds, plain, describe, 
     if (!canHover()) return;
     let cancel = () => {};
     const timer = window.setTimeout(() => {
-      cancel = whenIdle(() => {
+      cancel = whenQuiet(() => {
         const { boardId: open, boardIds: ids, describe: shows, plain: ready } = now.current;
-        const idle = !document.hidden && !document.documentElement.dataset.boardTransition;
+        const idle = !document.hidden;
         if (behind) {
           const board = surface.current?.querySelector<HTMLElement>(':scope > [data-behind]');
           if (idle && board) take(behind, board);

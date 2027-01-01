@@ -1,12 +1,12 @@
 // A real picture of a board, the size of a card: its elements and the styles of the page go into an SVG image, and the
 // browser draws them small. The strip above the switcher then shows these pixels as dots.
 import { cardHeight, cardWidth } from './boardStripSize';
-import { whenIdle } from './idle';
+import { whenQuiet } from './idle';
 
 /** The strip is there only for a pointer that can hover. */
 export const canHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-const idle = () => new Promise<void>((resolve) => void whenIdle(resolve));
+export const quiet = () => new Promise<void>((resolve) => void whenQuiet(resolve));
 
 /** From the edge of the card to the widgets: the round corners of the card must not cut theirs. */
 const inset = 8;
@@ -21,7 +21,7 @@ async function thumbOf(image: HTMLImageElement) {
   if (known) return known;
   await image.decode().catch(() => {});
   if (!image.naturalWidth) return '';
-  await idle();
+  await quiet();
   const scale = Math.min(1, thumbSide / Math.max(image.naturalWidth, image.naturalHeight));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));

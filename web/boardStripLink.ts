@@ -1,9 +1,8 @@
 // The page's side of the board strip: finds its place, draws the cards and passes the calls on to the worker.
-import { blankCard, drawMiniature, writeMiniature } from './boardMiniature';
+import { blankCard, drawMiniature, quiet, writeMiniature } from './boardMiniature';
 import type { Miniature } from './boardMiniature';
 import type { StripCall, StripNews } from './boardStrip.worker';
 import { pitch, stripHeight, stripWidth } from './boardStripSize';
-import { whenIdle } from './idle';
 import { motionBlurOn } from './motionBlur';
 
 /** How far the bottom of the canvas reaches below the top of the capsule. */
@@ -48,9 +47,9 @@ export function openBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }: 
 
   const deal = () => ratio && tell({ cards: boards.map((id) => ({ id, pixels: cards.get(id) ?? blankCard(ratio) })) });
 
-  /** One board at a time, each when the browser has nothing else to do. */
+  /** One board at a time, each when nothing moves and the user is not busy. */
   function redraw(ids = boards) {
-    for (const id of ids) queue = queue.then(() => new Promise<void>((done) => void whenIdle(done))).then(async () => {
+    for (const id of ids) queue = queue.then(quiet).then(async () => {
       const miniature = miniatures.get(id);
       const size = ratio;
       if (!miniature || !size) return;
