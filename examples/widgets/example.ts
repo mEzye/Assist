@@ -47,7 +47,7 @@ async function fill() {
   const { boards } = await call('/workspace', undefined, 'GET');
   for (const board of boards) if (board.id !== HOME_BOARD) await call(`/boards/${board.id}`, undefined, 'DELETE');
 
-  const { id: board } = await call('/boards', { title: 'Хобі', color: 'purple' });
+  const { id: board } = await call('/boards', { title: 'Хобі', color: '#8a61e5' });
   const films = await call('/templates', template('films.json'));
   const files = await call('/templates', template('where-files-are.json'));
 

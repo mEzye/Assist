@@ -165,8 +165,7 @@ export function Timeline({
     start: number;
   } | null>(null);
   const isToday = date === dateKey(now);
-  const minutes =
-    now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const minutes = now.getHours() * 60 + now.getMinutes();
   const today = dateKey();
   // Left open past midnight, the timeline of today goes on to the new day.
   const lastToday = useRef(today);
@@ -285,7 +284,11 @@ export function Timeline({
   );
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    // The board is drawn again only when the minute changes.
+    const timer = window.setInterval(() => setNow((old) => {
+      const next = new Date();
+      return Math.floor(next.getTime() / 60_000) === Math.floor(old.getTime() / 60_000) ? old : next;
+    }), 1000);
     return () => clearInterval(timer);
   }, []);
 

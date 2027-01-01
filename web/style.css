@@ -1317,6 +1317,11 @@ h1 {
 .popover:focus-visible {
   outline: none;
 }
+.popover[data-compact] {
+  width: min(318px, calc(100vw - 32px));
+  padding: 10px;
+  border-radius: 18px;
+}
 .popover[data-closing] {
   animation: popover-out var(--motion-quick) var(--motion-ease) both, motion-blur-out var(--motion-quick) linear;
 }

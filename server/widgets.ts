@@ -6,7 +6,7 @@ import {
   type PlacedWidget, type WidgetItem, type WidgetTemplate,
 } from '../shared/widgets.js';
 import { validWeatherSettings } from '../shared/place.js';
-import { db, get, id, list, open, put, remove } from './store.js';
+import { get, id, list, put, remove } from './store.js';
 import { media } from './media.js';
 import { fail } from './messages.js';
 
@@ -37,46 +37,6 @@ async function deleteWidget(userId: string, widgetId: string) {
   for (const item of items) await remove(userId, kindOfItems(widgetId), item.id);
   await remove(userId, 'widgets', widgetId);
   await removeFiles(userId, items.flatMap((item) => filesOf(item.data)));
-}
-
-/** How many entries of a widget are read for the preview of its board: enough for the order to hold. */
-const previewReads = 200;
-const previewEntries = 12;
-const coverCount = 4;
-const textCap = 120;
-
-/**
- * For the preview of the boards: of each widget with entries, the first small pictures and the length of the text of
- * the first entries, never the text.
- */
-async function previewsOf(userId: string) {
-  const covers: Record<string, string[]> = {};
-  const entries: Record<string, number[]> = {};
-  for (const widget of await widgetsOf(userId)) {
-    const template = await templateOf(userId, widget.template);
-    if (!template || template.view.type === 'builtin') continue;
-    const fields = Object.entries(template.fields);
-    const image = fields.find(([, type]) => type === 'image')?.[0];
-    const text = template.view.type === 'code'
-      ? undefined : template.view.show.find((key) => template.fields[key] === 'text');
-    const rows = await db.query(
-      'SELECT data FROM records WHERE user_id=$1 AND kind=$2 LIMIT $3',
-      [userId, kindOfItems(widget.id), previewReads],
-    );
-    const items = rows.rows.map((row: any) => open<WidgetItem>(row.data))
-      .sort((a: WidgetItem, b: WidgetItem) => a.order - b.order);
-    if (!items.length) continue;
-    entries[widget.id] = items.slice(0, previewEntries).map((item: WidgetItem) => {
-      const value = text && item.data[text];
-      return typeof value === 'string' ? Math.min(value.length, textCap) : 0;
-    });
-    const files = items.flatMap((item: WidgetItem) => {
-      const value = image && item.data[image];
-      return typeof value === 'object' && value ? [value.small] : [];
-    });
-    if (files.length) covers[widget.id] = files.slice(0, coverCount);
-  }
-  return { covers, entries };
 }
 
 export async function dropBoardWidgets(userId: string, boardId: string) {
@@ -115,8 +75,6 @@ export function registerWidgets(app: FastifyInstance, requireUser: RequireUser) 
   });
   const notFound = (req: any, reply: any) => reply.code(404).send(fail(req, 'recordNotFound'));
   const invalid = (req: any, reply: any) => reply.code(400).send(fail(req, 'invalidData'));
-
-  route('GET', '/api/board-covers', previewsOf);
 
   route('POST', '/api/templates', async (userId, req, reply) => {
     const read = readTemplate(req.body);

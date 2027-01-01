@@ -86,25 +86,6 @@ describe('widgets', () => {
     expect(files('d')).toHaveLength(0);
   });
 
-  it('gives the covers and text lengths of the entries, only to their user', async () => {
-    await store.put('e', 'boards', { id: 'board', title: 'B' });
-    const widget = await pictures('e');
-    const ideas = (await call('e', 'POST', '/api/widgets', { boardId: 'board', template: 'ideas' })).json().id;
-    await call('e', 'POST', `/api/widgets/${ideas}/items`, { order: 2, data: { text: 'abc' } });
-    await call('e', 'POST', `/api/widgets/${ideas}/items`, { order: 1, data: { text: 'x'.repeat(300) } });
-    const small: string[] = [];
-    for (const order of [5, 4, 3, 2, 1]) {
-      const photo = await image('e');
-      small[order - 1] = photo.small;
-      await call('e', 'POST', `/api/widgets/${widget}/items`, { order, data: { photo } });
-    }
-    expect((await call('e', 'GET', '/api/board-covers')).json()).toEqual({
-      covers: { [widget]: small.slice(0, 4) },
-      entries: { [widget]: [0, 0, 0, 0, 0], [ideas]: [120, 3] },
-    });
-    expect((await call('b', 'GET', '/api/board-covers')).json().covers[widget]).toBeUndefined();
-  });
-
   it('refuses what is not a picture and ids that are paths', async () => {
     const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>');
     expect((await upload('a', svg)).statusCode).toBe(400);

@@ -25,7 +25,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { BoardPreviews, useBoardCovers } from './BoardPreview';
+import { BoardPreviews } from './BoardPreview';
 import { itemsVersion } from './widgets/useItems';
 import { warmBoards } from './widgets/warmBoards';
 import { warmEffects } from './warmEffects';
@@ -137,6 +137,7 @@ function App() {
   const [booted, setBooted] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace>();
   const [boardId, setBoardId] = useState('');
+  const [boardBehind, setBoardBehind] = useState<string>();
   const [boardPreviewId, setBoardPreviewId] = useState<string>();
   const visibleBoardId = boardPreviewId ?? boardId;
   const [date, setDate] = useState(dateKey);
@@ -188,7 +189,6 @@ function App() {
   const paletteReturn = useRef<HTMLElement | null>(null);
   const [preview, setPreview] = useState<WidgetId>();
   const [boardsOpen, setBoardsOpen] = useState<'edge' | 'manual'>();
-  const boardCovers = useBoardCovers(Boolean(workspace), Boolean(boardsOpen));
   // The capsule stays a moment after the switcher closes: the previews flow back under it first.
   const [capsuleUp, setCapsuleUp] = useState(false);
   if (boardsOpen && !capsuleUp) setCapsuleUp(true);
@@ -250,7 +250,7 @@ function App() {
   const [pairCode, setPairCode] = useState('');
   const [focusMinute, setFocusMinute] = useState<{ minute: number }>();
   const [renaming, setRenaming] = useState('');
-  const [editedBoard, setEditedBoard] = useState('');
+  const [editedBoard, setEditedBoard] = useState<{ id: string; anchor: HTMLElement }>();
   const [tileResize, setTileResize] = useState<TileResize>();
   const { canvas, size: canvasSize } = useTileCanvas(visibleBoardId);
   const report = useCallback(
@@ -319,6 +319,10 @@ function App() {
         placed.filter((item) => item.boardId === id).map((item) => [item, itemsVersion(item.id)]),
       ]);
     },
+    onTaken: (id, picture) => void boardPreviews.current?.setPicture(id, picture),
+    behind: boardBehind,
+    showBehind: setBoardBehind,
+    changes: [workspace, lang, date, allNotes, canvasSize],
   });
   useEffect(() => {
     if (!session?.user) {
@@ -392,7 +396,9 @@ function App() {
 
     function closeOutside(event: globalThis.PointerEvent) {
       if (
-        event.target instanceof Node &&
+        event.target instanceof Element &&
+        // The panel of a board stands above the capsule.
+        !event.target.closest('.popover') &&
         !nav?.contains(event.target) &&
         !trigger?.contains(event.target)
       )
@@ -439,6 +445,11 @@ function App() {
     resize: boardPreviewId ? undefined : tileResize,
     changeBoardLayout, leaveNote: () => leaveNote(), askDelete: setDeleting, report,
   });
+  const behindBoard = boardBehind === visibleBoardId ? undefined : boards.find((item) => item.id === boardBehind);
+  const behindWidgets = useBoardWidgets({
+    workspace, setWorkspace, board: undefined, shown: behindBoard, size: canvasSize,
+    changeBoardLayout, leaveNote: () => {}, askDelete: setDeleting, report,
+  });
   useColumnScroll(widgets.column, boardId, activeNote?.id);
   const { collapsed, removed, tiling, setCollapsed } = widgets;
   const widgetDrag = useWidgetDrag(boardId, widgets.min, (widget, drop, clear) => {
@@ -459,6 +470,7 @@ function App() {
     pickedTasks,
   );
   // A linked note of another board joins the list while its task is selected, and stays while it is selected itself.
+  const notesOf = (id: string) => workspace?.notes.filter((item) => allNotes || id === HOME_BOARD || item.boardId === id) ?? [];
   const notes = workspace?.notes.filter((item) =>
     allNotes || visibleBoardId === HOME_BOARD || item.boardId === visibleBoardId || linked.has(item.id) ||
     (here?.kind === 'notes' && here.keys.includes(item.id))) ?? [];
@@ -1042,14 +1054,14 @@ function App() {
   }
   /** A click in the switcher. */
   /** Home keeps its name and its house. */
-  function editBoard(id: string) {
-    setBoardsOpen(undefined);
-    setEditedBoard(id);
+  function editBoard(id: string, anchor: HTMLElement) {
+    if (!boardSwitcher.current?.contains(anchor)) setBoardsOpen(undefined);
+    setEditedBoard({ id, anchor });
     setDialog('editBoard');
   }
-  const boardMenu = (id: string) => id === HOME_BOARD ? undefined : (event: MouseEvent) => {
+  const boardMenu = (id: string) => id === HOME_BOARD ? undefined : (event: MouseEvent<HTMLElement>) => {
     event.preventDefault();
-    editBoard(id);
+    editBoard(id, event.currentTarget);
   };
   function pickBoard(id: string) {
     const place = (board: string) => boards.findIndex((item) => item.id === board);
@@ -1097,7 +1109,8 @@ function App() {
     clearPicked,
     openPicked: pickedTasks.length === 1 ? () => editTask(pickedTasks[0]) : undefined,
   });
-  function timeline(day = date, compact = false, widgetBoardId = boardId, tile?: TileRect) {
+  /** `behind`: on the board drawn unseen, see `boardPictures.ts`. Nothing there is picked, open or looked for. */
+  function timeline(day = date, compact = false, widgetBoardId = boardId, tile?: TileRect, behind = false) {
     return (
       <Timeline
         key="timeline"
@@ -1111,16 +1124,16 @@ function App() {
         boards={boards}
         showBoards={widgetBoardId === HOME_BOARD}
         onCreate={createAt}
-        focusMinute={compact ? undefined : focusMinute}
-        reveal={compact ? undefined : reveal}
+        focusMinute={compact || behind ? undefined : focusMinute}
+        reveal={compact || behind ? undefined : reveal}
         onRevealed={() => setReveal(undefined)}
         onAdd={() => editTask(null)}
         onEdit={editTask}
-        selected={new Set(pickedTasks.map(taskKey))}
+        selected={new Set(behind ? [] : pickedTasks.map(taskKey))}
         onSelect={(item, order, mode) =>
           pick('tasks', taskKey(item), order, mode, pickedTasks.map(taskKey), compact ? { day, noteId: activeNote?.id } : { day })}
         onDeselect={clearPicked}
-        selectionBar={compact ? undefined : selectionBar('tasks')}
+        selectionBar={compact || behind ? undefined : selectionBar('tasks')}
         onToggle={toggleTask}
         onMove={moveTask}
         noteIds={new Set(workspace?.notes.map((item) => item.id))}
@@ -1131,16 +1144,16 @@ function App() {
       />
     );
   }
-  function notesPanel(compact = false, tile?: TileRect) {
-    const note = compact || boardPreviewId ? undefined : activeNote;
+  function notesPanel(compact = false, tile?: TileRect, behind?: string) {
+    const note = compact || boardPreviewId || behind ? undefined : activeNote;
     return (
       <NotesPanel
         key="notes"
         compact={compact}
         tile={tile}
-        boardId={visibleBoardId}
+        boardId={behind ?? visibleBoardId}
         boards={boards}
-        notes={notes}
+        notes={behind ? notesOf(behind) : notes}
         note={note}
         status={activeDraft?.error ? t('note.notSaved') : activeDraft ? t('note.saving') : t('note.saved')}
         sheet={note && (
@@ -1169,11 +1182,11 @@ function App() {
         )}
         draft={(id) => noteAutosave.drafts.get(id)?.note}
         linked={linked}
-        picked={pickedNotes}
+        picked={behind ? [] : pickedNotes}
         allNotes={allNotes}
         busy={noteBusy}
-        listRef={compact ? undefined : notesList}
-        selectionBar={compact ? undefined : selectionBar('notes')}
+        listRef={compact || behind ? undefined : notesList}
+        selectionBar={compact || behind ? undefined : selectionBar('notes')}
         onCollapse={() => setCollapsed('notes', true)}
         onBack={() => leaveNote(true)}
         onNew={newNote}
@@ -1186,9 +1199,10 @@ function App() {
       />
     );
   }
-  function widgetBlock(id: WidgetId, tile?: TileRect, compact = !tile) {
-    if (id === 'timeline') return timeline(date, compact, compact ? boardId : visibleBoardId, tile);
-    if (id === 'notes') return notesPanel(compact, tile);
+  function widgetBlock(id: WidgetId, tile?: TileRect, compact = !tile, behind?: string) {
+    if (id === 'timeline')
+      return timeline(date, compact, behind ?? (compact ? boardId : visibleBoardId), tile, Boolean(behind));
+    if (id === 'notes') return notesPanel(compact, tile, behind);
     const { widget, template } = widgets.describe(id);
     if (!widget) return;
     const Block = kindOf(widget.template).component ?? TemplateWidget;
@@ -1205,7 +1219,7 @@ function App() {
     );
   }
   /** A widget that fails to draw leaves its tile with a message, and the board works on. */
-  function safeWidgetBlock(id: WidgetId, tile?: TileRect, compact = !tile) {
+  function safeWidgetBlock(id: WidgetId, tile?: TileRect, compact = !tile, behind?: string) {
     const { title, collapseLabel } = widgets.describe(id);
     return (
       <ErrorBoundary key={id} wrap={(message) => (
@@ -1214,7 +1228,7 @@ function App() {
           {message}
         </WidgetFrame>
       )}>
-        {widgetBlock(id, tile, compact)}
+        {widgetBlock(id, tile, compact, behind)}
       </ErrorBoundary>
     );
   }
@@ -1363,6 +1377,17 @@ function App() {
             </div>
           )}
         </main>
+        {behindBoard && (
+          <main key={behindBoard.id} className="workspace" data-board-copy="" data-behind="" inert aria-hidden="true">
+            <div className="widget-grid" style={{ minHeight: behindWidgets.tiling.minHeight }}>
+              {Array.from(behindWidgets.tiling.tiles, ([widget, tile]) => (
+                <ColumnContext.Provider key={widget} value={null}>
+                  {safeWidgetBlock(widget, tile, false, behindBoard.id)}
+                </ColumnContext.Provider>
+              ))}
+            </div>
+          </main>
+        )}
       </div>
 
       {collapsed.length > 0 && !widgets.column && (
@@ -1406,20 +1431,21 @@ function App() {
         }}
         onPointerLeave={() => {
           if (
-            boardsOpen === 'edge' &&
+            boardsOpen === 'edge' && dialog !== 'editBoard' &&
             !boardSwitcher.current?.contains(document.activeElement)
           )
             setBoardsOpen(undefined);
         }}
         onBlur={(event) => {
           if (
+            dialog !== 'editBoard' &&
             event.relatedTarget !== boardTrigger.current &&
             !event.currentTarget.contains(event.relatedTarget)
           )
             setBoardsOpen(undefined);
         }}
         onWheel={(event) => {
-          if (!boardsOpen || !workspace || workspace.boards.length < 2) return;
+          if (!boardsOpen || dialog || !workspace || workspace.boards.length < 2) return;
           const unit = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? 180 : 1;
           const delta = (event.deltaY || event.deltaX) * unit;
           if (!delta || moveBoardScroll(delta) || isBoardSwitching()) return;
@@ -1466,10 +1492,9 @@ function App() {
           selectBoard(id, motion);
         }}
       >
-        <BoardPreviews ref={boardPreviews} open={Boolean(boardsOpen)}
-          current={Math.max(0, boards.findIndex((item) => item.id === boardId))} boards={workspace ? boards : []}
-          widgets={workspace?.widgets ?? []} templates={widgets.templates} covers={boardCovers} onPick={pickBoard}
-          tasks={workspace?.tasks ?? []} notes={workspace?.notes ?? []}
+        <BoardPreviews ref={boardPreviews} open={Boolean(boardsOpen) && dialog !== 'editBoard'} capsuleOpen={Boolean(boardsOpen)}
+          current={Math.max(0, boards.findIndex((item) => item.id === boardId))}
+          boards={workspace ? boards.map((item) => item.id) : []} onPick={pickBoard}
           onGone={() => setCapsuleUp(false)} />
         <div className="board-options" id="board-options" hidden={!boardsOpen && !capsuleUp}>
           {/* While the capsule leaves, only its content is inert: the pointer back on it opens the switcher again. */}
@@ -1583,20 +1608,32 @@ function App() {
           close={() => setDialog(null)}
         />
       )}
-      {dialog === 'editBoard' && boards.some((item) => item.id === editedBoard) && (
-        <Modal title={t('board.edit')} close={() => setDialog(null)}>
-          <EditBoardForm
-            board={boards.find((item) => item.id === editedBoard)!}
-            save={async (change) => {
-              const saved = await api<Board>('/boards/' + editedBoard, 'PATCH', change);
-              setWorkspace((current) => current && {
-                ...current, boards: current.boards.map((item) => item.id === saved.id ? { ...item, ...change } : item),
-              });
-              setDialog(null);
-            }}
-            onError={report}
-          />
-        </Modal>
+      {dialog === 'editBoard' && editedBoard && boards.some((item) => item.id === editedBoard.id) && (
+        <Popover
+          key={editedBoard.id}
+          title={t('board.edit')}
+          compact
+          anchor={editedBoard.anchor}
+          // A right click on another name changes the panel to that board.
+          toggle={editedBoard.anchor.closest<HTMLElement>('.board-options')}
+          onClosing={() => setBoardsOpen(undefined)}
+          close={() => {
+            setBoardsOpen(undefined);
+            setDialog(null);
+          }}
+        >
+          {(dismiss) => (
+            <EditBoardForm
+              board={boards.find((item) => item.id === editedBoard.id)!}
+              save={(change) => api<Board>('/boards/' + editedBoard.id, 'PATCH', change).then((saved) => {
+                setWorkspace((current) => current && {
+                  ...current, boards: current.boards.map((item) => item.id === saved.id ? { ...item, ...change } : item),
+                });
+              }).catch(report)}
+              done={dismiss}
+            />
+          )}
+        </Popover>
       )}
       {dialog === 'rename' && widgets.describe(renaming).widget && (
         <Modal title={t('widgets.renameTitle')} close={() => setDialog(null)}>
@@ -1646,7 +1683,7 @@ function App() {
           onTask={jumpToTask}
           onNote={openNote}
           onBoard={switchBoard}
-          onEditBoard={boardId === HOME_BOARD ? undefined : () => editBoard(boardId)}
+          onEditBoard={boardId === HOME_BOARD ? undefined : () => editBoard(boardId, boardTrigger.current!)}
           onNewTask={() => editTask(null)}
           onNewNote={newNote}
           onToday={goToNow}

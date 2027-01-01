@@ -1,6 +1,7 @@
 // The small forms of boards and widgets: a new board with what is on it, and a new name of a widget.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Sun } from 'lucide-react';
 import { singleWidgets } from '../../shared/widgets';
 import type { WidgetTemplate } from '../../shared/widgets';
@@ -96,28 +97,47 @@ export const boardColors = [
   '#2865f6', '#8a61e5', '#178668', '#e48749', '#d6457f', '#d23f3f', '#c9a21a', '#1597ad', '#64748b',
 ];
 
-/** The name of a board and the colour of its dot. */
-export function EditBoardForm({ board, save, onError }: {
+/** The name of a board and the colour of its dot. The colour is saved at once, the name when the form goes away. */
+export function EditBoardForm({ board, save, done }: {
   board: Board;
-  save: (change: { title: string; color: string }) => Promise<unknown>;
-  onError: (error: unknown) => void;
+  save: (change: { title?: string; color?: string }) => void;
+  done: () => void;
 }) {
   const t = useT();
+  const [title, setTitle] = useState(board.title);
   const [color, setColor] = useState(board.color.toLowerCase());
   const own = !boardColors.includes(color);
+
+  function saveChanges() {
+    const name = title.trim();
+    const change = {
+      ...(name && name !== board.title && { title: name }),
+      ...(color !== board.color.toLowerCase() && { color }),
+    };
+    if (Object.keys(change).length) save(change);
+  }
+  const last = useRef(saveChanges);
+  last.current = saveChanges;
+  useEffect(() => () => last.current(), []);
+  // The own colour changes many times while it is being picked.
+  useEffect(() => {
+    if (color === board.color.toLowerCase()) return;
+    const timer = setTimeout(() => save({ color }), 200);
+    return () => clearTimeout(timer);
+  }, [color]);
+
   return (
-    <form className="form" onSubmit={(event) => {
-      event.preventDefault();
-      const title = String(new FormData(event.currentTarget).get('title')).trim();
-      if (title) save({ title, color }).catch(onError);
-    }}>
-      <label>
-        {t('board.name')}
-        <input name="title" maxLength={100} required defaultValue={board.title} autoFocus
-          onFocus={(event) => event.currentTarget.select()} />
-      </label>
-      <fieldset className="board-colours">
-        <legend>{t('board.colour')}</legend>
+    <form
+      className="board-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        done();
+      }}
+      onKeyDown={(event) => event.key === 'Escape' && flushSync(() => setTitle(board.title))}
+    >
+      <input aria-label={t('board.name')} maxLength={100} value={title} onChange={(event) => setTitle(event.target.value)}
+        onFocus={(event) => event.currentTarget.select()} />
+      <fieldset className="board-colours" aria-label={t('board.colour')}>
         {boardColors.map((value, index) => (
           <label key={value} title={t('board.colourNumber', { number: index + 1 })} style={{ '--board-color': value } as CSSProperties}>
             <input type="radio" name="color" aria-label={t('board.colourNumber', { number: index + 1 })}
@@ -129,9 +149,6 @@ export function EditBoardForm({ board, save, onError }: {
           <input type="color" aria-label={t('board.ownColour')} value={color} onChange={(event) => setColor(event.target.value)} />
         </label>
       </fieldset>
-      <div className="modal-actions">
-        <button className="button primary">{t('widgets.save')}</button>
-      </div>
     </form>
   );
 }

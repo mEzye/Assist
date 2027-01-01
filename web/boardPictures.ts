@@ -1,12 +1,17 @@
 // Pictures of boards: still copies of their elements, kept drawn but unseen, so that a board can come onto the
 // screen in the next frame. They are taken when nothing happens, and one that is out of date is not used.
-import { useEffect, useRef } from 'react';
+import { startTransition, useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { flushSync } from 'react-dom';
+import { canHover } from './boardMiniature';
 import { whenIdle } from './idle';
 
 /** Quiet for this long before a picture of the open board is taken. */
 const calm = 700;
+/** So long after a change the boards that are not open are drawn again, one at a time. */
+const behindAfter = 1200;
+/** For what a board behind measures and loads once it is there. */
+const settling = 300;
 /** Each picture takes a few megabytes of the memory of the graphics card. */
 const most = 6;
 
@@ -18,6 +23,7 @@ export const liveBoard = (surface: HTMLElement) =>
 export function stillCopy(element: HTMLElement) {
   const copy = element.cloneNode(true) as HTMLElement;
   copy.dataset.boardCopy = '';
+  delete copy.dataset.behind;
   copy.inert = true;
   copy.ariaHidden = 'true';
   // A clone starts without what is not in the markup.
@@ -76,7 +82,7 @@ const nextFrame = () => new Promise<unknown>((resolve) => {
   setTimeout(resolve, 100);
 });
 
-export function useBoardPictures({ surface, boardId, boardIds, plain, describe }: {
+export function useBoardPictures({ surface, boardId, boardIds, plain, describe, onTaken, behind, showBehind, changes }: {
   surface: RefObject<HTMLElement | null>;
   boardId: string;
   boardIds: string[];
@@ -84,20 +90,29 @@ export function useBoardPictures({ surface, boardId, boardIds, plain, describe }
   plain: boolean;
   /** Everything a board shows, as text: a picture is good while this is the same. */
   describe: (id: string) => string;
+  /** A new picture of a board is on the page. */
+  onTaken: (id: string, picture: HTMLElement) => void;
+  /** The board drawn unseen behind the open one, for a new picture of it. */
+  behind: string | undefined;
+  showBehind: (id: string | undefined) => void;
+  /** When one of these changes, the other boards may look different. */
+  changes: unknown[];
 }) {
   const pictures = useRef(new Map<string, { element: HTMLElement; shows: string; markup: string }>());
-  const now = useRef({ boardId, boardIds, plain, describe });
-  now.current = { boardId, boardIds, plain, describe };
+  /** What each board showed when its last picture was taken, also of those that are not kept. */
+  const taken = useRef(new Map<string, string>());
+  const now = useRef({ boardId, boardIds, plain, describe, onTaken });
+  now.current = { boardId, boardIds, plain, describe, onTaken };
 
   function drop(id: string) {
     pictures.current.get(id)?.element.remove();
     pictures.current.delete(id);
   }
 
-  function take(id: string) {
-    const live = surface.current && liveBoard(surface.current);
+  function take(id: string, live = surface.current && liveBoard(surface.current)) {
     if (!live) return;
     const shows = now.current.describe(id);
+    taken.current.set(id, shows);
     const markup = live.innerHTML;
     const known = pictures.current.get(id);
     if (known?.markup === markup) {
@@ -109,6 +124,7 @@ export function useBoardPictures({ surface, boardId, boardIds, plain, describe }
     pictures.current.set(id, { element, shows, markup });
     surface.current!.append(element);
     scrollLike(live, element);
+    now.current.onTaken(id, element);
     // The one taken longest ago goes first.
     for (const old of [...pictures.current.keys()].slice(0, -most)) drop(old);
   }
@@ -144,6 +160,31 @@ export function useBoardPictures({ surface, boardId, boardIds, plain, describe }
     };
   }, [boardId, plain]);
 
+  // A board that has changed while another one is open: React draws it unseen, in small steps, and it leaves a picture.
+  useEffect(() => {
+    if (!canHover()) return;
+    let cancel = () => {};
+    const timer = window.setTimeout(() => {
+      cancel = whenIdle(() => {
+        const { boardId: open, boardIds: ids, describe: shows, plain: ready } = now.current;
+        const idle = !document.hidden && !document.documentElement.dataset.boardTransition;
+        if (behind) {
+          const board = surface.current?.querySelector<HTMLElement>(':scope > [data-behind]');
+          if (idle && board) take(behind, board);
+          return startTransition(() => showBehind(undefined));
+        }
+        // In a column a board is drawn when it is opened.
+        const grid = surface.current && !liveBoard(surface.current)?.hasAttribute('data-column');
+        const old = idle && ready && grid && ids.find((id) => id !== open && taken.current.get(id) !== shows(id));
+        if (old) startTransition(() => showBehind(old));
+      });
+    }, behind ? settling : behindAfter);
+    return () => {
+      clearTimeout(timer);
+      cancel();
+    };
+  }, [behind, boardId, plain, ...changes]);
+
   const known = boardIds.join();
   useEffect(() => {
     for (const id of pictures.current.keys()) if (!boardIds.includes(id)) drop(id);
@@ -163,7 +204,9 @@ export function useBoardPictures({ surface, boardId, boardIds, plain, describe }
     async takeAll(show: (id: string | undefined) => void) {
       try {
         const { boardId: open, boardIds: ids } = now.current;
-        for (const id of ids.filter((item) => item !== open).slice(0, most - 1)) {
+        const others = ids.filter((item) => item !== open);
+        // The strip above the switcher shows every board. The pictures of the first ones are taken last and stay.
+        for (const id of canHover() ? others.reverse() : others.slice(0, most - 1)) {
           flushSync(() => show(id));
           // Once for what is measured after the first drawing, once for what follows from it.
           await nextFrame();

@@ -1,8 +1,9 @@
 // The page's side of the board strip: finds its place, draws the cards and passes the calls on to the worker.
-import { drawCard } from './boardSketch';
-import type { Sketch } from './boardSketch';
+import { blankCard, drawMiniature, writeMiniature } from './boardMiniature';
+import type { Miniature } from './boardMiniature';
 import type { StripCall, StripNews } from './boardStrip.worker';
 import { pitch, stripHeight, stripWidth } from './boardStripSize';
+import { whenIdle } from './idle';
 import { motionBlurOn } from './motionBlur';
 
 /** How far the bottom of the canvas reaches below the top of the capsule. */
@@ -21,29 +22,44 @@ export function openBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }: 
   tell({ canvas: surface }, [surface]);
   canvas.hidden = true;
 
-  let boards: Sketch[] = [];
-  let boardsKey = '';
+  let boards: string[] = [];
+  const miniatures = new Map<string, Miniature>();
+  const cards = new Map<string, Uint8ClampedArray<ArrayBuffer>>();
+  let queue = Promise.resolve();
   let ratio = 0;
   let left = 0;
   let position = 0;
   let visible = false;
+  let under = false;
   let turn = 0;
 
   worker.onmessage = ({ data }: MessageEvent<StripNews>) => {
     if ('position' in data) position = data.position;
     // News of an earlier opening may arrive after the next one.
     else if ('under' in data) {
-      if (data.under === turn && visible) onUnder();
+      if (data.under !== turn || !visible) return;
+      under = true;
+      onUnder();
     } else if (data.gone === turn) {
       visible = false;
       canvas.hidden = true;
     }
   };
 
-  function redraw() {
-    if (!ratio) return;
-    const cards = boards.map((board) => ({ id: board.id, pixels: drawCard(board, ratio, redraw).data }));
-    tell({ cards }, cards.map((card) => card.pixels.buffer));
+  const deal = () => ratio && tell({ cards: boards.map((id) => ({ id, pixels: cards.get(id) ?? blankCard(ratio) })) });
+
+  /** One board at a time, each when the browser has nothing else to do. */
+  function redraw(ids = boards) {
+    for (const id of ids) queue = queue.then(() => new Promise<void>((done) => void whenIdle(done))).then(async () => {
+      const miniature = miniatures.get(id);
+      const size = ratio;
+      if (!miniature || !size) return;
+      const pixels = await drawMiniature(miniature, size);
+      // The screen or the board has changed meanwhile: its next drawing is in the queue.
+      if (size !== ratio || miniatures.get(id) !== miniature) return;
+      cards.set(id, pixels);
+      deal();
+    }).catch(() => {});
   }
 
   /** Puts the canvas on whole device pixels over the capsule. */
@@ -71,34 +87,42 @@ export function openBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }: 
     tell({ place: { ratio: next, left, capsule: box } });
     if (next === ratio) return;
     ratio = next;
+    cards.clear();
+    deal();
     redraw();
   }
 
   const resized = () => visible && place();
   addEventListener('resize', resized);
-  const theme = new MutationObserver(redraw);
+  const theme = new MutationObserver(() => redraw());
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   return {
-    setBoards(next: Sketch[]) {
-      const key = JSON.stringify(next);
-      if (key === boardsKey) return;
-      boardsKey = key;
+    setBoards(next: string[]) {
       boards = next;
-      if (ratio) redraw();
+      for (const known of [miniatures, cards]) for (const id of known.keys()) if (!next.includes(id)) known.delete(id);
+      if (ratio) deal();
       else place();
+    },
+    /** `picture` is the board as it looks now, on the page. */
+    async setPicture(id: string, picture: HTMLElement) {
+      const miniature = await writeMiniature(picture);
+      if (!miniature || !boards.includes(id)) return;
+      miniatures.set(id, miniature);
+      redraw([id]);
     },
     /** Flows out with the card `at` in the middle; midway back it turns around where it is. */
     show(at: number) {
       visible = true;
+      under = false;
       canvas.hidden = false;
       tell({ motion: { still: matchMedia('(prefers-reduced-motion: reduce)').matches, soft: motionBlurOn() } });
       place();
       tell({ show: at, turn: ++turn });
     },
-    /** False when there was nothing on screen to take back. */
+    /** False when there is nothing above the capsule to take back. */
     hide() {
-      if (!visible) return false;
+      if (!visible || under) return false;
       tell({ hide: true });
       return true;
     },

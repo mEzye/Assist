@@ -30,6 +30,8 @@ const chaseAfter = 0.65;
 const restTime = 200;
 /** After this long without any movement the loop stops until something happens. */
 const idleTime = 2000;
+/** How long a card takes to change into new pixels. */
+const changeTime = 300;
 
 const clamp = (value: number, min = 0, max = 1) => value < min ? min : value > max ? max : value;
 /** 0 below `from`, 1 above `to`, smooth in between. */
@@ -95,6 +97,13 @@ export function createBoardStrip(canvas: OffscreenCanvas, { onUnder, onGone, onM
 
   let boards: Card[] = [];
   const swarms = new Map<string, Dot[]>();
+  /**
+   * Cards changing into new pixels. Meanwhile the card draws `mix`; `colours` holds six numbers to a dot,
+   * its colour before and after.
+   */
+  const changes = new Map<string, {
+    from: Card['pixels']; to: Card['pixels']; mix: Card['pixels']; colours: Float32Array; start: number;
+  }>();
 
   /** Which card is in the middle; between two whole numbers while moving. */
   let position = 0;
@@ -154,16 +163,85 @@ export function createBoardStrip(canvas: OffscreenCanvas, { onUnder, onGone, onM
     }
   }
 
+  function samePixels(a: Card['pixels'], b: Card['pixels']) {
+    const one = new Uint32Array(a.buffer), other = new Uint32Array(b.buffer);
+    for (let i = 0; i < one.length; i++) if (one[i] !== other[i]) return false;
+    return true;
+  }
+
   function setCards(next: Card[]) {
+    const old = new Map(boards.map((card) => [card.id, card.pixels]));
     boards = next;
     goal = clamp(goal, 0, Math.max(0, boards.length - 1));
-    for (const { id, pixels } of boards) {
+    for (const card of boards) {
+      const { id, pixels } = card;
       // Another screen scale makes other dots.
       if (pixels.length !== cardPixelsWide * cardPixelsHigh * 4) continue;
-      if (!swarms.has(id)) swarms.set(id, makeDots());
-      averageColours(swarms.get(id)!, pixels);
+      const dots = swarms.get(id) ?? makeDots();
+      swarms.set(id, dots);
+      const now = old.get(id);
+      const change = changes.get(id);
+      const last = change?.to ?? now;
+      if (last && samePixels(last, pixels)) {
+        if (change) card.pixels = change.mix;
+        continue;
+      }
+      if (!now || !visible || motion.still) {
+        changes.delete(id);
+        averageColours(dots, pixels);
+        continue;
+      }
+      // From what is shown now. In the middle of a change that is its mix, and its old start is free to mix into.
+      const mix = change ? change.from : new Uint8ClampedArray(pixels.length);
+      mix.set(now);
+      const colours = new Float32Array(dots.length * 6);
+      dots.forEach((dot, i) => colours.set([dot.red, dot.green, dot.blue], i * 6));
+      averageColours(dots, pixels);
+      dots.forEach((dot, i) => {
+        colours.set([dot.red, dot.green, dot.blue], i * 6 + 3);
+        dot.red = colours[i * 6];
+        dot.green = colours[i * 6 + 1];
+        dot.blue = colours[i * 6 + 2];
+      });
+      card.pixels = mix;
+      changes.set(id, { from: now, to: pixels, mix, colours, start: 0 });
     }
+    for (const id of changes.keys()) if (!boards.some((card) => card.id === id)) changes.delete(id);
     wake();
+  }
+
+  /** Takes the changing cards to where they are at `now`; with `finish`, all the way. */
+  function advance(now: number, finish: boolean) {
+    for (const card of boards) {
+      const change = changes.get(card.id);
+      if (!change) continue;
+      // Counted from the first frame that shows it.
+      change.start ||= now;
+      const part = finish ? 1 : clamp((now - change.start) / changeTime);
+      const eased = 1 - (1 - part) ** 3;
+      const { colours } = change;
+      swarms.get(card.id)!.forEach((dot, i) => {
+        const c = i * 6;
+        dot.red = colours[c] + (colours[c + 3] - colours[c]) * eased;
+        dot.green = colours[c + 1] + (colours[c + 4] - colours[c + 1]) * eased;
+        dot.blue = colours[c + 2] + (colours[c + 5] - colours[c + 2]) * eased;
+      });
+      if (part === 1) {
+        card.pixels = change.to;
+        changes.delete(card.id);
+        continue;
+      }
+      // Whole pixels at once, two channels in one multiplication: four times fewer steps than byte by byte.
+      const a = new Uint32Array(change.from.buffer), b = new Uint32Array(change.to.buffer);
+      const out = new Uint32Array(change.mix.buffer);
+      const after = Math.round(eased * 256), before = 256 - after;
+      for (let i = 0; i < out.length; i++) {
+        const x = a[i], y = b[i];
+        const low = (x & 0xff00ff) * before + (y & 0xff00ff) * after + 0x800080;
+        const high = (x >>> 8 & 0xff00ff) * before + (y >>> 8 & 0xff00ff) * after + 0x800080;
+        out[i] = (low >>> 8 & 0xff00ff) | (high & 0xff00ff00);
+      }
+    }
   }
 
   /** Sizes the buffers for the screen. */
@@ -188,6 +266,7 @@ export function createBoardStrip(canvas: OffscreenCanvas, { onUnder, onGone, onM
       shown = new Float32Array(pixelsWide * pixelsHigh * 4);
       sums = new Float32Array((pixelsWide + 2 * blurPad + 2) * 4);
       swarms.clear();
+      changes.clear();
       boards = [];
     }
     wake();
@@ -493,13 +572,15 @@ export function createBoardStrip(canvas: OffscreenCanvas, { onUnder, onGone, onM
     if (closing) waveTime = still ? 0 : Math.max(0, waveTime - elapsed * (front(waveTime) > 270 ? 9 : 2.4));
     else waveTime = still ? duration : Math.min(duration, waveTime + elapsed);
     speed = still ? 0 : speed + ((position - before) * pitch - speed) * 0.5;
+    const changing = changes.size > 0;
+    if (changing) advance(now, still);
     const springs = draw(now, Math.min(step, 2), still);
     if (closing && !under && waveTime <= delay + 60) {
       under = true;
       onUnder();
     }
     if (closing && !waveTime) return stop();
-    if (springs || position !== goal || waveTime !== waveBefore || loose > 0.002 || Math.abs(speed) > 0.05) stirred = now;
+    if (springs || changing || position !== goal || waveTime !== waveBefore || loose > 0.002 || Math.abs(speed) > 0.05) stirred = now;
     if (now - stirred < idleTime) request = requestAnimationFrame(tick);
     else previous = 0;
   }
@@ -514,6 +595,7 @@ export function createBoardStrip(canvas: OffscreenCanvas, { onUnder, onGone, onM
     request = 0;
     previous = 0;
     visible = false;
+    advance(0, true);
     onGone();
   }
 
