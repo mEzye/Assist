@@ -52,7 +52,8 @@ export function Popover({
       setPlace({
         left,
         top,
-        maxHeight: (up ? rect.top - popoverLift : innerHeight - popoverGutter) - top,
+        // A small panel always fits, and a limit of whole pixels would give it scrollbars.
+        maxHeight: compact ? undefined : innerHeight - top - popoverGutter,
         transformOrigin: `${middle - left}px ${(rect.top + rect.bottom) / 2 - top}px`,
       });
     }

@@ -161,7 +161,7 @@ li.widget-message {
   outline-offset: 2px;
 }
 /* The real input covers the dot, unseen. */
-.board-colours input {
+.board-colours > label > input {
   position: absolute;
   inset: -4px;
   width: 26px;
