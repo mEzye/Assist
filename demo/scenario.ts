@@ -3,8 +3,10 @@ import { account, actions, homeBoard } from './content';
 
 /** The recorded steps, in order. Pauses are in milliseconds and set the pace of the GIF. */
 export async function scenario({ page, click, moveTo, type, pause }: Stage) {
-  const timeline = page.locator('.widget-grid .timeline');
-  const notes = page.locator('.widget-grid .notes-panel');
+  // Only the board on screen: the app keeps hidden still copies of boards, which match the same selectors.
+  const board = page.locator('.workspace:not([data-board-copy]) .widget-grid');
+  const timeline = board.locator('.timeline');
+  const notes = board.locator('.notes-panel');
   // By its title: a card's hidden text also names the tasks it overlaps.
   const taskCard = (title: string) => timeline.locator('.time-task', {
     has: page.locator('.time-task-title', { hasText: title }),
@@ -105,7 +107,7 @@ export async function scenario({ page, click, moveTo, type, pause }: Stage) {
   // Switch boards and come back
   const switchTo = async (title: string) => {
     await moveTo(page.locator('.board-switcher'));
-    const tab = page.locator('.board-scroll button', { hasText: title });
+    const tab = page.locator('.board-scroll > button', { hasText: title });
     await tab.waitFor();
     await pause(350);
     await click(tab);

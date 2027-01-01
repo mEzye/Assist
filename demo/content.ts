@@ -13,7 +13,46 @@ type DemoTask = {
   clippedNote?: string;
 };
 type DemoNote = { title: string; body: string };
-type DemoBoard = { title: string; color: string; tasks: DemoTask[]; notes: DemoNote[] };
+/** A field of an item that names a file of `demo/pictures`. */
+export type DemoPicture = { picture: string };
+type DemoWidget = {
+  /** The id of a standard widget, or the name of one of `templates`. */
+  template: string;
+  title?: string;
+  settings?: Record<string, unknown>;
+  items?: Record<string, string | boolean | DemoPicture>[];
+};
+/** Places of widgets as the app keeps them; a leaf is the `template` of a widget of the board. */
+export type DemoTiles = string | { axis: 'x' | 'y'; ratio: number; first: DemoTiles; second: DemoTiles };
+type DemoBoard = {
+  title: string; color: string; tasks: DemoTask[]; notes: DemoNote[];
+  /** A board of widgets has no timeline and no notes of its own. */
+  widgets?: DemoWidget[];
+  tiles?: DemoTiles;
+};
+
+export const templates = [
+  {
+    name: 'Films',
+    fields: { poster: 'image', title: 'text', seen: 'check' },
+    labels: { poster: 'Poster', title: 'Title', seen: 'Seen' },
+    view: { type: 'grid', show: ['poster', 'title', 'seen'], ratio: 'portrait' },
+  },
+];
+
+/** What the weather widget shows: answered in the browser, so that no recording asks the internet. */
+export const weather = {
+  name: 'Oslo',
+  now: { temperature: 4, feels: 1, wind: 12, code: 2, day: true },
+  hours: [
+    { hour: 16, temperature: 4, code: 2, day: false }, { hour: 18, temperature: 3, code: 2, day: false },
+    { hour: 21, temperature: 1, code: 3, day: false },
+  ],
+  tomorrow: { min: 0, max: 5, code: 61 },
+};
+
+const book = (picture: string, caption: string) => ({ photo: { picture }, caption });
+const film = (picture: string, title: string, seen: boolean) => ({ poster: { picture }, title, seen });
 
 /** The board every account starts with. It shows the tasks and notes of all the boards below. */
 export const homeBoard = 'Home';
@@ -31,7 +70,7 @@ export const boards: DemoBoard[] = [
         repeat: { unit: 'week', every: 1, days: [1], until: null },
       },
       { title: 'Quarterly report', start: at(13, 45), end: at(15, 30), clippedNote: 'Quarterly report' },
-      { title: 'Team sync', start: at(16, 15), end: at(17, 30) },
+      { title: 'Team sync', start: at(16, 15), end: at(17, 30), clippedNote: 'Meeting notes' },
       { title: 'Client call', date: '2026-12-01', start: at(15), end: at(16) },
     ],
     notes: [
@@ -60,6 +99,52 @@ export const boards: DemoBoard[] = [
       { title: 'Book a dentist visit', date: null },
     ],
     notes: [{ title: 'Holiday gifts', body: 'Mom: a scarf' }],
+  },
+  {
+    title: 'Hobby',
+    color: '#d6457f',
+    tasks: [],
+    notes: [],
+    widgets: [
+      {
+        template: 'pictures',
+        title: 'Books',
+        items: [
+          book('dune', 'Dune'), book('city', 'The City'), book('solaris', 'Solaris'),
+          book('hobbit', 'The Hobbit'), book('emma', 'Emma'), book('walden', 'Walden'),
+        ],
+      },
+      {
+        template: 'Films',
+        items: [
+          film('arrival', 'Arrival', true), film('spirited', 'Spirited Away', true),
+          film('runner', 'Blade Runner 2049', false), film('stalker', 'Stalker', false),
+        ],
+      },
+      {
+        template: 'ideas',
+        items: [
+          { text: 'Film the first snow on the old camera' },
+          { text: 'Learn one song all the way through' },
+          { text: 'A shelf for the books by the window' },
+          { text: 'Ask Sam about the climbing gym' },
+        ],
+      },
+    ],
+    tiles: {
+      axis: 'x', ratio: 0.72,
+      first: { axis: 'y', ratio: 0.5, first: 'pictures', second: 'Films' },
+      second: 'ideas',
+    },
+  },
+  {
+    title: 'Daily',
+    color: '#e48749',
+    tasks: [],
+    notes: [],
+    widgets: [{ template: 'weather', settings: { place: weather.name } }, { template: 'today' }, { template: 'dayNotes' }],
+    // As the new board form lays out its Daily set.
+    tiles: { axis: 'x', ratio: 0.24, first: 'weather', second: { axis: 'x', ratio: 0.64, first: 'today', second: 'dayNotes' } },
   },
 ];
 
