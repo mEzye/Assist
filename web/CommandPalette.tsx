@@ -3,10 +3,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
-  CalendarDays, CircleCheck, Clock3, FileText, House, Keyboard, LayoutGrid, Lightbulb, Link2, LocateFixed, Plus, Search,
+  CalendarDays, CircleCheck, Clock3, FileText, House, Keyboard, LayoutGrid, Lightbulb, Link2, LocateFixed, Palette, Plus, Search,
   Square, SquarePen, X,
 } from 'lucide-react';
 import { HOME_BOARD } from '../shared/homeBoard';
+import { withoutMarks } from '../shared/plainText';
 import { findBoard, parseQuickAdd, type QuickTask } from '../shared/quickAdd';
 import { tieEvents } from '../shared/ties';
 import { dateLabel } from './dateLabel';
@@ -57,6 +58,7 @@ export function CommandPalette({
   onTask,
   onNote,
   onBoard,
+  onEditBoard,
   onNewTask,
   onNewNote,
   onToday,
@@ -77,6 +79,8 @@ export function CommandPalette({
   onTask: (task: Task) => void;
   onNote: (note: Note) => void;
   onBoard: (id: string) => void;
+  /** Name and colour of the open board; Home has none to change. */
+  onEditBoard?: () => void;
   onNewTask: () => void;
   onNewNote: () => void;
   onToday: () => void;
@@ -209,12 +213,13 @@ export function CommandPalette({
     rows = writing ? [...create, ...found] : [...found, ...create];
   } else if (!help) {
     const action = (key: string, icon: ReactNode, title: string, hint: string, run: () => void): Row => ({
-      key, group: 'actions', icon, title, side: <span className="palette-keys"><kbd>{hint}</kbd></span>, run,
+      key, group: 'actions', icon, title, side: hint && <span className="palette-keys"><kbd>{hint}</kbd></span>, run,
     });
     rows = [
       action('new-task', <Plus size={17} />, t('palette.newTask'), 'N', then(onNewTask)),
       action('new-note', <SquarePen size={16} />, t('palette.newNote'), 'M', then(onNewNote)),
       action('today', <LocateFixed size={16} />, t('palette.today'), 'T', then(onToday)),
+      ...(onEditBoard ? [action('edit-board', <Palette size={16} />, t('board.edit'), '', then(onEditBoard))] : []),
       action('help', <Keyboard size={17} />, t('palette.shortcuts'), '?', () => setHelp(true)),
     ];
   }
@@ -284,7 +289,8 @@ export function CommandPalette({
   );
 
   // What can be written in the text, with a real board and the nearest event for an example.
-  const event = tieEvents(tasks, dateKey(), minutes)[0]?.title;
+  const [nearest] = tieEvents(tasks, dateKey(), minutes);
+  const event = nearest && withoutMarks(nearest.title);
   const board = boards.find((item) => item.id !== HOME_BOARD)?.title;
   const hints = [
     { label: t('palette.hintDay'), used: quick.date !== null, words: [t('noteTasks.tomorrow').toLowerCase(), t('palette.hintWeekday'), '26.12'] },

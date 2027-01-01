@@ -63,6 +63,12 @@ describe('findTie', () => {
   });
 });
 
+it('finds an event by its title as written and as shown', () => {
+  const event = [item('Call **Ann**')];
+  for (const text of ['@before call ann', '@before Call **Ann**', '@before Call Ann 2026-12-29'])
+    expect(findTie(text, event, today, 600)).toMatchObject({ from: 0, to: text.length });
+});
+
 it('offers only what has not ended, and no tied task', () => {
   const now = [item('ended', { date: today, start: 500, end: 560 }), item('running', { date: today, start: 580, end: 660 }), tied(), item('next')];
   expect(tieEvents(now, today, 600).map(({ id }) => id)).toEqual(['running', 'next']);

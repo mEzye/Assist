@@ -3,6 +3,7 @@ import { comparePut, db, list, remove, userById } from './store.js';
 import { pushKeys } from './pushKeys.js';
 import { isLang, message } from './messages.js';
 import type { Lang } from './messages.js';
+import { withoutMarks } from '../shared/plainText.js';
 import { addDays, daysBetween, occurrencesOn } from '../shared/recurrence.js';
 import { clockText } from '../shared/dates.js';
 import { openBefore } from '../shared/ties.js';
@@ -63,11 +64,11 @@ async function reminders() {
 
 /** Ahead of time the text of a reminder says when the task starts. `open` is what is not done before it. */
 export function reminderBody(lang: Lang, item: any, today: string, minutes: number, open: { title: string }[] = []) {
-  const params = { time: clockText(item.start ?? 0), title: item.title };
+  const params = { time: clockText(item.start ?? 0), title: withoutMarks(item.title) };
   const text = item.date > today ? message(lang, 'reminderTomorrow', params)
-    : item.date === today && item.start > minutes ? message(lang, 'reminderAt', params) : item.title;
+    : item.date === today && item.start > minutes ? message(lang, 'reminderAt', params) : params.title;
   if (!open.length) return text;
-  const list = open.slice(0, 4).map((task) => task.title).join(', ') + (open.length > 4 ? ` +${open.length - 4}` : '');
+  const list = open.slice(0, 4).map((task) => withoutMarks(task.title)).join(', ') + (open.length > 4 ? ` +${open.length - 4}` : '');
   return text + '\n' + message(lang, 'reminderOpen', { list });
 }
 

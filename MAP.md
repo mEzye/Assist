@@ -45,7 +45,8 @@ Assist: boards with tiled widgets (day timeline, notes, pictures and custom ones
 - Right-click on a task (chip, card, its clip) or a note row opens its own menu: open, done, to today, to tomorrow, note, delete; on a part of a selection, for all of it. `web/main.tsx`, `itemsAt`, `taskActions`, `noteActions`; `data-item` in `web/Timeline.tsx`
 - Right-click on the rest of a widget opens a menu: collapse, swap with its neighbour, change direction, add a widget, rename, remove. `web/WidgetContextMenu.tsx`, `WidgetContextMenu`; actions in `web/main.tsx`, `widgetActions`
 - Bottom: a grab handle. Hovering it opens the board switcher, with one button per board and "+". `web/main.tsx`, `nav.board-switcher`, `.board-options`, `.board-indicator`, `.board-add`; scroll and swipe `web/boardTransition.ts`, `startBoardScroll`, `animateBoardSwitch`; ready pictures of the boards `web/boardPictures.ts`
-- Above the switcher a strip of small boards flows out from under the capsule on hover (a canvas of dots, each with its piece of the board) and follows the pointer or the wheel. `web/BoardPreview.tsx`, `BoardPreviews`; engine `web/boardStrip.ts` in a worker (`web/boardStrip.worker.ts`), called through `web/boardStripLink.ts`; the drawing of a board `web/boardSketch.ts`; `web/boardPreview.css`; covers `GET /api/board-covers` in `server/widgets.ts`
+- Right click on a board's name (in the switcher or at the top) or the palette row "Name and colour of the board": its form. Home has none. `web/widgets/BoardForms.tsx`, `EditBoardForm`, `boardColors`; `web/main.tsx`, `editBoard`, `boardMenu`
+- Above the switcher a strip of small boards flows out from under the capsule on hover (a canvas of dots, each with its piece of the board) and follows the pointer or the wheel. `web/BoardPreview.tsx`, `BoardPreviews`; engine `web/boardStrip.ts` in a worker (`web/boardStrip.worker.ts`), called through `web/boardStripLink.ts`; the drawing of a board from its real tasks, notes and entries `web/boardSketch.ts`, `describeBoard`, `contentOf`; `web/boardPreview.css`; covers and text lengths of the entries `GET /api/board-covers`, `previewsOf` in `server/widgets.ts`
 - Daily board: weather, today, notes of the day, all boards together. `web/widgets/daily/`; tasks and actions reach them through `DailyContext` from `web/main.tsx`; the ready set `chooseDaily` in `web/widgets/BoardForms.tsx`; weather from Open-Meteo `server/weather.ts`, place `shared/place.ts`
 - Ideas: a widget of text cards; `I` or the "Idea" row of the palette throws one in from any board. `web/main.tsx`, `createIdea`; `web/widgets/useItems.ts`, `addFirst`; `web/widgets/ItemCard.tsx`, `ThoughtCard`; `web/strings/ideas.ts`
 - Empty grid: the "Add widget" button. `web/main.tsx`, `.empty-widget-grid`
@@ -87,6 +88,8 @@ Assist: boards with tiled widgets (day timeline, notes, pictures and custom ones
 - Styles: layout and components `web/style.css`; theme tokens `web/theme.css`
 - Service worker for Web Push notifications. `public/sw.js`
 - Dev server proxying `/api` and `/auth` to port 3001. `vite.config.ts`
+
+- Titles and excerpts without Markdown marks, for everything that cannot show formatting. `shared/plainText.ts`, `withoutMarks`
 
 ## Server
 

@@ -1,6 +1,6 @@
 // The small forms of boards and widgets: a new board with what is on it, and a new name of a widget.
 import { useState } from 'react';
-import type { FormEvent } from 'react';
+import type { CSSProperties, FormEvent } from 'react';
 import { Sun } from 'lucide-react';
 import { singleWidgets } from '../../shared/widgets';
 import type { WidgetTemplate } from '../../shared/widgets';
@@ -86,6 +86,51 @@ export function NewBoardForm({ color, templates, onCreated, onError }: {
       </fieldset>
       <div className="modal-actions">
         <button className="button primary" disabled={busy}>{t('common.create')}</button>
+      </div>
+    </form>
+  );
+}
+
+/** The first four go around for new boards. */
+export const boardColors = [
+  '#2865f6', '#8a61e5', '#178668', '#e48749', '#d6457f', '#d23f3f', '#c9a21a', '#1597ad', '#64748b',
+];
+
+/** The name of a board and the colour of its dot. */
+export function EditBoardForm({ board, save, onError }: {
+  board: Board;
+  save: (change: { title: string; color: string }) => Promise<unknown>;
+  onError: (error: unknown) => void;
+}) {
+  const t = useT();
+  const [color, setColor] = useState(board.color.toLowerCase());
+  const own = !boardColors.includes(color);
+  return (
+    <form className="form" onSubmit={(event) => {
+      event.preventDefault();
+      const title = String(new FormData(event.currentTarget).get('title')).trim();
+      if (title) save({ title, color }).catch(onError);
+    }}>
+      <label>
+        {t('board.name')}
+        <input name="title" maxLength={100} required defaultValue={board.title} autoFocus
+          onFocus={(event) => event.currentTarget.select()} />
+      </label>
+      <fieldset className="board-colours">
+        <legend>{t('board.colour')}</legend>
+        {boardColors.map((value, index) => (
+          <label key={value} title={t('board.colourNumber', { number: index + 1 })} style={{ '--board-color': value } as CSSProperties}>
+            <input type="radio" name="color" aria-label={t('board.colourNumber', { number: index + 1 })}
+              checked={value === color} onChange={() => setColor(value)} />
+          </label>
+        ))}
+        <label className="own-colour" title={t('board.ownColour')} data-chosen={own || undefined}
+          style={own ? { '--board-color': color } as CSSProperties : undefined}>
+          <input type="color" aria-label={t('board.ownColour')} value={color} onChange={(event) => setColor(event.target.value)} />
+        </label>
+      </fieldset>
+      <div className="modal-actions">
+        <button className="button primary">{t('widgets.save')}</button>
       </div>
     </form>
   );

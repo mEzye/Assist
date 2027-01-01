@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react';
 import { Check, ChevronDown, ChevronRight, Repeat } from 'lucide-react';
 import { HOME_BOARD } from '../../../shared/homeBoard';
 import { isOverdue } from '../../../shared/overdue';
+import { withoutMarks } from '../../../shared/plainText';
 import { dateLabel } from '../../dateLabel';
 import { useT } from '../../i18n';
 import { clockText, dateKey, dayMinutes } from '../../model';
@@ -68,7 +69,7 @@ export default function TodayWidget({ widget, tile, compact, onCollapse }: Widge
         <button
           type="button"
           className={'checkbox' + (task.done ? ' checked' : '')}
-          aria-label={`${task.done ? t('timeline.markUndone') : t('timeline.markDone')}: ${task.title}`}
+          aria-label={`${task.done ? t('timeline.markUndone') : t('timeline.markDone')}: ${withoutMarks(task.title)}`}
           disabled={compact}
           onClick={() => toggleTask(task)}
         >
@@ -81,7 +82,7 @@ export default function TodayWidget({ widget, tile, compact, onCollapse }: Widge
               <small>{clockText(task.end)}</small>}
           </span>
           <span className="day-text">
-            <span className="day-title">{task.title}</span>
+            <span className="day-title">{withoutMarks(task.title)}</span>
             {(board || task.repeat) && (
               <span className="day-meta">
                 {board && <span className="board-tag" style={{ '--board-color': board.color } as CSSProperties}>{board.title}</span>}

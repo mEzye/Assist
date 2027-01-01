@@ -85,8 +85,9 @@ function startTransition(surface: HTMLElement | null, target: BoardTarget, updat
   const { direction, picture } = target;
 
   const oldTitle = stillCopy(title);
+  // `offsetWidth` is rounded, and a width smaller by a part of a pixel would cut the name.
   oldTitle.style.cssText =
-    `left:${title.offsetLeft}px;top:${title.offsetTop}px;width:${title.offsetWidth}px;height:${title.offsetHeight}px`;
+    `left:${title.offsetLeft}px;top:${title.offsetTop}px;width:${title.offsetWidth + 1}px;height:${title.offsetHeight}px`;
   // Another switch before the last one ended: the board that was coming leaves now, without having been drawn.
   const leaving = active && picture ? active.coming : picture ? live : stillCopy(live);
   active?.clear();

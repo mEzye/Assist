@@ -5,7 +5,7 @@ import type { Ref } from 'react';
 import type { PlacedWidget, WidgetTemplate } from '../shared/widgets';
 import './boardPreview.css';
 import { describeBoard } from './boardSketch';
-import type { BoardCovers } from './boardSketch';
+import type { BoardContents, BoardCovers } from './boardSketch';
 import { openBoardStrip } from './boardStripLink';
 import type { BoardStrip } from './boardStripLink';
 import { whenIdle } from './idle';
@@ -17,18 +17,18 @@ const capsuleFade = 300;
 
 /** Asked once the boards are here and again each time the switcher opens. */
 export function useBoardCovers(ready: boolean, open: boolean) {
-  const [covers, setCovers] = useState<BoardCovers>({});
+  const [covers, setCovers] = useState<BoardCovers>({ covers: {}, entries: {} });
   useEffect(() => {
     if (!ready) return;
-    // Without covers the preview still shows the places of the pictures.
-    api<{ covers: BoardCovers }>('/board-covers').then((answer) => setCovers(answer.covers)).catch(() => {});
+    // Without this answer the widgets with entries look empty.
+    api<BoardCovers>('/board-covers').then(setCovers).catch(() => {});
   }, [ready, open]);
   return covers;
 }
 
 export type BoardPreviewsHandle = Pick<BoardStrip, 'follow' | 'leave' | 'place'>;
 
-export function BoardPreviews({ ref, open, current, boards, widgets, templates, covers, onPick, onGone }: {
+export function BoardPreviews({ ref, open, current, boards, widgets, templates, covers, tasks, notes, onPick, onGone }: {
   ref: Ref<BoardPreviewsHandle>;
   open: boolean;
   /** The place of the open board. */
@@ -38,6 +38,8 @@ export function BoardPreviews({ ref, open, current, boards, widgets, templates, 
   widgets: PlacedWidget[];
   templates: WidgetTemplate[];
   covers: BoardCovers;
+  tasks: BoardContents['tasks'];
+  notes: BoardContents['notes'];
   onPick: (id: string) => void;
   /** The strip and the capsule are gone, after `open` turned false. */
   onGone: () => void;
@@ -72,10 +74,11 @@ export function BoardPreviews({ ref, open, current, boards, widgets, templates, 
 
   // Unchanged boards are not drawn again. A closed strip draws them when the browser has nothing else to do.
   useLayoutEffect(() => {
-    const draw = () => strip.current?.setBoards(boards.map((board) => describeBoard(board, widgets, templates, covers)));
+    const draw = () => strip.current?.setBoards(boards.map((board) =>
+      describeBoard(board, { ...covers, widgets, templates, tasks, notes })));
     if (open) return draw();
     return whenIdle(draw);
-  }, [open, boards, widgets, templates, covers]);
+  }, [open, boards, widgets, templates, covers, tasks, notes]);
 
   useLayoutEffect(() => {
     if (!open) {

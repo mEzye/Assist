@@ -24,6 +24,7 @@ import type { Board, Task } from './model';
 import { overlapStacks, overlapsOn } from '../shared/overlaps';
 import { HOME_BOARD } from '../shared/homeBoard';
 import { overlapItem } from './overlapText';
+import { withoutMarks } from '../shared/plainText';
 import { expandTasks } from '../shared/recurrence';
 import type { TileRect } from './tiles';
 import { isAheadBefore, pickMode, taskKey as itemKey } from './selection';
@@ -251,7 +252,7 @@ export function Timeline({
     const view = tieView(task, allTasks);
     return view && <TieOf view={view} />;
   };
-  const beforeTitle = (waiting: Task[]) => t('ties.openBefore', { titles: waiting.map((item) => item.title).join(', ') });
+  const beforeTitle = (waiting: Task[]) => t('ties.openBefore', { titles: waiting.map((item) => withoutMarks(item.title)).join(', ') });
   const beforeMark = (waiting: Task[], size: number) => waiting.length > 0 && (
     <span className="before-mark" title={beforeTitle(waiting)}>
       <ListTodo size={size} aria-hidden="true" />{waiting.length}
@@ -275,7 +276,7 @@ export function Timeline({
         className={[!compact && 'schedule-source', task.done && 'struck'].filter(Boolean).join(' ')}
         {...taskPointerHandlers(task)}
       >
-        {task.title}
+        {withoutMarks(task.title)}
         {details}
         {boardTag(task)}
       </button>
@@ -760,7 +761,7 @@ export function Timeline({
                   ...(stacked && { '--layer': layer, zIndex: size - layer + 1 }),
                 } as CSSProperties}
                 title={[
-                  task.title, board?.title, tied && tied.word + ' ' + tied.name,
+                  withoutMarks(task.title), board?.title, tied && tied.word + ' ' + tied.name,
                   waiting.length > 0 && beforeTitle(waiting),
                   overlapText,
                 ].filter(Boolean).join('\n')}
@@ -776,7 +777,7 @@ export function Timeline({
                   </span>
                 )}
                 {boardTag(task)}
-                <span className="time-task-title">{task.title}</span>
+                <span className="time-task-title">{withoutMarks(task.title)}</span>
                 <span className={'time-task-time' + (waiting.length ? ' marked' : '')}>
                   <span className="time-text">
                     {clockText(start)}
@@ -792,7 +793,7 @@ export function Timeline({
               {clip && (
                 <EventClip
                   item={itemKey(task)}
-                  title={task.title}
+                  title={withoutMarks(task.title)}
                   has={hasNote}
                   className={[stacked && 'stacked', unfolded && 'open', tucked && 'tucked'].filter(Boolean).join(' ')}
                   style={{
@@ -817,7 +818,7 @@ export function Timeline({
               aria-hidden="true"
             >
               <span className="point-marker"><Bell size={10} /></span>
-              <span className="time-task-title">{dragging.task.title}</span>
+              <span className="time-task-title">{withoutMarks(dragging.task.title)}</span>
               <span className="time-task-time">{clockText(dragging.start)}</span>
             </div>
           )}

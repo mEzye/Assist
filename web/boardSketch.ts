@@ -1,22 +1,127 @@
 // One board drawn once to a bitmap: its card, the tiles of its mosaic in their real proportions and a small
 // sketch of each widget. The strip above the switcher then shows these pixels as dots.
+import { HOME_BOARD } from '../shared/homeBoard';
+import { readPlace } from '../shared/place';
 import { isSingleWidget, singleWidgets } from '../shared/widgets';
 import type { PlacedWidget, WidgetTemplate } from '../shared/widgets';
 import { cardHeight, cardWidth } from './boardStripSize';
-import type { Board } from './model';
+import { dateKey, dayMinutes, lanesFor } from './model';
+import type { Board, Note, Task } from './model';
+import { noteExcerpt } from './notePresentation';
+import { shownTasks } from './selection';
 import { layoutTiles, readTiles } from './tiles';
+import { notesOfDay, tasksOfDay } from './widgets/daily/day';
 import { mediaUrl } from './widgets/images';
 import { describeWidget } from './widgets/registry';
 import { idList } from './widgets/useBoardWidgets';
 
+/** What `GET /api/board-covers` tells about the widgets, by widget id. */
+export type BoardCovers = {
+  /** The small picture ids of each picture widget. */
+  covers: Record<string, string[]>;
+  /** The text length of the first entries of each widget. */
+  entries: Record<string, number[]>;
+};
 
-/** The small picture ids of each picture widget, by widget id. */
-export type BoardCovers = Record<string, string[]>;
+/** What the boards are drawn from. */
+export type BoardContents = BoardCovers & {
+  widgets: PlacedWidget[];
+  templates: WidgetTemplate[];
+  /** Tasks and notes of all boards. */
+  tasks: Task[];
+  notes: Note[];
+};
 
-type Kind = 'timeline' | 'notes' | 'tasks' | 'weather' | 'ideas' | 'covers' | 'plain';
-/** A tile in the units of the card. */
-type SketchTile = { kind: Kind; x: number; y: number; width: number; height: number; covers: string[] };
+type Kind = 'timeline' | 'rows' | 'weather' | 'cards' | 'covers' | 'empty';
+/** The mark before a row: a colour of its own, an open check or a done one. */
+const enum Mark { Icon, Open, Done }
+/**
+ * A tile in the units of the card. `items` are the few numbers its picture depends on, so that a card is drawn
+ * again only when it would look different:
+ * timeline - start, end and lane of each task, in minutes; rows - length of both lines and the mark of each row;
+ * cards - lines of text of each card; weather - 1 by day, 0 by night, nothing without a place.
+ */
+type SketchTile = {
+  kind: Kind; x: number; y: number; width: number; height: number;
+  covers: string[]; items: number[];
+  /** Of a timeline: the minutes its sides stand for and, if it is between them, the time now. */
+  hours?: [number, number]; now?: number;
+};
 export type Sketch = { id: string; tiles: SketchTile[] };
+
+/** At least this much of the day is on a timeline card. */
+const leastSpan = 6 * 60;
+/** The day of a timeline without tasks. */
+const emptyDay: [number, number] = [8 * 60, 20 * 60];
+
+/** The hours around the tasks of the day, so that a short task is still seen. */
+function hoursOf(tasks: Task[]): [number, number] {
+  if (!tasks.length) return emptyDay;
+  const first = Math.min(...tasks.map((task) => task.start!));
+  const last = Math.max(...tasks.map((task) => task.end ?? task.start! + 30));
+  const from = Math.max(0, Math.floor((first - 30) / 60) * 60);
+  const to = Math.min(24 * 60, Math.max(Math.ceil((last + 30) / 60) * 60, from + leastSpan));
+  return [Math.min(from, to - leastSpan), to];
+}
+/** More than a tile has room for. */
+const mostRows = 8;
+const mostEvents = 12;
+
+/** The length of a line of text in ten steps, so that a letter more does not redraw the card. */
+const step = (length: number) => Math.ceil(Math.min(length, 40) / 4);
+
+function contentOf(
+  item: Board, kind: string, widget: PlacedWidget | undefined, template: WidgetTemplate | undefined,
+  contents: BoardContents, now: Date,
+): Pick<SketchTile, 'kind' | 'items' | 'hours' | 'now'> {
+  const { tasks, notes, entries } = contents;
+  const today = dateKey(now);
+  const noteRows = (list: Note[]) => list.slice(0, mostRows)
+    .flatMap((note) => [step(note.title.length), step(noteExcerpt(note).length), Mark.Icon]);
+
+  if (kind === 'timeline') {
+    const shown = shownTasks(tasks, item.id, today, today).filter((task) => task.date === today && task.start !== null);
+    const minutes = Math.floor(dayMinutes(now) / 15) * 15;
+    const hours = hoursOf(shown);
+    return {
+      kind,
+      hours,
+      items: lanesFor(shown).slice(0, mostEvents)
+        .flatMap(({ cards: [task], lane }) => [task.start!, task.end ?? task.start!, lane]),
+      now: minutes >= hours[0] && minutes <= hours[1] ? minutes : undefined,
+    };
+  }
+  if (kind === 'notes') {
+    const own = notes.filter((note) => item.id === HOME_BOARD || note.boardId === item.id);
+    return { kind: 'rows', items: noteRows(own) };
+  }
+  if (kind === 'dayNotes')
+    return { kind: 'rows', items: noteRows(notesOfDay(tasks, notes, today).map(({ note }) => note)) };
+  // The second line of a task stands for its time.
+  if (kind === 'today')
+    return {
+      kind: 'rows',
+      items: tasksOfDay(tasks, today).slice(0, mostRows)
+        .flatMap((task) => [step(task.title.length), 2, task.done ? Mark.Done : Mark.Open]),
+    };
+  if (kind === 'weather')
+    return {
+      kind,
+      // The sun or the moon by the hour: the weather itself is not known here.
+      items: readPlace(widget?.settings.place) ? [Number(now.getHours() >= 6 && now.getHours() < 18)] : [],
+    };
+
+  const lengths = (widget && entries[widget.id]) || [];
+  const fields = Object.values(template?.fields ?? {});
+  // As `TemplateWidget` draws it: covers, cards of words or rows.
+  if (template?.view.type === 'grid')
+    return fields.includes('image')
+      ? { kind: 'covers', items: [] }
+      : { kind: 'cards', items: lengths.map((length) => Math.max(1, Math.min(4, Math.ceil(length / 25)))) };
+  if (template?.view.type === 'list')
+    return { kind: 'rows', items: lengths.slice(0, mostRows).flatMap((length) => [step(length), 0, Mark.Icon]) };
+  return { kind: 'empty', items: [] };
+}
 
 /** A board of a usual desktop shape; the card is this, scaled down. */
 const board = { width: 1200, height: 720 };
@@ -25,13 +130,9 @@ const boardGap = 10;
 const cardGap = 4;
 const inset = 6;
 
-const builtin: Record<string, Kind> = {
-  timeline: 'timeline', notes: 'notes', dayNotes: 'notes', today: 'tasks', weather: 'weather', ideas: 'ideas',
-};
-
-export function describeBoard(
-  item: Board, widgets: PlacedWidget[], templates: WidgetTemplate[], covers: BoardCovers,
-): Sketch {
+export function describeBoard(item: Board, contents: BoardContents): Sketch {
+  const { widgets, templates, covers } = contents;
+  const now = new Date();
   const placed = widgets.filter((widget) => widget.boardId === item.id);
   const ids = [...singleWidgets, ...placed.map((widget) => widget.id)];
   const hidden = [
@@ -47,20 +148,16 @@ export function describeBoard(
     id: item.id,
     tiles: Array.from(tiles, ([id, tile]) => {
       const { widget, template } = describe(id);
-      const pictures = covers[id] ?? [];
-      const fields = Object.values(template?.fields ?? {});
-      const kind: Kind = builtin[widget?.template ?? id]
-        ?? (fields.includes('image') ? 'covers' : template?.view.type === 'list' ? 'notes' : 'plain');
       // Both edges are placed from the same grid, so every gap comes out equally wide.
       const x = inset + tile.left * scaleX;
       const y = inset + tile.top * scaleY;
       return {
-        kind,
+        ...contentOf(item, widget?.template ?? id, widget, template, contents, now),
         x,
         y,
         width: inset + (tile.left + tile.width + boardGap) * scaleX - cardGap - x,
         height: inset + (tile.top + tile.height + boardGap) * scaleY - cardGap - y,
-        covers: pictures,
+        covers: covers[id] ?? [],
       };
     }),
   };
@@ -100,87 +197,107 @@ type Painter = {
   box: (x: number, y: number, width: number, height: number, radius: number, colour: keyof Colours, strength?: number) => void;
 };
 
-/** A row per line of text: an icon (or a task's check) and two lines. */
-function rows({ box }: Painter, width: number, height: number, tasks: boolean) {
+/** A row per thing: its mark and its one or two lines. */
+function rows({ box }: Painter, width: number, height: number, items: number[]) {
   const icons = ['task-purple-edge', 'task-blue-edge', 'task-green-edge'] as const;
-  for (let i = 0; i * 15 + 8 < height; i++) {
+  const line = (length: number) => (width - 29) * (0.2 + 0.08 * length);
+  for (let i = 0; i * 3 < items.length && i * 15 + 8 < height; i++) {
+    const [first, second, mark] = items.slice(i * 3, i * 3 + 3);
     const y = 8 + i * 15;
-    if (!tasks) box(7, y, 8, 8, 2, icons[i % 3], 0.65);
-    else if (i === 1) box(7, y, 8, 8, 2, 'success-fill');
+    if (mark === Mark.Icon) box(7, y, 8, 8, 2, icons[i % 3], 0.65);
+    else if (mark === Mark.Done) box(7, y, 8, 8, 2, 'success-fill');
     else box(7, y, 8, 8, 2, 'ink', 0.19);
-    box(20, y, (width - 29) * [0.8, 0.55, 0.9, 0.65, 0.75][i % 5], 2.6, 1, 'ink', 0.5);
-    box(20, y + 5, (width - 29) * [0.5, 0.7, 0.4, 0.6, 0.45][i % 5], 2, 1, 'ink', 0.19);
+    box(20, y, line(first), 2.6, 1, 'ink', 0.5);
+    if (second) box(20, y + 5, line(second), 2, 1, 'ink', 0.19);
   }
 }
 
-const sketches: Record<Exclude<Kind, 'covers'>, (painter: Painter, width: number, height: number) => void> = {
-  // Hours, a few events and the line of now.
-  timeline({ box }, width, height) {
-    for (let x = 14; x < width; x += 18) box(x, 0, 0.6, height, 0, 'ink', 0.09);
-    const x = width / 118;
-    const y = height / 100;
-    box(10 * x, 16 * y, 34 * x, 14 * y, 3, 'task-blue-edge', 0.6);
-    box(52 * x, 38 * y, 46 * x, 14 * y, 3, 'task-green-edge', 0.6);
-    box(70 * x, 60 * y, 34 * x, 14 * y, 3, 'task-purple-edge', 0.6);
-    box(width * 0.42, 0, 1.6, height, 0, 'accent-line');
+type Draw = (painter: Painter, tile: SketchTile, loaded: () => void) => void;
+
+const sketches: Record<Kind, Draw> = {
+  // Hour lines, the tasks of today and the line of now.
+  timeline({ box }, { width, height, items, hours: [from, to] = emptyDay, now }) {
+    const across = (minutes: number) => (minutes - from) / (to - from) * width;
+    const between = to - from > 8 * 60 ? 120 : 60;
+    for (let hour = from + between; hour < to; hour += between) box(across(hour), 0, 0.6, height, 0, 'ink', 0.09);
+    const colours = ['task-blue-edge', 'task-green-edge', 'task-purple-edge'] as const;
+    const lanes = items.reduce((most, value, i) => i % 3 === 2 ? Math.max(most, value + 1) : most, 3);
+    const down = height / 100;
+    const apart = Math.min(22, 72 / lanes);
+    for (let i = 0; i < items.length; i += 3) {
+      const [start, end, lane] = items.slice(i, i + 3);
+      const left = across(start);
+      // A point in time has no length of its own.
+      box(left, (16 + lane * apart) * down, Math.max(5, across(end) - left - 1), apart * 0.64 * down, 3,
+        colours[(i / 3) % 3], 0.6);
+    }
+    if (now !== undefined) box(across(now), 0, 1.6, height, 0, 'accent-line');
   },
-  notes: (painter, width, height) => rows(painter, width, height, false),
-  tasks: (painter, width, height) => rows(painter, width, height, true),
-  // The sun, the temperature and the next days.
-  weather({ context, box }, width) {
+  rows: (painter, { width, height, items }) => rows(painter, width, height, items),
+  // The sun or the moon, the temperature and the next days.
+  weather({ context, box, colours }, { width, items: [day] }) {
+    if (day === undefined) return;
     // The theme has no colour for the sun.
     context.globalAlpha = 1;
-    context.fillStyle = '#f0c15a';
+    context.fillStyle = day ? '#f0c15a' : colours['accent-line'];
     context.beginPath();
     context.arc(width / 2, 22, 8, 0, 7);
     context.fill();
+    // The moon is the same circle with a bite out of it.
+    if (!day) {
+      context.fillStyle = colours.paper;
+      context.beginPath();
+      context.arc(width / 2 + 4, 19, 6.5, 0, 7);
+      context.fill();
+    }
     box(width / 2 - 9, 38, 18, 5, 2, 'ink', 0.56);
     for (const y of [54, 65, 76]) {
       box(7, y, 8, 2.4, 1, 'ink', 0.27);
       box(width - 15, y, 8, 2.4, 1, 'ink', 0.5);
     }
   },
-  ideas({ box }, width, height) {
-    const x = width / 164;
-    const y = height / 100;
-    const cards = [[6, 6, 46, 34], [58, 6, 46, 50], [110, 6, 46, 26], [6, 46, 46, 46], [58, 62, 46, 30], [110, 38, 46, 46]];
-    for (const [left, top, w, h] of cards) {
-      box(left * x, top * y, w * x, h * y, 4, 'accent-soft');
-      box(left * x + 6, top * y + 7, Math.max(0, w * x - 14), 2.6, 1, 'ink', 0.5);
-      box(left * x + 6, top * y + 13, Math.max(0, w * x - 22), 2.4, 1, 'ink', 0.25);
-    }
+  // Cards side by side, each as tall as its text.
+  cards({ box }, { width, height, items }) {
+    const columns = Math.max(1, Math.min(3, Math.floor(width / 50)));
+    const wide = (width - 6 * (columns + 1)) / columns;
+    const tops = Array<number>(columns).fill(6);
+    items.forEach((lines, i) => {
+      const column = i % columns;
+      const left = 6 + column * (wide + 6);
+      const top = tops[column];
+      if (top >= height) return;
+      box(left, top, wide, 12 + lines * 6, 4, 'accent-soft');
+      for (let line = 0; line < lines; line++)
+        box(left + 6, top + 7 + line * 6, Math.max(0, wide - (line && line === lines - 1 ? 22 : 14)), 2.6 - (line ? 0.2 : 0), 1,
+          'ink', line ? 0.25 : 0.5);
+      tops[column] += 18 + lines * 6;
+    });
   },
-  plain({ box }, width, height) {
-    for (let i = 0; i * 11 + 10 < height; i++)
-      box(7, 8 + i * 11, (width - 14) * [0.9, 0.65, 0.8, 0.45][i % 4], 3, 1.5, 'ink', 0.19);
+  // The first pictures side by side; one faint place while there are none.
+  covers({ context, box }, tile, loaded) {
+    const { width, height, covers } = tile;
+    // Room for as many upright pictures as fit, so that a single one does not fill the tile.
+    const places = Math.max(covers.length, Math.min(4, Math.round(width / (height * 2 / 3))), 1);
+    const each = width / places;
+    if (!covers.length) return box(0, 0, each, height, 0, 'ink', 0.08);
+    covers.forEach((file, i) => {
+      const image = cover(file, loaded);
+      const x = i * each + (i ? 1 : 0);
+      const space = each - (i ? 1 : 0);
+      if (!image) return box(x, 0, space, height, 0, 'ink', 0.1);
+      const scale = Math.max(each / image.width, height / image.height);
+      context.save();
+      context.globalAlpha = 1;
+      context.beginPath();
+      context.rect(x, 0, space, height);
+      context.clip();
+      context.drawImage(image, i * each + (each - image.width * scale) / 2, (height - image.height * scale) / 2,
+        image.width * scale, image.height * scale);
+      context.restore();
+    });
   },
+  empty() {},
 };
-
-/** The first pictures side by side, or their empty places while there are none. */
-function covers(painter: Painter, tile: SketchTile, loaded: () => void) {
-  const { context, box } = painter;
-  const { width, height } = tile;
-  const count = tile.covers.length || 4;
-  const each = width / count;
-  for (let i = 0; i < count; i++) {
-    const image = tile.covers[i] ? cover(tile.covers[i], loaded) : undefined;
-    const x = i * each + (i ? 1 : 0);
-    const space = each - (i ? 1 : 0);
-    if (!image) {
-      box(x, 0, space, height, 0, 'ink', i % 2 ? 0.08 : 0.12);
-      continue;
-    }
-    const scale = Math.max(each / image.width, height / image.height);
-    context.save();
-    context.globalAlpha = 1;
-    context.beginPath();
-    context.rect(x, 0, space, height);
-    context.clip();
-    context.drawImage(image, i * each + (each - image.width * scale) / 2, (height - image.height * scale) / 2,
-      image.width * scale, image.height * scale);
-    context.restore();
-  }
-}
 
 /** The pixels of the card, `scale` device pixels to one of its units. */
 export function drawCard(sketch: Sketch, scale: number, loaded: () => void): ImageData {
@@ -222,8 +339,7 @@ export function drawCard(sketch: Sketch, scale: number, loaded: () => void): Ima
     context.clip();
     painter.box(x, y, width, height, 0, 'ink', 0.055);
     context.translate(x, y);
-    if (tile.kind === 'covers') covers(painter, { ...tile, width, height }, loaded);
-    else sketches[tile.kind](painter, width, height);
+    sketches[tile.kind](painter, { ...tile, width, height }, loaded);
     context.restore();
   }
   return context.getImageData(0, 0, canvas.width, canvas.height);

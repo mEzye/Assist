@@ -24,6 +24,10 @@ export const en = {
   'board.current': 'Boards. Current board: {name}',
   'board.new': 'New board',
   'board.name': 'Board name',
+  'board.edit': 'Name and colour of the board',
+  'board.colour': 'Colour',
+  'board.colourNumber': 'Colour {number}',
+  'board.ownColour': 'Own colour',
   'board.workspace': 'Workspace',
 
   'task.new': 'New task',
@@ -116,6 +120,10 @@ export const uk: Record<keyof typeof en, string> = {
   'board.current': 'Дошки. Поточна дошка {name}',
   'board.new': 'Нова дошка',
   'board.name': 'Назва дошки',
+  'board.edit': 'Назва і колір дошки',
+  'board.colour': 'Колір',
+  'board.colourNumber': 'Колір {number}',
+  'board.ownColour': 'Свій колір',
   'board.workspace': 'Робочий простір',
 
   'task.new': 'Нове завдання',

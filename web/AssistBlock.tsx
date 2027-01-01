@@ -4,6 +4,7 @@ import { clockText, dateKey } from './model';
 import type { Task } from './model';
 import { useT } from './i18n';
 import { dateLabel } from './dateLabel';
+import { withoutMarks } from '../shared/plainText';
 import { nextOccurrence } from '../shared/recurrence';
 import './noteTasks.css';
 
@@ -41,7 +42,7 @@ export function AssistBlock({ block, boardId, tasks, onTask, renderTimeline }: {
     <button type="button" className="note-task-card" data-done={task.done || undefined} title={t('noteTasks.openTask')} onClick={() => onTask(stored)}>
       <span className="note-task-mark">{task.done ? <Check size={15} /> : <Clock3 size={15} />}</span>
       <span className="note-task-text">
-        <strong>{task.title}</strong>
+        <strong>{withoutMarks(task.title)}</strong>
         <small>{task.date ? dateLabel(task.date) + (time && ' · ' + time) : t('noteTasks.noDate')}</small>
       </span>
       <ArrowUpRight className="note-task-go" size={15} />

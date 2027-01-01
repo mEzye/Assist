@@ -1,4 +1,6 @@
 import { flushSync } from 'react-dom';
+import { readLine } from '../shared/noteTasks';
+import { withoutMarks } from '../shared/plainText';
 import type { Note } from './model';
 
 export function animateNoteClose(update: () => void) {
@@ -33,6 +35,7 @@ export const withoutTaskIds = (body: string) => body.replace(/[ \t]+\^t-[a-z0-9]
 
 export function noteExcerpt(note: Note) {
   return withoutTaskIds(readingBody(note)).split(/\r?\n/)
-    .map((line) => line.replace(/^[#*>\s-]+/, '').trim())
+    // A task line reads as its title. The day does not matter: the date is not shown.
+    .map((line) => withoutMarks(readLine(line, '2000-01-01')?.title ?? line.replace(/^(?:[#>\s-]|\*(?!\*))+/, '')).trim())
     .find(Boolean)?.slice(0, 100) ?? '';
 }

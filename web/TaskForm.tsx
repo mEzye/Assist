@@ -5,6 +5,7 @@ import { clockText, dateKey, dayMinutes, timeValue } from './model';
 import type { Repeat, Task, TaskDraft } from './model';
 import { useLang, useT, type StringKey } from './i18n';
 import type { Scope } from './taskRequests';
+import { withoutMarks } from '../shared/plainText';
 import { addDays, isoWeekday, resolveOccurrence } from '../shared/recurrence';
 import { defaultLead, reminderLeads } from '../shared/reminders';
 import { placeBy, tieEvents } from '../shared/ties';
@@ -298,7 +299,7 @@ export function TaskForm({
                 <select value={linked} onChange={(change) => setLinked(change.target.value)}>
                   {events.map((item) => (
                     <option value={eventKey(item.id, item.occurrence)} key={eventKey(item.id, item.occurrence)}>
-                      {item.title + ' · ' + when(item.date!, item.start)}
+                      {withoutMarks(item.title) + ' · ' + when(item.date!, item.start)}
                     </option>
                   ))}
                 </select>

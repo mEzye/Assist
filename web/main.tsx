@@ -61,7 +61,7 @@ import type { TileRect, TileResize, WidgetId } from './tiles';
 import { useWidgetDrag } from './useWidgetDrag';
 import { isSingleWidget } from '../shared/widgets';
 import { AddWidget } from './widgets/AddWidget';
-import { NewBoardForm, RenameForm } from './widgets/BoardForms';
+import { boardColors, EditBoardForm, NewBoardForm, RenameForm } from './widgets/BoardForms';
 import { ErrorBoundary } from './widgets/ErrorBoundary';
 import { NotesPanel } from './widgets/NotesPanel';
 import { kindOf, templateName } from './widgets/registry';
@@ -101,15 +101,20 @@ import { CommandPalette, paletteKey } from './CommandPalette';
 import { dateLabel } from './dateLabel';
 import type { QuickTask } from '../shared/quickAdd';
 import { overlapItem } from './overlapText';
+import { withoutMarks } from '../shared/plainText';
 import { newOverlaps } from '../shared/overlaps';
 import { HOME_BOARD } from '../shared/homeBoard';
 
-const boardColors = ['#2865f6', '#8a61e5', '#178668', '#e48749'];
-const loadNoteSheet = () => import('./NoteSheet').then((module) => ({ default: module.NoteSheet }));
-const NoteSheet = lazy(loadNoteSheet);
+type NoteSheetModule = { default: typeof import('./NoteSheet').NoteSheet };
+let noteSheet: NoteSheetModule | undefined;
+const loadNoteSheet = () => import('./NoteSheet').then((module) => noteSheet = { default: module.NoteSheet });
+// A promise always shows the loading line first, even when the code is here: then this answers at once.
+const NoteSheet = lazy(() => noteSheet
+  ? { then: (done: (module: NoteSheetModule) => void) => done(noteSheet!) } as Promise<NoteSheetModule>
+  : loadNoteSheet());
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const googleAuthKeys = { expired: 'google.expired', cancelled: 'google.cancelled', failed: 'google.failed' } as const;
-type DialogType = 'task' | 'board' | 'settings' | 'widget' | 'rename' | null;
+type DialogType = 'task' | 'board' | 'settings' | 'widget' | 'rename' | 'editBoard' | null;
 type SettingsSource = 'settings' | 'avatar' | 'other';
 type WidgetMenu = {
   key: number;
@@ -245,6 +250,7 @@ function App() {
   const [pairCode, setPairCode] = useState('');
   const [focusMinute, setFocusMinute] = useState<{ minute: number }>();
   const [renaming, setRenaming] = useState('');
+  const [editedBoard, setEditedBoard] = useState('');
   const [tileResize, setTileResize] = useState<TileResize>();
   const { canvas, size: canvasSize } = useTileCanvas(visibleBoardId);
   const report = useCallback(
@@ -476,7 +482,7 @@ function App() {
     const single = items.length === 1;
     const fromNotes = items.some((item) => item.noteId);
     setDeleting({
-      title: single ? t('remove.askTask', { name: items[0].title }) : t('remove.askTasks', { count: items.length }),
+      title: single ? t('remove.askTask', { name: withoutMarks(items[0].title) }) : t('remove.askTasks', { count: items.length }),
       detail: fromNotes ? t(single ? 'remove.lineToo' : 'remove.linesToo') : undefined,
       repeating: items.some((item) => item.occurrence),
       fallback: '.widget-grid .timeline-view',
@@ -617,7 +623,7 @@ function App() {
     if (!found.length) return false;
     const shown = found.find((overlap) => overlap.date === date) ?? found[0];
     const text = [
-      t('overlap.notice', { title: shown.other.title }),
+      t('overlap.notice', { title: withoutMarks(shown.other.title) }),
       found.length > 1 ? ` +${found.length - 1}` : '',
       shown.date === date ? '' : `, ${dateLabel(shown.date)}`,
     ].join('');
@@ -1035,6 +1041,16 @@ function App() {
     }
   }
   /** A click in the switcher. */
+  /** Home keeps its name and its house. */
+  function editBoard(id: string) {
+    setBoardsOpen(undefined);
+    setEditedBoard(id);
+    setDialog('editBoard');
+  }
+  const boardMenu = (id: string) => id === HOME_BOARD ? undefined : (event: MouseEvent) => {
+    event.preventDefault();
+    editBoard(id);
+  };
   function pickBoard(id: string) {
     const place = (board: string) => boards.findIndex((item) => item.id === board);
     selectBoard(id, place(id) > place(boardId) ? 'next' : 'previous');
@@ -1050,7 +1066,7 @@ function App() {
       if (!widget) {
         title = t('ideas.boardName');
         const made = await api<Board>('/boards', 'POST', {
-          title, color: boardColors[Math.max(0, boards.length - 1) % boardColors.length],
+          title, color: boardColors[Math.max(0, boards.length - 1) % 4],
           layout: { removedWidgets: ['timeline', 'notes'] },
         });
         widget = await api<PlacedWidget>('/widgets', 'POST', { boardId: made.id, template: 'ideas' });
@@ -1261,6 +1277,7 @@ function App() {
               aria-expanded={Boolean(boardsOpen)}
               aria-label={board ? t('board.current', { name: board.title }) : t('board.boards')}
               onClick={homeClick.clickName}
+              onContextMenu={boardMenu(boardId)}
             >
               <House size={14} />
               <LayoutGrid size={14} />
@@ -1365,7 +1382,7 @@ function App() {
       {widgetMenu && widgetMenu.boardId === boardId && !boardPreviewId && !dialog && (
         <WidgetContextMenu
           key={widgetMenu.key}
-          title={menuItems ? menuItems.length > 1 ? t('bulk.actions') : t('menu.actionsFor', { name: menuItems[0].title })
+          title={menuItems ? menuItems.length > 1 ? t('bulk.actions') : t('menu.actionsFor', { name: withoutMarks(menuItems[0].title) })
             : t('widget.actionsFor', { name: widgets.describe(widgetMenu.widget).title })}
           x={widgetMenu.x}
           y={widgetMenu.y}
@@ -1452,6 +1469,7 @@ function App() {
         <BoardPreviews ref={boardPreviews} open={Boolean(boardsOpen)}
           current={Math.max(0, boards.findIndex((item) => item.id === boardId))} boards={workspace ? boards : []}
           widgets={workspace?.widgets ?? []} templates={widgets.templates} covers={boardCovers} onPick={pickBoard}
+          tasks={workspace?.tasks ?? []} notes={workspace?.notes ?? []}
           onGone={() => setCapsuleUp(false)} />
         <div className="board-options" id="board-options" hidden={!boardsOpen && !capsuleUp}>
           {/* While the capsule leaves, only its content is inert: the pointer back on it opens the switcher again. */}
@@ -1466,6 +1484,7 @@ function App() {
                 title={index < 9 ? `${item.title} (${index + 1})` : undefined}
                 aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
                 onClick={() => pickBoard(item.id)}
+                onContextMenu={boardMenu(item.id)}
                 onFocus={(event) => event.currentTarget.matches(':focus-visible') && boardPreviews.current?.place(index)}
               >
                 {item.id === HOME_BOARD
@@ -1526,7 +1545,7 @@ function App() {
               });
               if (scope) return void erase();
               setDeleting({
-                title: t('remove.askTask', { name: task.title }),
+                title: t('remove.askTask', { name: withoutMarks(task.title) }),
                 detail: task.noteId ? t('remove.lineToo') : undefined,
                 fallback: '.widget-grid .timeline-view',
                 run: erase,
@@ -1539,7 +1558,7 @@ function App() {
         <Modal title={t('board.new')} close={() => setDialog(null)}>
           <NewBoardForm
             // Home does not take a colour from the rotation.
-            color={boardColors[Math.max(0, boards.length - 1) % boardColors.length]}
+            color={boardColors[Math.max(0, boards.length - 1) % 4]}
             templates={widgets.templates}
             onCreated={async (id) => {
               await refresh().catch(report);
@@ -1563,6 +1582,21 @@ function App() {
           onDelete={widgets.removeTemplate}
           close={() => setDialog(null)}
         />
+      )}
+      {dialog === 'editBoard' && boards.some((item) => item.id === editedBoard) && (
+        <Modal title={t('board.edit')} close={() => setDialog(null)}>
+          <EditBoardForm
+            board={boards.find((item) => item.id === editedBoard)!}
+            save={async (change) => {
+              const saved = await api<Board>('/boards/' + editedBoard, 'PATCH', change);
+              setWorkspace((current) => current && {
+                ...current, boards: current.boards.map((item) => item.id === saved.id ? { ...item, ...change } : item),
+              });
+              setDialog(null);
+            }}
+            onError={report}
+          />
+        </Modal>
       )}
       {dialog === 'rename' && widgets.describe(renaming).widget && (
         <Modal title={t('widgets.renameTitle')} close={() => setDialog(null)}>
@@ -1612,6 +1646,7 @@ function App() {
           onTask={jumpToTask}
           onNote={openNote}
           onBoard={switchBoard}
+          onEditBoard={boardId === HOME_BOARD ? undefined : () => editBoard(boardId)}
           onNewTask={() => editTask(null)}
           onNewNote={newNote}
           onToday={goToNow}

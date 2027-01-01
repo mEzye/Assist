@@ -1,4 +1,5 @@
 // Search of the command palette: titles of tasks, notes and boards and the text of notes, in memory.
+import { withoutMarks } from '../shared/plainText';
 import { nextOccurrence } from '../shared/recurrence';
 import { dateKey } from './model';
 import type { Board, Note, Task } from './model';
@@ -38,7 +39,7 @@ export function searchIndex(boards: Board[], tasks: Task[], notes: Note[]): Entr
     ...tasks.map((task): Entry => {
       const shown = task.repeat ? nextOccurrence(task, today) ?? task : task;
       return {
-        kind: 'task', key: 'task:' + task.id, title: shown.title, boardId: task.boardId, done: shown.done, task, shown,
+        kind: 'task', key: 'task:' + task.id, title: withoutMarks(shown.title), boardId: task.boardId, done: shown.done, task, shown,
       };
     }),
     ...notes.map((note): Entry => ({

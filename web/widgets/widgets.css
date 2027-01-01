@@ -119,3 +119,52 @@
 li.widget-message {
   grid-column: 1 / -1;
 }
+.board-colours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0 1px;
+  border: 0;
+}
+.board-colours > legend {
+  padding: 0;
+  margin-bottom: 7px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--muted);
+}
+.form .board-colours > label {
+  position: relative;
+  display: block;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 6px solid var(--glass-well);
+  background: var(--board-color) padding-box;
+  box-shadow: inset 0 0 0 1px var(--glass-well-edge), 0 0 0 1px var(--glass-well-edge);
+  cursor: pointer;
+  transition: box-shadow var(--motion-quick) var(--motion-ease);
+}
+.form .board-colours > .own-colour:not([data-chosen]) {
+  background: conic-gradient(#d23f3f, #c9a21a, #178668, #1597ad, #2865f6, #8a61e5, #d6457f, #d23f3f) padding-box;
+}
+.form .board-colours > label:is(:has(:checked), [data-chosen]) {
+  box-shadow: 0 0 0 2px var(--accent-line);
+}
+.board-colours > label:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+/* The real input covers the dot, unseen. */
+.form .board-colours input {
+  position: absolute;
+  inset: -6px;
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
