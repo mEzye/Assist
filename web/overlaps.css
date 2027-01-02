@@ -144,12 +144,6 @@
 .time-task.stacked.open > .overlap-count {
   opacity: 0;
 }
-@media (prefers-reduced-motion: reduce) {
-  .time-track > .time-task,
-  .time-task.stacked > span {
-    transition: none;
-  }
-}
 
 /* The overlap toast sits at the top, clear of the "No date" list. */
 .toast.overlap-toast {
@@ -161,9 +155,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.overlap-toast > .button {
-  flex: none;
 }
 
 /* A short card clips its time instead of spilling it over the neighbour. */

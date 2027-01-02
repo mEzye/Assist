@@ -1,6 +1,7 @@
 // Tasks tied to an event ("before Team sync"): where they stand follows from the event. Pure.
 // An event is any task with a date that is not tied itself.
 import { isDate } from './dates.js';
+import { withoutMarks } from './plainText.js';
 import { addDays, givenByRule, isoWeekday, nextOccurrence, occurrencesOn, resolveOccurrence } from './recurrence.js';
 import type { Repeatable } from './recurrence.js';
 
@@ -77,6 +78,9 @@ export function tieEvents<T extends Item>(tasks: T[], today: string, minutes: nu
 
 const word = /(?<=^|\s)@(before|after|до|після)[ \t]+/giu;
 
+/** An event is called by its title as written and as shown, without Markdown marks. */
+const names = (event: { title: string }) => [event.title.toLowerCase(), withoutMarks(event.title).toLowerCase()];
+
 /** What a person types and the note fields write. The server replaces it with the date. */
 export const tieText = (when: Tie['when'], event: Repeatable) => `@${when} ${event.title} ${event.date}`;
 
@@ -93,14 +97,14 @@ export function findTie<T extends Item>(text: string, tasks: T[], today: string,
     const dated = /^(.+?)[ \t]+(\d{4}-\d{2}-\d{2})(?![\p{L}\p{N}-])/u.exec(rest);
     let event = dated && isDate(dated[2])
       ? tasks.filter((task) => !task.tie).flatMap((task) => occurrencesOn(task, dated[2]))
-        .find((item) => item.title.toLowerCase() === dated[1])
+        .find((item) => names(item).includes(dated[1]))
       : undefined;
     let to = event ? from + dated![0].length : from;
     if (!event) {
       // The longest name wins, the nearest event among equal ones.
       for (const item of tieEvents(tasks, today, minutes)) {
-        const name = item.title.toLowerCase();
-        if (name.length <= (event?.title.length ?? 0) || !rest.startsWith(name) || /^[\p{L}\p{N}_]/u.test(rest.slice(name.length))) continue;
+        const name = names(item).find((value) => rest.startsWith(value) && !/^[\p{L}\p{N}_]/u.test(rest.slice(value.length)));
+        if (!name || name.length <= to - from) continue;
         event = item;
         to = from + name.length;
       }

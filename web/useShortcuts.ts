@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { moveDay } from './model';
 import type { Board } from './model';
 
-export function useShortcuts({ active, date, setDate, boards, openPalette, newTask, newNote, goToNow, switchBoard,
+export function useShortcuts({ active, date, setDate, boards, openPalette, newIdea, newTask, newNote, goToNow, switchBoard,
   picked, deletePicked, clearPicked, openPicked }: {
   /** False while something else owns the keys. */
   active: boolean;
@@ -11,6 +11,7 @@ export function useShortcuts({ active, date, setDate, boards, openPalette, newTa
   setDate: (date: string) => void;
   boards: Board[];
   openPalette: (help?: boolean) => void;
+  newIdea: () => void;
   newTask: () => void;
   newNote: () => void;
   goToNow: () => void;
@@ -44,6 +45,7 @@ export function useShortcuts({ active, date, setDate, boards, openPalette, newTa
       if (!target.closest('.timeline-view, [role="separator"]'))
         run = () => setDate(moveDay(date, code === 'ArrowLeft' ? -1 : 1));
     } else if (event.repeat) return;
+    else if (code === 'KeyI') run = newIdea;
     else if (code === 'KeyN') run = newTask;
     else if (code === 'KeyM') run = newNote;
     else if (code === 'KeyT') run = goToNow;

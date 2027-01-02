@@ -24,17 +24,22 @@ import type { Board, Task } from './model';
 import { overlapStacks, overlapsOn } from '../shared/overlaps';
 import { HOME_BOARD } from '../shared/homeBoard';
 import { overlapItem } from './overlapText';
+import { withoutMarks } from '../shared/plainText';
 import { expandTasks } from '../shared/recurrence';
 import type { TileRect } from './tiles';
 import { isAheadBefore, pickMode, taskKey as itemKey } from './selection';
 import type { PickMode } from './selection';
-import { WidgetCollapseStrip } from './WidgetCollapseStrip';
+import { WidgetFrame } from './widgets/WidgetFrame';
 import { EventClip, EventClipDefs } from './EventClip';
 import { isOverdue } from '../shared/overdue';
 import { openBefore } from '../shared/ties';
+import { TaskGrips } from './TaskGrips';
 import { TieOf, tieView } from './tieView';
 import { dateLabel } from './dateLabel';
 import { useLang, useT } from './i18n';
+import { blurStacks } from './motionTrail';
+import { ice } from './ice/ice';
+import { Button } from './ice/Button';
 
 // The height of a lane, and how far each next card of a folded stack sticks out. The CSS gets both.
 const LANE = 65;
@@ -44,6 +49,8 @@ const HOURS = Array.from({ length: 24 }, (_, index) => index);
 const DOUBLE_CLICK = 1000;
 // A narrower card has no room to offer a note it does not have yet.
 const CLIP_ROOM = 60;
+// How long a finger rests on a task before it may drag it.
+const HOLD = 350;
 const OVERDUE_KEY = 'assist-overdue';
 
 export function Timeline({
@@ -119,7 +126,17 @@ export function Timeline({
     startX: number;
     startY: number;
     moved: boolean;
+    pen: boolean;
+    /** A finger or a pen on a chip that had no scrolling of its own. */
+    fixed: boolean;
+    /** A finger waits for this before it may drag. */
+    hold?: number;
+    lifted: boolean;
   } | null>(null);
+  // The card or chip a finger has picked up.
+  const [lifted, setLifted] = useState<string>();
+  /** Set from the lift to the end of that touch, which must not end in a click. */
+  const held = useRef(false);
   const pan = useRef<{
     pointerId: number;
     startX: number;
@@ -146,13 +163,14 @@ export function Timeline({
   const [now, setNow] = useState(() => new Date());
   const [follow, setFollow] = useState(true);
   const [panning, setPanning] = useState(false);
+  /** The selected task while one of its edges is dragged, with the new times. */
+  const [sizing, setSizing] = useState<Task>();
   const [dragging, setDragging] = useState<{
     task: Task;
     start: number;
   } | null>(null);
   const isToday = date === dateKey(now);
-  const minutes =
-    now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const minutes = now.getHours() * 60 + now.getMinutes();
   const today = dateKey();
   // Left open past midnight, the timeline of today goes on to the new day.
   const lastToday = useRef(today);
@@ -238,7 +256,7 @@ export function Timeline({
     const view = tieView(task, allTasks);
     return view && <TieOf view={view} />;
   };
-  const beforeTitle = (waiting: Task[]) => t('ties.openBefore', { titles: waiting.map((item) => item.title).join(', ') });
+  const beforeTitle = (waiting: Task[]) => t('ties.openBefore', { titles: waiting.map((item) => withoutMarks(item.title)).join(', ') });
   const beforeMark = (waiting: Task[], size: number) => waiting.length > 0 && (
     <span className="before-mark" title={beforeTitle(waiting)}>
       <ListTodo size={size} aria-hidden="true" />{waiting.length}
@@ -247,7 +265,7 @@ export function Timeline({
   /** A task in the all-day row or in a list under the time scale. `after` stands outside its button. */
   const chip = (task: Task, details: ReactNode, after?: ReactNode) => (
     <div
-      className={'day-task' + (selected.has(itemKey(task)) ? ' selected' : kin(task) ? ' kin' : '')}
+      className={'day-task' + (lifted === itemKey(task) ? ' lifted' : '') + (selected.has(itemKey(task)) ? ' selected' : kin(task) ? ' kin' : '')}
       data-item={itemKey(task)}
       key={itemKey(task)}
     >
@@ -262,7 +280,7 @@ export function Timeline({
         className={[!compact && 'schedule-source', task.done && 'struck'].filter(Boolean).join(' ')}
         {...taskPointerHandlers(task)}
       >
-        {task.title}
+        {withoutMarks(task.title)}
         {details}
         {boardTag(task)}
       </button>
@@ -271,7 +289,11 @@ export function Timeline({
   );
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    // The board is drawn again only when the minute changes.
+    const timer = window.setInterval(() => setNow((old) => {
+      const next = new Date();
+      return Math.floor(next.getTime() / 60_000) === Math.floor(old.getTime() / 60_000) ? old : next;
+    }), 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -348,11 +370,54 @@ export function Timeline({
 
   function pointerDown(event: PointerEvent<HTMLButtonElement>, task: Task) {
     if (event.button !== 0 || compact || drag.current) return;
-    drag.current = {
+    const active: NonNullable<(typeof drag)['current']> = {
       task, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false,
+      pen: event.pointerType === 'pen',
+      fixed: unplaced(task) && !event.currentTarget.closest('.overdue'),
+      lifted: false,
     };
+    drag.current = active;
+    held.current = false;
+    if (event.pointerType === 'touch')
+      active.hold = window.setTimeout(() => {
+        active.lifted = held.current = true;
+        firstClick.current = undefined;
+        setFollow(false);
+        setLifted(itemKey(task));
+      }, HOLD);
     event.currentTarget.setPointerCapture(event.pointerId);
   }
+
+  // A touch scrolls the page until the task is lifted; from then on the page stays still.
+  useEffect(() => {
+    const move = (event: TouchEvent) => {
+      const active = drag.current;
+      if (!active) return;
+      const touched = event.touches[0];
+      // A pen drags at once.
+      const pen = active.pen && (active.fixed ||
+        Math.abs(touched.clientX - active.startX) > Math.abs(touched.clientY - active.startY));
+      if (active.lifted || pen) event.preventDefault();
+    };
+    const end = (event: TouchEvent) => {
+      if (held.current && event.cancelable) event.preventDefault();
+    };
+    // The menu of a held task waits for the finger to leave without a move.
+    const menu = (event: Event) => {
+      if (!event.isTrusted || drag.current?.hold === undefined) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('touchmove', move, { passive: false });
+    window.addEventListener('touchend', end, { passive: false });
+    window.addEventListener('contextmenu', menu, true);
+    return () => {
+      window.removeEventListener('touchmove', move);
+      window.removeEventListener('touchend', end);
+      window.removeEventListener('contextmenu', menu, true);
+      clearTimeout(drag.current?.hold);
+    };
+  }, []);
 
   function dropMinute(event: PointerEvent<HTMLButtonElement>) {
     const track = viewport.current?.querySelector('.time-track')?.getBoundingClientRect();
@@ -379,8 +444,14 @@ export function Timeline({
     const active = drag.current;
     if (!active || active.pointerId !== event.pointerId) return;
     const x = event.clientX - active.startX;
-    const y = unplaced(active.task) ? event.clientY - active.startY : 0;
+    const finger = active.hold !== undefined;
+    const y = finger || unplaced(active.task) ? event.clientY - active.startY : 0;
     if (!active.moved && Math.hypot(x, y) < 7) return;
+    // A finger that moves before the lift is scrolling.
+    if (finger && !active.lifted) {
+      cancelDrag(event);
+      return;
+    }
     active.moved = true;
     firstClick.current = undefined;
     setMoving(true);
@@ -393,6 +464,8 @@ export function Timeline({
     if (drag.current?.pointerId !== event.pointerId) return;
     const active = drag.current;
     drag.current = null;
+    clearTimeout(active.hold);
+    setLifted(undefined);
     setDragging(null);
     setMoving(false);
     return active;
@@ -400,6 +473,11 @@ export function Timeline({
 
   function pointerUp(event: PointerEvent<HTMLButtonElement>) {
     const active = cancelDrag(event);
+    // Held and let go in place: the menu of the task.
+    if (active?.lifted && !active.moved)
+      event.currentTarget.dispatchEvent(new window.MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY,
+      }));
     if (active?.moved) {
       suppressClick.current = true;
       const { task } = active;
@@ -494,53 +572,58 @@ export function Timeline({
   }
 
   return (
-    <section className={'panel timeline' + (moving ? ' moving' : '')} data-widget="timeline" data-day={date} aria-label={t('timeline.label')} style={tile}>
-      {onCollapse && (
-        <WidgetCollapseStrip label={t('timeline.collapse')} onCollapse={onCollapse} />
-      )}
-      <div className="panel-head">
-        <div className="panel-title">
-          <div>
-            <h2>{t('timeline.title')}</h2>
-            <p>{dayFormat.format(localDate(date))}</p>
-          </div>
-        </div>
+    <WidgetFrame
+      id="timeline"
+      className={'timeline' + (moving ? ' moving' : '')}
+      data-day={date}
+      aria-label={t('timeline.label')}
+      tile={tile}
+      collapseLabel={t('timeline.collapse')}
+      onCollapse={onCollapse}
+      title={t('timeline.title')}
+      subtitle={dayFormat.format(localDate(date))}
+      actions={<>
         {!compact && (
-          <div className="actions">
+          <div className="timeline-days" data-ice="group" ref={ice}>
             <button
-              className="icon-button"
+              type="button"
+              className="ice-cell"
               aria-label={t('timeline.previousDay')}
               title={`${t('timeline.previousDay')} (←)`}
               aria-keyshortcuts="ArrowLeft"
               onClick={() => setDate(moveDay(date, -1))}
             >
-              <ChevronLeft size={17} />
+              <ChevronLeft size={18} />
             </button>
             <button
-              className="icon-button"
+              type="button"
+              className="ice-cell"
               aria-label={t('timeline.nextDay')}
               title={`${t('timeline.nextDay')} (→)`}
               aria-keyshortcuts="ArrowRight"
               onClick={() => setDate(moveDay(date, 1))}
             >
-              <ChevronRight size={17} />
+              <ChevronRight size={18} />
             </button>
             <button
-              className="button primary now-button"
+              type="button"
+              className="ice-cell now-button"
+              data-main
+              data-text
               aria-label={t('timeline.nowAria')}
               title={`${t('timeline.now')} (T)`}
               aria-keyshortcuts="T"
-              aria-pressed={follow && isToday}
               onClick={() => {
                 setDate(today);
                 setFollow(true);
                 center(minutes);
               }}
             >
-              <LocateFixed size={15} /> {t('timeline.now')}
+              <LocateFixed size={16} /> <span>{t('timeline.now')}</span>
             </button>
             <button
-              className="icon-button"
+              type="button"
+              className="ice-cell"
               aria-label={t('timeline.newTask')}
               title={`${t('timeline.newTask')} (N)`}
               aria-keyshortcuts="N"
@@ -554,7 +637,8 @@ export function Timeline({
           </div>
         )}
         {selectionBar}
-      </div>
+      </>}
+    >
       {dayGroups.map(({ label, items }) => (
         <div className="all-day" key={label}>
           <span className="section-label">{label}</span>
@@ -643,6 +727,7 @@ export function Timeline({
             width: 1440 * SCALE, height: 49 + count * LANE,
             '--lane-step': LANE + 'px', '--layer-step': LAYER + 'px',
           } as CSSProperties}
+          ref={blurStacks}
         >
           {!compact && <EventClipDefs />}
           {HOURS.map((hour) => (
@@ -657,7 +742,8 @@ export function Timeline({
           {Array.from({ length: count }, (_, lane) => (
             <div key={lane} className="lane" style={{ top: 45 + lane * LANE }} />
           ))}
-          {cards.map(({ task, lane, layer, size, place }) => {
+          {cards.map(({ task: stored, lane, layer, size, place }) => {
+            const task = sizing && itemKey(sizing) === itemKey(stored) ? sizing : stored;
             const start = dragging && itemKey(dragging.task) === itemKey(task) ? dragging.start : task.start!;
             const point = task.end === null || task.end === task.start;
             const width = taskWidth(task);
@@ -680,6 +766,7 @@ export function Timeline({
                 className={[
                   'time-task color-' + place % 3, point && 'point', task.done && 'done',
                   stacked && 'stacked', layer > 0 && 'under', unfolded && 'open',
+                  lifted === itemKey(task) && 'lifted',
                   selected.has(itemKey(task)) ? 'selected' : kin(task) && 'kin', clip && hasNote && !tucked && 'noted',
                 ].filter(Boolean).join(' ')}
                 style={{
@@ -688,7 +775,7 @@ export function Timeline({
                   ...(stacked && { '--layer': layer, zIndex: size - layer + 1 }),
                 } as CSSProperties}
                 title={[
-                  task.title, board?.title, tied && tied.word + ' ' + tied.name,
+                  withoutMarks(task.title), board?.title, tied && tied.word + ' ' + tied.name,
                   waiting.length > 0 && beforeTitle(waiting),
                   overlapText,
                 ].filter(Boolean).join('\n')}
@@ -704,7 +791,7 @@ export function Timeline({
                   </span>
                 )}
                 {boardTag(task)}
-                <span className="time-task-title">{task.title}</span>
+                <span className="time-task-title">{withoutMarks(task.title)}</span>
                 <span className={'time-task-time' + (waiting.length ? ' marked' : '')}>
                   <span className="time-text">
                     {clockText(start)}
@@ -716,11 +803,22 @@ export function Timeline({
                 </span>
                 {stacked && layer === 0 && <span className="overlap-count" aria-hidden="true">{size}</span>}
                 {others.length > 0 && <span className="visually-hidden">{overlapText}</span>}
+                {!compact && !point && selected.size === 1 && selected.has(itemKey(task)) && (
+                  <TaskGrips start={task.start!} end={task.end!}
+                    onSize={(start, end) => {
+                      firstClick.current = undefined;
+                      setSizing({ ...stored, start, end });
+                    }}
+                    onDone={(start, end, kept) => {
+                      setSizing(undefined);
+                      if (kept && (start !== stored.start || end !== stored.end)) onMove(stored, date, start, end);
+                    }} />
+                )}
               </button>
               {clip && (
                 <EventClip
                   item={itemKey(task)}
-                  title={task.title}
+                  title={withoutMarks(task.title)}
                   has={hasNote}
                   className={[stacked && 'stacked', unfolded && 'open', tucked && 'tucked'].filter(Boolean).join(' ')}
                   style={{
@@ -745,7 +843,7 @@ export function Timeline({
               aria-hidden="true"
             >
               <span className="point-marker"><Bell size={10} /></span>
-              <span className="time-task-title">{dragging.task.title}</span>
+              <span className="time-task-title">{withoutMarks(dragging.task.title)}</span>
               <span className="time-task-time">{clockText(dragging.start)}</span>
             </div>
           )}
@@ -792,9 +890,9 @@ export function Timeline({
                     <span className="overdue-day">{dateLabel(task.date!)}</span>
                     {tieOf(task)}
                   </>,
-                  <button type="button" className="to-today" onClick={() => onMove(task, today, null, null)}>
+                  <Button small data-hover="" className="to-today" onClick={() => onMove(task, today, null, null)}>
                     {t('timeline.toToday')}
-                  </button>,
+                  </Button>,
                 ))}
               </div>
             )}
@@ -809,6 +907,6 @@ export function Timeline({
           </div>
         )}
       </div>}
-    </section>
+    </WidgetFrame>
   );
 }

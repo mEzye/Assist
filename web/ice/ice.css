@@ -1,0 +1,136 @@
+/* The buttons, see `ice.ts`. The ice itself is drawn on the canvas. */
+[data-ice] {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  /* As wide as the ice parts, or an icon would not stand in the middle of its piece. */
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 0;
+  text-align: left;
+  /* The canvas is bigger than the group; it must not add a scrollbar. */
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+[data-ice] > canvas {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  max-width: none;
+  pointer-events: none;
+}
+[data-solid] { overflow-clip-margin: 40px; --ice-ink: var(--ink); }
+/* What is under a floating group shows through it, blurred: a pane under every piece of its ice. An ancestor with
+   opacity, a filter, a clip-path or a backdrop-filter of its own leaves them nothing to blur. */
+.frost {
+  position: absolute;
+  corner-shape: round;
+  pointer-events: none;
+  -webkit-backdrop-filter: var(--ice-frost);
+  backdrop-filter: var(--ice-frost);
+}
+[data-solid] > .frost { box-shadow: 0 10px 16px -4px var(--ice-float); }
+/* So a floating group fades by its parts, and what it stands in only moves: then it is glass from the first frame. */
+[data-solid] > * { animation: part-in var(--motion-quick) var(--motion-ease) backwards; }
+[data-solid] > :not(.frost) { animation: part-in var(--motion-quick) var(--motion-ease) backwards, motion-blur-in var(--motion-quick) linear; }
+[data-closing] > [data-solid] > * { animation: part-out var(--motion-quick) var(--motion-ease) both; }
+@keyframes part-in { from { opacity: 0; } }
+@keyframes part-out { to { opacity: 0; } }
+/* The still copies of boards are many and large: nothing is blurred in them. */
+[data-board-copy] .frost {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ice-cell {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 34px;
+  min-width: 38px;
+  padding: 0 9px;
+  color: var(--ice-ink);
+  font-size: 13px;
+  font-weight: 620;
+  white-space: nowrap;
+  transition: color 160ms;
+}
+/* A list of choices can be a cell too. */
+select.ice-cell { width: auto; min-height: 0; border: 0; background: none; box-shadow: none; }
+.ice-cell > svg { flex: none; }
+.ice-cell[data-text] { padding: 0 14px; }
+[data-ice='one'] > .ice-cell { flex: 1; padding: 0 15px; }
+[data-ice='one'] > .ice-cell > .lucide-plus { transition: rotate 340ms var(--motion-ease); }
+[data-ice='one']:hover > .ice-cell > .lucide-plus { rotate: 90deg; }
+.ice-cell:is([data-live], [aria-pressed='true'], [aria-expanded='true'], [aria-current='true']) { color: var(--ice-hot); }
+.ice-cell[data-set]:not([data-live]) { color: var(--accent-ink); }
+.ice-cell[data-danger], [data-danger] > .ice-cell { color: var(--danger); }
+.ice-cell[data-main], [data-main] > .ice-cell { color: var(--cta-ink); }
+.ice-cell[hidden] { display: none; }
+.ice-cell:focus-visible, [data-ice]:focus-visible { outline: none; }
+[data-size='s'] { gap: 3px; }
+[data-size='s'] > .ice-cell { height: 28px; min-width: 32px; padding: 0 6px; font-size: 12.5px; }
+[data-size='s'] > .ice-cell[data-text], [data-size='s'][data-ice='one'] > .ice-cell { padding: 0 11px; }
+[data-column] > .ice-cell { width: 34px; min-width: 0; padding: 0; }
+[data-ice='menu'], [data-column][data-ice] { flex-direction: column; padding: 0 2px; }
+[data-ice='menu'] { gap: 3px; }
+[data-ice='menu'] > .ice-cell { justify-content: flex-start; gap: 10px; width: 100%; height: 31px; padding: 0 11px; }
+[data-ice='menu'] > .ice-cell > :last-child:not(:first-child, .ice-text) { margin-left: auto; }
+[data-ice='switch'] { gap: 0; padding: 2px; }
+[data-ice='switch'] > .ice-cell { width: 21px; min-width: 0; height: 22px; padding: 0; }
+/* The button under the pointer widens to one common width, so that it never slips away from the pointer. */
+[data-names] > .ice-cell { justify-content: flex-start; gap: 0; padding: 0 10px; }
+[data-names][data-size='s'] > .ice-cell { padding: 0 8px; }
+.ice-name { width: 0; overflow: hidden; text-align: left; opacity: 0; transition: width 240ms var(--motion-ease), opacity 120ms; }
+.ice-name > span { display: inline-block; padding-left: 8px; color: var(--muted); font-weight: 540; }
+.ice-name b { color: var(--ink); font-weight: 650; }
+[data-live] > .ice-name { width: var(--ice-name); opacity: 1; transition: width 240ms var(--motion-ease), opacity 200ms 50ms; }
+/* In a small window the icons wait inside three dots. */
+@media (hover: hover) {
+  /* The buttons cannot be pressed yet, so the group itself feels the pointer. */
+  [data-dots] { pointer-events: auto; }
+  [data-dots] > .ice-cell { opacity: 0; transition: opacity 140ms, color 160ms; }
+  [data-dots][data-on] > .ice-cell { opacity: 1; transition: opacity 200ms 50ms, color 160ms; }
+  [data-dots]:not([data-on]) > .ice-cell { pointer-events: none; }
+  [data-dots]::after {
+    content: '';
+    position: absolute;
+    inset: 0 12px 0 auto;
+    width: 27px;
+    margin-block: auto;
+    height: 4px;
+    background: radial-gradient(circle, var(--ice-ink) 2px, transparent 2.5px) 0 / 9px 4px space;
+    pointer-events: none;
+    transition: opacity 200ms 120ms, translate 300ms var(--motion-ease) 80ms;
+  }
+  [data-dots][data-on]::after { opacity: 0; translate: -72px; transition: opacity 140ms 40ms, translate 340ms var(--motion-ease); }
+}
+/* A button over a picture: dark clear glass at rest, half way to ice under the pointer. The picture stays visible through it. */
+.ice-glass {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  corner-shape: round;
+  color: #fff;
+  background: rgb(6 9 16 / 62%);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 16%);
+  transition: background 180ms, opacity 140ms;
+}
+:root[data-buttons='square'] .ice-glass { border-radius: 8px; }
+.ice-glass > svg { position: relative; }
+.ice-glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  background: linear-gradient(165deg, rgb(214 230 255 / 30%), rgb(190 215 255 / 9%) 48%, rgb(170 206 255 / 22%));
+  box-shadow: inset 0 1px 0 rgb(240 247 255 / 50%), inset 0 0 0 1px rgb(225 238 255 / 24%);
+  transition: opacity 180ms;
+}
+.ice-glass:is(:hover, :focus-visible) { background: rgb(6 9 16 / 42%); }
+.ice-glass:is(:hover, :focus-visible)::before { opacity: 1; }

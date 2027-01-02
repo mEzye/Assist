@@ -8,6 +8,8 @@ import { attachDate } from './NoteFields';
 import { readingBody } from './notePresentation';
 import type { Note, Task } from './model';
 import { useT } from './i18n';
+import { Button } from './ice/Button';
+import { ice } from './ice/ice';
 
 const NotePreview = lazy(() => import('./NotePreview'));
 
@@ -89,16 +91,14 @@ export function NoteSheet({ note, tasks, saving, error, busy, takeFocus, onChang
                 {error === 'conflict' ? (
                   <>
                     <p>{t('note.conflict')}</p>
-                    <button type="button" className="button subtle" onClick={onCopy} disabled={busy || !note.title.trim()}>
-                      {t('note.saveCopy')}
-                    </button>
+                    <Button onClick={onCopy} disabled={busy || !note.title.trim()}>{t('note.saveCopy')}</Button>
                   </>
                 ) : error === 'title' ? (
                   <p>{t('note.titleRequired')}</p>
                 ) : (
                   <>
                     <p>{t('note.saveFailed')}</p>
-                    <button type="button" className="button subtle" onClick={onRetry} disabled={busy}>{t('note.retrySave')}</button>
+                    <Button onClick={onRetry} disabled={busy}>{t('note.retrySave')}</Button>
                   </>
                 )}
               </div>
@@ -112,8 +112,8 @@ export function NoteSheet({ note, tasks, saving, error, busy, takeFocus, onChang
       </div>
       <div className="note-actions">
         {showTools && (
-          <div className="note-inserts">
-            <button type="button" className="icon-button" aria-label={t('note.rename')} title={t('note.rename')} disabled={busy} onClick={() => {
+          <div className="note-inserts" data-ice="group" ref={ice}>
+            <button type="button" className="ice-cell" aria-label={t('note.rename')} title={t('note.rename')} disabled={busy} onClick={() => {
               const title = editor.current?.dom.closest('.note-sheet')?.querySelector<HTMLInputElement>('.note-title-input');
               if (title) title.focus();
               else {
@@ -123,35 +123,35 @@ export function NoteSheet({ note, tasks, saving, error, busy, takeFocus, onChang
             }}>
               <Type size={16} />
             </button>
-            <button type="button" className="button subtle" disabled={busy} onClick={() => insert({ type: 'timeline', date: 'today' })}>
-              <Clock3 size={14} /> {t('note.schedule')}
+            <button type="button" className="ice-cell" data-text="" title={t('note.schedule')} aria-label={t('note.schedule')} disabled={busy} onClick={() => insert({ type: 'timeline', date: 'today' })}>
+              <Clock3 size={16} /> <span>{t('note.schedule')}</span>
             </button>
-            <select aria-label={t('note.insertTask')} value="" disabled={busy || !tasks.length} onChange={(event) => {
+            <select className="ice-cell" aria-label={t('note.insertTask')} value="" disabled={busy || !tasks.length} onChange={(event) => {
               if (event.target.value) insert({ type: 'task', id: event.target.value });
             }}>
               <option value="">{t('note.insertTask')}</option>
               {tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
             </select>
-            <button type="button" className="icon-button" aria-label={t('note.markdownPreview')} title={t('note.markdownPreview')} aria-pressed={showPreview} onClick={() => setShowPreview(!showPreview)}>
+            <button type="button" className="ice-cell" aria-label={t('note.markdownPreview')} title={t('note.markdownPreview')} aria-pressed={showPreview} onClick={() => setShowPreview(!showPreview)}>
               <Eye size={16} />
             </button>
-            <button type="button" className="icon-button note-delete" aria-label={t('note.delete')} title={t('note.delete')} onClick={onDelete} disabled={busy || saving}>
+            <button type="button" className="ice-cell" data-danger="" aria-label={t('note.delete')} title={t('note.delete')} onClick={onDelete} disabled={busy || saving}>
               <Trash2 size={16} />
             </button>
           </div>
         )}
-        <div className="note-toolbar" role="group" aria-label={t('note.formatting')}>
-          <button type="button" aria-label={t('note.bold')} title={t('note.bold')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteStyle(editor.current, '**')}><Bold size={17} /></button>
-          <button type="button" aria-label={t('note.italic')} title={t('note.italic')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteStyle(editor.current, '*')}><Italic size={17} /></button>
-          <button type="button" aria-label={t('note.list')} title={t('note.list')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteList(editor.current, false)}><List size={18} /></button>
-          <button type="button" aria-label={t('note.checklist')} title={t('note.checklist')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteList(editor.current, true)}><ListChecks size={18} /></button>
-          <button type="button" aria-label={t('noteTasks.attach')} title={`${t('noteTasks.attach')} (@)`} disabled={busy || source} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && attachDate(editor.current, (blockId) => {
+        <div className="note-toolbar" data-ice="group" data-hover="" ref={ice} role="group" aria-label={t('note.formatting')}>
+          <button type="button" className="ice-cell" aria-label={t('note.bold')} title={t('note.bold')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteStyle(editor.current, '**')}><Bold size={18} /></button>
+          <button type="button" className="ice-cell" aria-label={t('note.italic')} title={t('note.italic')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteStyle(editor.current, '*')}><Italic size={18} /></button>
+          <button type="button" className="ice-cell" aria-label={t('note.list')} title={t('note.list')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteList(editor.current, false)}><List size={18} /></button>
+          <button type="button" className="ice-cell" aria-label={t('note.checklist')} title={t('note.checklist')} disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && toggleNoteList(editor.current, true)}><ListChecks size={18} /></button>
+          <button type="button" className="ice-cell" aria-label={t('noteTasks.attach')} title={`${t('noteTasks.attach')} (@)`} disabled={busy || source} onMouseDown={(event) => event.preventDefault()} onClick={() => editor.current && attachDate(editor.current, (blockId) => {
             const task = tasks.find((item) => item.noteId === note.id && item.blockId === blockId);
             if (task) onEditTask(task);
             return Boolean(task);
           })}><CalendarClock size={18} /></button>
-          <button type="button" aria-label={t('note.markdownSource')} title={t('note.markdownSource')} aria-pressed={source} onClick={() => setSource(!source)}><Code2 size={18} /></button>
-          <button type="button" aria-label={t('note.actions')} title={t('note.actions')} aria-expanded={showTools} onClick={() => setShowTools(!showTools)}><Plus size={19} /></button>
+          <button type="button" className="ice-cell" aria-label={t('note.markdownSource')} title={t('note.markdownSource')} aria-pressed={source} onClick={() => setSource(!source)}><Code2 size={18} /></button>
+          <button type="button" className="ice-cell" aria-label={t('note.actions')} title={t('note.actions')} aria-expanded={showTools} onClick={() => setShowTools(!showTools)}><Plus size={18} /></button>
         </div>
       </div>
     </div>

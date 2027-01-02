@@ -1,6 +1,7 @@
 // The count and the actions of a selection, over the head of its widget.
 import { Trash2, X } from 'lucide-react';
 import { useT } from './i18n';
+import { ice } from './ice/ice';
 import type { Board } from './model';
 
 export function SelectionBar({ count, boards, stuck, onMove, onDelete, onClear }: {
@@ -24,14 +25,15 @@ export function SelectionBar({ count, boards, stuck, onMove, onDelete, onClear }
         <option value="" disabled>{t('bulk.moveTo')}</option>
         {boards.map((item) => <option value={item.id} key={item.id}>{item.title}</option>)}
       </select>
-      <button type="button" className="icon-button selection-delete" aria-label={t('common.delete')}
-        title={t('common.delete')} onClick={onDelete}>
-        <Trash2 size={16} />
-      </button>
-      <button type="button" className="icon-button quiet" aria-label={t('bulk.clear')} title={t('bulk.clear')}
-        onClick={onClear}>
-        <X size={16} />
-      </button>
+      <div data-ice="group" ref={ice}>
+        <button type="button" className="ice-cell" data-danger="" aria-label={t('common.delete')} title={t('common.delete')}
+          onClick={onDelete}>
+          <Trash2 size={16} />
+        </button>
+        <button type="button" className="ice-cell" aria-label={t('bulk.clear')} title={t('bulk.clear')} onClick={onClear}>
+          <X size={16} />
+        </button>
+      </div>
     </div>
   );
 }

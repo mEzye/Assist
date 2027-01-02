@@ -1,4 +1,4 @@
-// Strings of repeating tasks: web/TaskForm.tsx and web/Timeline.tsx.
+// Strings of repeating tasks: web/TaskEditor.tsx and web/Timeline.tsx.
 export const en = {
   'repeat.label': 'Repeat',
   'repeat.none': 'Does not repeat',

@@ -2,6 +2,10 @@ node_modules/
 dist/
 .env
 .data/
+.data-example/
+.data-backup/
 *.tsbuildinfo
 CONSTITUTION.md
 AGENT-NOTES.md
+# The approved looks, kept locally
+design/

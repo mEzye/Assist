@@ -1,13 +1,13 @@
 // Records assets/demo.gif: starts Assist on a temporary database, fills it from content.ts,
 // plays scenario.ts in a real browser and turns the captured frames into a GIF.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, type Browser } from 'playwright-core';
 import ffmpegPath from 'ffmpeg-static';
-import { account, boards, homeBoard, now } from './content';
+import { account, boards, homeBoard, now, templates, weather, type DemoTiles } from './content';
 import { HOME_BOARD } from '../shared/homeBoard';
 import { scenario } from './scenario';
 import { createStage, drawCursor } from './stage';
@@ -32,7 +32,7 @@ async function startServer() {
   const port = await freePort();
   const origin = `http://localhost:${port}`;
   const env: NodeJS.ProcessEnv = {
-    ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_URL: origin, ASSIST_DATA_DIR: join(temp, 'data'),
+    ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_URL: origin, ASSIST_DATA_DIR: join(temp, 'data'), ASSIST_BACKUP_DIR: 'off',
   };
   // Never touch a real database or real integrations.
   for (const key of ['DATABASE_URL', 'NODE_ENV', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'VAPID_PRIVATE_KEY'])
@@ -54,8 +54,9 @@ async function seed(origin: string) {
   async function call(method: string, path: string, body?: unknown) {
     const response = await fetch(`${origin}/api${path}`, {
       method,
-      headers: { cookie, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
+      // The server takes a change only from its own page.
+      headers: { cookie, origin, ...(body ? { 'Content-Type': body instanceof Uint8Array ? 'image/webp' : 'application/json' } : {}) },
+      body: body instanceof Uint8Array ? new Uint8Array(body) : body ? JSON.stringify(body) : undefined,
     });
     if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
     cookie ||= response.headers.get('set-cookie')?.split(';')[0] ?? '';
@@ -65,7 +66,15 @@ async function seed(origin: string) {
   const { boards: created } = await call('GET', '/workspace');
   // Home stays: the server creates it and does not let it go.
   for (const board of created) if (board.id !== HOME_BOARD) await call('DELETE', `/boards/${board.id}`);
-  for (const { tasks, notes, ...board } of boards) {
+  const templateIds = new Map<string, string>();
+  for (const template of templates) templateIds.set(template.name, (await call('POST', '/templates', template)).id);
+  /** The app makes a small and a large copy of a picture; these are small enough to serve as both. */
+  async function picture(name: string) {
+    const file = readFileSync(join(import.meta.dirname, 'pictures', `${name}.webp`));
+    const [small, large] = [await call('POST', '/media', file), await call('POST', '/media', file)];
+    return { small: small.id, large: large.id, width: 480, height: 720 };
+  }
+  for (const { tasks, notes, widgets, tiles, ...board } of boards) {
     const { id: boardId } = await call('POST', '/boards', board);
     const clips: { taskId: string; note: string }[] = [];
     for (const { clippedNote, ...task } of tasks) {
@@ -78,6 +87,24 @@ async function seed(origin: string) {
       if (!noteIds.has(note)) throw new Error(`No note "${note}" to clip on the board "${board.title}"`);
       await call('PATCH', `/tasks/${taskId}`, { eventNoteId: noteIds.get(note) });
     }
+    if (!widgets) continue;
+    const widgetIds = new Map<string, string>();
+    for (const { template, items = [], ...widget } of widgets) {
+      const { id } = await call('POST', '/widgets', { ...widget, boardId, template: templateIds.get(template) ?? template });
+      widgetIds.set(template, id);
+      for (const [order, item] of items.entries()) {
+        const data: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(item))
+          data[key] = typeof value === 'object' ? await picture(value.picture) : value;
+        await call('POST', `/widgets/${id}/items`, { data, order });
+      }
+    }
+    const place = (node: DemoTiles): unknown => typeof node === 'string'
+      ? widgetIds.get(node)
+      : { ...node, first: place(node.first), second: place(node.second) };
+    await call('PATCH', `/boards/${boardId}`, {
+      layout: { removedWidgets: ['timeline', 'notes'], ...(tiles && { tiles: place(tiles) }) },
+    });
   }
 }
 
@@ -96,7 +123,9 @@ async function openBrowser() {
 }
 
 async function openDemo(browser: Browser, origin: string) {
-  const context = await browser.newContext({ viewport: size, locale: 'en-GB' });
+  // A service worker would answer requests past `route`.
+  const context = await browser.newContext({ viewport: size, locale: 'en-GB', serviceWorkers: 'block' });
+  await context.route('**/api/weather**', (route) => route.fulfill({ json: weather }));
   const page = await context.newPage();
   page.setDefaultTimeout(8000); // a step that does not work fails soon
   await page.clock.setFixedTime(new Date(`${now.date}T${now.time}:00`));
@@ -118,7 +147,7 @@ async function warmUp(browser: Browser, origin: string) {
   await page.locator('.loader').waitFor({ state: 'detached' });
   for (const title of [boards[0].title, homeBoard]) {
     await page.locator('.board-trigger').click();
-    await page.locator('.board-scroll button', { hasText: title }).click();
+    await page.locator('.board-scroll > button', { hasText: title }).click();
     await page.waitForTimeout(1200);
   }
   for (let i = 0; i < 2; i++) {

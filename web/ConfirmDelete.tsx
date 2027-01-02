@@ -1,7 +1,9 @@
-// Asks before deleting tasks or notes, in place of the browser's own window.
+// Asks before deleting, in a small panel at the place of the click.
 import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, MouseEvent } from 'react';
+import type { MouseEvent } from 'react';
 import { useT } from './i18n';
+import { ice } from './ice/ice';
+import { Popover } from './Popover';
 
 export type DeleteRequest = {
   title: string;
@@ -17,84 +19,45 @@ export type DeleteRequest = {
 
 export function ConfirmDelete({ request, close }: { request: DeleteRequest; close: () => void }) {
   const t = useT();
-  const [returnTo] = useState(() => document.activeElement as HTMLElement | null);
+  const fallback = () => document.querySelector<HTMLElement>(request.fallback);
+  const [anchor] = useState(() => {
+    const focused = document.activeElement;
+    return focused instanceof HTMLElement && focused !== document.body ? focused : fallback() ?? document.body;
+  });
   const running = useRef(false);
-  const dialog = useRef<HTMLElement>(null);
-  const main = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    main.current?.focus();
-    return () => {
-      const target = returnTo?.isConnected && returnTo !== document.body
-        ? returnTo
-        : document.querySelector<HTMLElement>(request.fallback);
-      target?.focus({ preventScroll: true });
-    };
+  useEffect(() => () => {
+    if (!anchor.isConnected) fallback()?.focus({ preventScroll: true });
   }, []);
 
-  function confirm(scope?: 'one' | 'all') {
-    if (running.current) return;
-    running.current = true;
-    void request.run(scope).finally(close);
-  }
-  // The second click of a double click that opened the dialog must not answer it.
-  const once = (event: MouseEvent, answer: () => void) => {
-    if (event.detail <= 1) answer();
-  };
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    // Nothing below the dialog reacts to keys.
-    event.stopPropagation();
-    const onButton = event.target instanceof HTMLButtonElement;
-    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) return event.preventDefault();
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      if (!running.current) close();
-    } else if (event.key === 'Enter' && !onButton) {
-      event.preventDefault();
-      confirm(request.repeating ? 'one' : undefined);
-    } else if (event.key === 'Tab') {
-      event.preventDefault();
-      const buttons = [...dialog.current!.querySelectorAll('button')];
-      const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-      const next = at < 0 ? 0 : (at + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
-      buttons[next].focus();
-    }
-  }
-
   return (
-    <div
-      className="overlay confirm-overlay"
-      onKeyDown={onKeyDown}
-      onMouseDown={(event) => event.target === event.currentTarget && event.preventDefault()}
-      onClick={(event) => event.target === event.currentTarget && !running.current && once(event, close)}
-    >
-      <section ref={dialog} className="modal panel confirm-delete" role="dialog" aria-modal="true"
-        aria-labelledby="confirm-delete-title" tabIndex={-1}>
-        <h2 id="confirm-delete-title">{request.title}</h2>
-        {request.detail && <p>{request.detail}</p>}
-        <div className="modal-actions">
-          <button type="button" className="button subtle" onClick={(event) => once(event, close)}>
-            {t('remove.cancel')}
-          </button>
-          {request.repeating ? (
-            <>
-              <button type="button" className="button danger" onClick={(event) => once(event, () => confirm('all'))}>
-                {t('repeat.all')}
+    <Popover title={request.title} compact anchor={anchor} close={close}>
+      {(dismiss) => {
+        // The second click of a double click that opened the panel must not answer it.
+        const answer = (scope?: 'one' | 'all') => (event: MouseEvent) => {
+          if (event.detail > 1 || running.current) return;
+          running.current = true;
+          void request.run(scope).finally(dismiss);
+        };
+        return (
+          // Nor must the key that opened it while it is held.
+          <div className="confirm-delete" onKeyDown={(event) => event.repeat && event.preventDefault()}>
+            <strong>{request.title}</strong>
+            {request.detail && <p>{request.detail}</p>}
+            <div data-ice="group" ref={ice}>
+              <button type="button" className="ice-cell" data-text onClick={(event) => event.detail <= 1 && dismiss()}>
+                {t('remove.cancel')}
               </button>
-              <button type="button" ref={main} className="button danger"
-                onClick={(event) => once(event, () => confirm('one'))}>
-                {t('repeat.one')}
+              {request.repeating && (
+                <button type="button" className="ice-cell" data-text data-danger="" onClick={answer('all')}>{t('repeat.all')}</button>
+              )}
+              <button type="button" className="ice-cell" data-text data-danger="" data-first
+                onClick={answer(request.repeating ? 'one' : undefined)}>
+                {t(request.repeating ? 'repeat.one' : 'common.delete')}
               </button>
-            </>
-          ) : (
-            <button type="button" ref={main} className="button danger"
-              onClick={(event) => once(event, () => confirm())}>
-              {t('common.delete')}
-            </button>
-          )}
-        </div>
-      </section>
-    </div>
+            </div>
+          </div>
+        );
+      }}
+    </Popover>
   );
 }

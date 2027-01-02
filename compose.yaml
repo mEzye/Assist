@@ -8,6 +8,9 @@ services:
     environment:
       DATABASE_URL: postgres://assist:${POSTGRES_PASSWORD}@db:5432/assist
       NODE_ENV: production
+      ASSIST_MEDIA_DIR: /app/media
+    volumes:
+      - assist-media:/app/media
     depends_on:
       db:
         condition: service_healthy
@@ -27,3 +30,4 @@ services:
       retries: 10
 volumes:
   assist-db:
+  assist-media:

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
@@ -6,18 +6,16 @@ import {
   ArrowLeftRight,
   CalendarArrowUp,
   CalendarCheck,
-  ChevronLeft,
-  ChevronRight,
+  ChevronDown,
+  ChevronUp,
   CircleCheck,
-  Clock3,
   Columns2,
-  FileText,
   House,
-  Layers3,
   LayoutGrid,
   PanelLeftClose,
   PanelLeftOpen,
   Paperclip,
+  PencilLine,
   Plus,
   Rows2,
   Search,
@@ -27,14 +25,18 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { TaskForm } from './TaskForm';
-import { Modal } from './Modal';
+import { BoardPreviews } from './BoardPreview';
+import { itemsVersion } from './widgets/useItems';
+import { warmBoards } from './widgets/warmBoards';
+import { warmEffects } from './warmEffects';
+import type { BoardPreviewsHandle } from './BoardPreview';
+import { TaskEditor } from './TaskEditor';
 import { Popover } from './Popover';
-import { SettingsContent, widgetTitles } from './SettingsContent';
+import { SettingsContent } from './SettingsContent';
 import { useShortcuts } from './useShortcuts';
 import { deleteTask, saveTask } from './taskRequests';
 import { expandTasks, nextOccurrence } from '../shared/recurrence';
-import { linkedNotes, pickMode, shownTasks, taskKey } from './selection';
+import { linkedNotes, shownTasks, taskKey } from './selection';
 import { useSelection } from './useSelection';
 import type { Selection } from './useSelection';
 import { SelectionBar } from './SelectionBar';
@@ -43,31 +45,48 @@ import { useHomeDoubleClick } from './useHomeDoubleClick';
 import { ConfirmDelete } from './ConfirmDelete';
 import type { DeleteRequest } from './ConfirmDelete';
 import { Timeline } from './Timeline';
-import { animateNoteClose, noteExcerpt } from './notePresentation';
+import { animateNoteClose } from './notePresentation';
 import { useNoteAutosave } from './useNoteAutosave';
+import { Button } from './ice/Button';
+import { ice, squareButtons } from './ice/ice';
 import { ThemeToggle } from './ThemeToggle';
 import { LangToggle } from './LangToggle';
 import { useLang, useT } from './i18n';
 import { AuthForm } from './AuthForm';
-import { animateBoardSwitch, isBoardSwitching, moveBoardScroll, startBoardScroll } from './boardTransition';
+import { animateBoardSwitch, boardAhead, isBoardSwitching, moveBoardScroll, startBoardScroll } from './boardTransition';
+import { liveBoard, useBoardPictures } from './boardPictures';
 import type { BoardDirection } from './boardTransition';
 import { TileDivider, useTileCanvas } from './TileDivider';
-import { canSplitSideBySide, isWidgetId, layoutTiles, placeTile, readTiles, resizeTiles } from './tiles';
+import { placeTile, resizeTiles } from './tiles';
 import type { TileRect, TileResize, WidgetId } from './tiles';
 import { useWidgetDrag } from './useWidgetDrag';
-import { WidgetCollapseStrip } from './WidgetCollapseStrip';
+import { isSingleWidget } from '../shared/widgets';
+import { AddWidget } from './widgets/AddWidget';
+import { BackgroundPicker } from './BackgroundPicker';
+import { boardColors, EditBoardForm, NewBoardForm } from './widgets/BoardForms';
+import { ErrorBoundary } from './widgets/ErrorBoundary';
+import { NotesPanel } from './widgets/NotesPanel';
+import { kindOf, templateName } from './widgets/registry';
+import { TemplateWidget } from './widgets/TemplateWidget';
+import { useBoardLayout } from './widgets/useBoardLayout';
+import { idList, useBoardWidgets } from './widgets/useBoardWidgets';
+import { addFirst } from './widgets/useItems';
+import type { PlacedWidget } from '../shared/widgets';
+import { WidgetDock } from './widgets/WidgetDock';
+import { DailyContext } from './widgets/daily/context';
+import { RenameContext, WidgetFrame } from './widgets/WidgetFrame';
 import { WidgetContextMenu } from './WidgetContextMenu';
 import type { MenuAction } from './WidgetContextMenu';
 import {
   api,
   clockText,
   dateKey,
-  localDate,
   moveDay,
 } from './model';
 import type { Board, Note, Session, Task, Workspace } from './model';
 import { googleAuthMessages, type GoogleAuthResult } from '../shared/googleAuth';
 import { Loader } from './Loader';
+import { backdrop, glint, startBackdrop } from './background';
 import { isOverdue } from '../shared/overdue';
 import { defaultLead } from '../shared/reminders';
 import { withDateHeading } from './eventNote';
@@ -76,23 +95,28 @@ import './style.css';
 import './overlaps.css';
 import './eventNote.css';
 import './overdue.css';
+import { ColumnContext, useColumnScroll } from './boardColumn';
 import './ties.css';
 import './palette.css';
 import './selection.css';
 import { CommandPalette, paletteKey } from './CommandPalette';
 import { dateLabel } from './dateLabel';
 import type { QuickTask } from '../shared/quickAdd';
-import { overlapItem } from './overlapText';
+import { withoutMarks } from '../shared/plainText';
 import { newOverlaps } from '../shared/overlaps';
 import { HOME_BOARD } from '../shared/homeBoard';
 
-const boardColors = ['#2865f6', '#8a61e5', '#178668', '#e48749'];
-const NoteSheet = lazy(() => import('./NoteSheet').then((module) => ({ default: module.NoteSheet })));
+type NoteSheetModule = { default: typeof import('./NoteSheet').NoteSheet };
+let noteSheet: NoteSheetModule | undefined;
+const loadNoteSheet = () => import('./NoteSheet').then((module) => noteSheet = { default: module.NoteSheet });
+// A promise always shows the loading line first, even when the code is here: then this answers at once.
+const NoteSheet = lazy(() => noteSheet
+  ? { then: (done: (module: NoteSheetModule) => void) => done(noteSheet!) } as Promise<NoteSheetModule>
+  : loadNoteSheet());
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const googleAuthKeys = { expired: 'google.expired', cancelled: 'google.cancelled', failed: 'google.failed' } as const;
-type DialogType = 'task' | 'board' | 'settings' | null;
+type DialogType = 'task' | 'settings' | 'widget' | 'background' | 'editBoard' | null;
 type SettingsSource = 'settings' | 'avatar' | 'other';
-type BoardLayout = NonNullable<Board['layout']>;
 type WidgetMenu = {
   key: number;
   boardId: string;
@@ -106,10 +130,6 @@ type WidgetMenu = {
   notes?: Note[];
 };
 
-function widgetIdsIn(value: unknown): WidgetId[] {
-  return Array.isArray(value) ? [...new Set(value.filter(isWidgetId))] : [];
-}
-
 function App() {
   const lang = useLang();
   const t = useT();
@@ -118,6 +138,7 @@ function App() {
   const [booted, setBooted] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace>();
   const [boardId, setBoardId] = useState('');
+  const [boardBehind, setBoardBehind] = useState<string>();
   const [boardPreviewId, setBoardPreviewId] = useState<string>();
   const visibleBoardId = boardPreviewId ?? boardId;
   const [date, setDate] = useState(dateKey);
@@ -165,10 +186,14 @@ function App() {
   // Tasks dropped in a new place that the server has not confirmed yet.
   const taskMoves = useRef(new Map<string, Task>());
   const [message, setMessage] = useState('');
-  const [palette, setPalette] = useState<{ help: boolean }>();
+  const [palette, setPalette] = useState<{ help: boolean; idea?: boolean }>();
   const paletteReturn = useRef<HTMLElement | null>(null);
   const [preview, setPreview] = useState<WidgetId>();
   const [boardsOpen, setBoardsOpen] = useState<'edge' | 'manual'>();
+  // The capsule stays a moment after the switcher closes: the previews flow back under it first.
+  const [capsuleUp, setCapsuleUp] = useState(false);
+  if (boardsOpen && !capsuleUp) setCapsuleUp(true);
+  const boardPreviews = useRef<BoardPreviewsHandle>(null);
   const [widgetMenu, setWidgetMenu] = useState<WidgetMenu>();
   const widgetMenuKey = useRef(0);
   const boardSurface = useRef<HTMLDivElement>(null);
@@ -225,23 +250,22 @@ function App() {
   }, [switcherOpen]);
   const [pairCode, setPairCode] = useState('');
   const [focusMinute, setFocusMinute] = useState<{ minute: number }>();
-  const layoutWrites = useRef(new Map<string, { layout: BoardLayout; request: Promise<Board> }>());
-  const layoutEpoch = useRef(0);
+  const [renaming, setRenaming] = useState<WidgetId>();
+  const [addingAt, setAddingAt] = useState<HTMLElement>();
+  const [pickingAt, setPickingAt] = useState<HTMLElement>();
+  const [editedBoard, setEditedBoard] = useState<{ id: string; anchor: HTMLElement }>();
   const [tileResize, setTileResize] = useState<TileResize>();
   const { canvas, size: canvasSize } = useTileCanvas(visibleBoardId);
-  const widgetDrag = useWidgetDrag(boardId, (widget, drop, clear) => {
-    if (drop === 'dock') setCollapsed(widget, true, clear);
-    else changeBoardLayout((layout) => ({
-      ...layout, tiles: placeTile(readTiles(layout), widget, drop.target, drop.edge),
-    }), clear);
-  });
-
   const report = useCallback(
     (error: unknown) =>
       setMessage(error instanceof Error ? error.message : String(error)),
     [],
   );
   const push = usePush(session?.pushKey, report);
+  const { changeBoardLayout, layoutWrites, layoutEpoch } = useBoardLayout({
+    board: () => board, dialogOpen: Boolean(dialog), setWorkspace,
+    clearPreview: () => setPreview(undefined), refresh: () => refresh(), report,
+  });
   const refresh = useCallback(async () => {
     const requestedEpoch = layoutEpoch.current;
     const result = await api<Workspace>('/workspace');
@@ -284,12 +308,38 @@ function App() {
   useEffect(() => {
     if (signedIn) api('/preferences', 'PATCH', { timeZone: zone, lang }).catch(() => {});
   }, [signedIn, lang]);
+  const look = `${darkTheme} ${squareButtons.use()} ${backdrop.use()} ${glint.use()}`;
+  const boardPictures = useBoardPictures({
+    surface: boardSurface,
+    boardId: signedIn ? boardId : '',
+    boardIds: workspace?.boards.map((item) => item.id) ?? [],
+    plain: booted && !selectedNote && !here && !tileResize && !preview && !boardPreviewId,
+    describe(id) {
+      const { boards: all = [], widgets: placed = [], templates, tasks = [], notes: written = [] } = workspace ?? {};
+      const own = (item: { boardId: string }) => id === HOME_BOARD || item.boardId === id;
+      return JSON.stringify([
+        look, lang, date, allNotes, innerWidth, innerHeight, all.find((item) => item.id === id), templates, tasks.filter(own),
+        written.filter(own).map((item) => [item.id, item.title, item.revision]),
+        placed.filter((item) => item.boardId === id).map((item) => [item, itemsVersion(item.id)]),
+      ]);
+    },
+    onTaken: (id, picture) => void boardPreviews.current?.setPicture(id, picture),
+    behind: boardBehind,
+    showBehind: setBoardBehind,
+    changes: [workspace, look, lang, date, allNotes, canvasSize],
+  });
   useEffect(() => {
     if (!session?.user) {
       setBooted(false);
       return;
     }
     refresh()
+      .then(async (result) => {
+        // The loading screen is up only the first time.
+        if (booted) return;
+        await warmBoards(result.widgets ?? [], [loadNoteSheet(), warmEffects()]);
+        await boardPictures.takeAll(setBoardPreviewId);
+      })
       .catch(report)
       .finally(() => setBooted(true));
     const poll = window.setInterval(() => {
@@ -302,6 +352,22 @@ function App() {
     const timer = window.setTimeout(() => setMessage(''), 6500);
     return () => clearTimeout(timer);
   }, [message]);
+
+  // A file dropped past a widget must not open in place of the app.
+  useEffect(() => {
+    function ignoreFiles(event: globalThis.DragEvent) {
+      if (event.defaultPrevented || !event.dataTransfer?.types.includes('Files')) return;
+      if (event.target instanceof Element && event.target.closest('.cm-editor')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'none';
+    }
+    window.addEventListener('dragover', ignoreFiles);
+    window.addEventListener('drop', ignoreFiles);
+    return () => {
+      window.removeEventListener('dragover', ignoreFiles);
+      window.removeEventListener('drop', ignoreFiles);
+    };
+  }, []);
 
   useEffect(() => {
     if (!selectedNote && returnNoteFocus.current) {
@@ -334,7 +400,9 @@ function App() {
 
     function closeOutside(event: globalThis.PointerEvent) {
       if (
-        event.target instanceof Node &&
+        event.target instanceof Element &&
+        // The panel of a board stands above the capsule.
+        !event.target.closest('.popover') &&
         !nav?.contains(event.target) &&
         !trigger?.contains(event.target)
       )
@@ -365,8 +433,8 @@ function App() {
   }
 
   // Home is named in the reader's language, not by its stored title.
-  const boards = workspace?.boards.map((item) =>
-    item.id === HOME_BOARD ? { ...item, title: t('home.name') } : item) ?? [];
+  const boards = useMemo(() => workspace?.boards.map((item) =>
+    item.id === HOME_BOARD ? { ...item, title: t('home.name') } : item) ?? [], [workspace?.boards, lang]);
   const board = boards.find((item) => item.id === boardId);
   const visibleBoard = boardPreviewId
     ? boards.find((item) => item.id === boardPreviewId)
@@ -376,10 +444,24 @@ function App() {
   const activeNote = activeDraft?.note ?? syncedNote ?? selectedNote;
   /** All notes, with what is typed and not saved yet. */
   const draftedNotes = () => workspace?.notes.map((item) => noteAutosave.drafts.get(item.id)?.note ?? item) ?? [];
-  const removedWidgets = widgetIdsIn(visibleBoard?.layout?.removedWidgets);
-  const collapsed = widgetIdsIn(visibleBoard?.layout?.collapsed).filter((id) => !removedWidgets.includes(id));
-  const tileTree = readTiles(visibleBoard?.layout);
-  const tiling = layoutTiles(tileTree, [...collapsed, ...removedWidgets], canvasSize, boardPreviewId ? undefined : tileResize);
+  const widgets = useBoardWidgets({
+    workspace, setWorkspace, board, shown: visibleBoard, size: canvasSize,
+    resize: boardPreviewId ? undefined : tileResize,
+    changeBoardLayout, leaveNote: () => leaveNote(), askDelete: setDeleting, report,
+  });
+  const behindBoard = boardBehind === visibleBoardId ? undefined : boards.find((item) => item.id === boardBehind);
+  const behindWidgets = useBoardWidgets({
+    workspace, setWorkspace, board: undefined, shown: behindBoard, size: canvasSize,
+    changeBoardLayout, leaveNote: () => {}, askDelete: setDeleting, report,
+  });
+  useColumnScroll(widgets.column, boardId, activeNote?.id);
+  const { collapsed, removed, tiling, setCollapsed } = widgets;
+  const widgetDrag = useWidgetDrag(boardId, widgets.min, (widget, drop, clear) => {
+    if (drop === 'dock') setCollapsed(widget, true, clear);
+    else changeBoardLayout((layout) => ({
+      ...layout, tiles: placeTile(widgets.read(layout), widget, drop.target, drop.edge),
+    }), { clearDrag: clear });
+  });
   // Only what is on the screen counts as selected, so Delete never reaches a hidden item.
   const tasksShown = here?.kind === 'tasks' && (here.noteId
     ? here.noteId === activeNote?.id && tiling.tiles.has('notes')
@@ -392,12 +474,13 @@ function App() {
     pickedTasks,
   );
   // A linked note of another board joins the list while its task is selected, and stays while it is selected itself.
+  const notesOf = (id: string) => workspace?.notes.filter((item) => allNotes || id === HOME_BOARD || item.boardId === id) ?? [];
   const notes = workspace?.notes.filter((item) =>
     allNotes || visibleBoardId === HOME_BOARD || item.boardId === visibleBoardId || linked.has(item.id) ||
     (here?.kind === 'notes' && here.keys.includes(item.id))) ?? [];
   const pickedNotes = here?.kind !== 'notes' || activeNote || !tiling.tiles.has('notes') ? []
     : notes.filter((item) => here.keys.includes(item.id));
-  const verticalTiles = typeof tileTree !== 'string' && tileTree.axis === 'y';
+  const pair = widgets.present.length === 2 ? widgets.beside(widgets.present[0], removed) : undefined;
 
   /** Runs `action` for every item, also after one of them fails. Returns the last error. */
   async function forEachItem<T>(items: T[], action: (item: T) => Promise<unknown>) {
@@ -415,7 +498,7 @@ function App() {
     const single = items.length === 1;
     const fromNotes = items.some((item) => item.noteId);
     setDeleting({
-      title: single ? t('remove.askTask', { name: items[0].title }) : t('remove.askTasks', { count: items.length }),
+      title: single ? t('remove.askTask', { name: withoutMarks(items[0].title) }) : t('remove.askTasks', { count: items.length }),
       detail: fromNotes ? t(single ? 'remove.lineToo' : 'remove.linesToo') : undefined,
       repeating: items.some((item) => item.occurrence),
       fallback: '.widget-grid .timeline-view',
@@ -530,8 +613,21 @@ function App() {
     setWidgetMenu(undefined);
   }
 
+  /** The way to a board and its picture, if there is a good one. */
+  function boardTarget(id: string, direction: BoardDirection) {
+    const picture = id === boardId ? liveBoard(boardSurface.current!) ?? undefined : boardPictures.pictureOf(id);
+    return { id, direction, picture, title: boards.find((item) => item.id === id)?.title ?? '' };
+  }
   function selectBoard(id: string, direction?: BoardDirection) {
-    animateBoardSwitch(boardSurface.current, id === boardId ? undefined : direction, () => commitBoard(id));
+    if (id === (boardAhead() ?? boardId)) return;
+    animateBoardSwitch(boardSurface.current, direction && boardTarget(id, direction), () => commitBoard(id));
+    // React draws the new board when the movement is over; its tab in the switcher answers at once.
+    boards.forEach((item, index) => {
+      const tab = boardTab(index);
+      if (item.id !== id) return tab?.removeAttribute('aria-current');
+      tab?.setAttribute('aria-current', 'true');
+      if (tab) placeIndicator(tab.offsetLeft, tab.offsetWidth);
+    });
   }
   /**
    * Call after a task was created or moved: says what it now overlaps.
@@ -543,7 +639,7 @@ function App() {
     if (!found.length) return false;
     const shown = found.find((overlap) => overlap.date === date) ?? found[0];
     const text = [
-      t('overlap.notice', { title: shown.other.title }),
+      t('overlap.notice', { title: withoutMarks(shown.other.title) }),
       found.length > 1 ? ` +${found.length - 1}` : '',
       shown.date === date ? '' : `, ${dateLabel(shown.date)}`,
     ].join('');
@@ -559,10 +655,14 @@ function App() {
     setDate(overlapAt.date);
     setFocusMinute({ minute: overlapAt.start });
     setReveal({ date: overlapAt.date, id: overlapAt.id });
-    // A board with neither of the two tasks has nothing to show.
-    if (boardId !== HOME_BOARD && !overlapAt.boardIds.includes(boardId)) commitBoard(overlapAt.boardIds[0]);
-    if (collapsed.includes('timeline')) setCollapsed('timeline', false);
+    // A board with neither of the two tasks has nothing to show, one without a timeline neither.
+    let target = boardId === HOME_BOARD || overlapAt.boardIds.includes(boardId) ? boardId : overlapAt.boardIds[0];
+    if (!hasTimeline(target)) target = HOME_BOARD;
+    if (target !== boardId) commitBoard(target);
+    else if (collapsed.includes('timeline')) setCollapsed('timeline', false);
   }
+  const hasTimeline = (id: string) =>
+    !idList(boards.find((item) => item.id === id)?.layout?.removedWidgets).includes('timeline');
   /** Shows the task in its new place at once, so it does not jump back while the server saves it. */
   function moveTask(item: Task, day: string, start: number | null, end: number | null) {
     const previous = workspace?.tasks.find((task) => task.id === item.id) ?? item;
@@ -606,86 +706,6 @@ function App() {
   function toggleTask(value: Task) {
     void act(() => api('/tasks/' + value.id, 'PATCH', { done: !value.done, occurrence: value.occurrence }));
   }
-  function changeBoardLayout(
-    change: (layout: BoardLayout) => BoardLayout,
-    clearDrag?: () => void,
-    focusSelector?: string,
-    animate = !dialog,
-    target = board,
-  ) {
-    if (!target) {
-      clearDrag?.();
-      return;
-    }
-    const targetBoardId = target.id;
-    const previous = layoutWrites.current.get(targetBoardId);
-    const layout = change(previous?.layout ?? target.layout ?? {});
-    function update() {
-      clearDrag?.();
-      flushSync(() => {
-        setWorkspace(
-          (old) => old && {
-            ...old,
-            boards: old.boards.map((item) =>
-              item.id === targetBoardId ? { ...item, layout } : item,
-            ),
-          },
-        );
-        setPreview(undefined);
-      });
-      if (focusSelector)
-        document.querySelector<HTMLButtonElement>(focusSelector)?.focus({ preventScroll: true });
-    }
-
-    let applied = Promise.resolve();
-    if (
-      animate &&
-      !document.documentElement.matches('[data-theme-transition], [data-note-transition], [data-board-transition]') &&
-      document.startViewTransition &&
-      !matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      const transition = document.startViewTransition(update);
-      void transition.ready.catch(() => {});
-      applied = transition.updateCallbackDone;
-    } else {
-      update();
-    }
-    const request = Promise.all([applied, previous?.request.catch(() => {})]).then(() =>
-      api<Board>('/boards/' + targetBoardId, 'PATCH', { layout }),
-    );
-    layoutEpoch.current += 1;
-    layoutWrites.current.set(targetBoardId, { layout, request });
-    void request.then(
-      () => {
-        if (layoutWrites.current.get(targetBoardId)?.request === request) {
-          layoutWrites.current.delete(targetBoardId);
-          layoutEpoch.current += 1;
-        }
-      },
-      (error) => {
-        if (layoutWrites.current.get(targetBoardId)?.request !== request) return;
-        layoutWrites.current.delete(targetBoardId);
-        layoutEpoch.current += 1;
-        report(error);
-        void refresh().catch(report);
-      },
-    );
-  }
-  function setCollapsed(kind: WidgetId, hide: boolean, clearDrag?: () => void, focusWidget = false) {
-    const keyboard = focusWidget || !clearDrag && document.activeElement?.matches(
-      '.collapse-widget:focus-visible, .dock-item:focus-visible',
-    );
-    const focusSelector = !keyboard ? undefined : hide
-      ? `.dock-item[data-widget="${kind}"]`
-      : `.widget-grid [data-widget="${kind}"] .collapse-widget`;
-    changeBoardLayout((layout) => {
-      const hidden = widgetIdsIn(layout.collapsed);
-      return {
-        ...layout,
-        collapsed: hide ? [...new Set([...hidden, kind])] : hidden.filter((item) => item !== kind),
-      };
-    }, clearDrag, focusSelector);
-  }
   // The anchor's own click is handled by the open popover (it dismisses itself).
   function openSettings(event: MouseEvent<HTMLElement>, from: SettingsSource) {
     const element = event.currentTarget;
@@ -693,33 +713,6 @@ function App() {
     setSettingsAnchor({ element, key: (settingsAnchor?.key ?? 0) + 1, from });
     setSettingsClosing(false);
     setDialog('settings');
-  }
-  function setWidgetRemoved(kind: WidgetId, remove: boolean, moveFocus: boolean) {
-    if (!remove) flushSync(() => setDialog(null));
-    const focusSelector = moveFocus
-      ? remove ? '.top-settings' : `.widget-grid [data-widget="${kind}"] .collapse-widget`
-      : undefined;
-    changeBoardLayout((layout) => {
-      const removed = widgetIdsIn(layout.removedWidgets).filter((id) => id !== kind);
-      return {
-        ...layout,
-        removedWidgets: remove ? [...removed, kind] : removed,
-        collapsed: widgetIdsIn(layout.collapsed).filter((id) => id !== kind),
-      };
-    }, remove && kind === 'notes' ? () => leaveNote() : undefined, focusSelector, true);
-  }
-  function swapWidgets() {
-    changeBoardLayout((layout) => ({
-      ...layout, tiles: placeTile(readTiles(layout), 'timeline', 'notes', 'center'),
-    }));
-  }
-  function changeTileAxis() {
-    changeBoardLayout((layout) => {
-      const tree = readTiles(layout);
-      return typeof tree === 'string' ? layout : {
-        ...layout, tiles: { ...tree, axis: tree.axis === 'x' ? 'y' : 'x', ratio: 0.5 },
-      };
-    });
   }
   /** The task or note of a row or card, or the whole selection when it is a part of it. */
   function itemsAt(row: HTMLElement): Pick<WidgetMenu, 'tasks' | 'notes'> | undefined {
@@ -780,7 +773,7 @@ function App() {
     // A timeline inside a note is a part of its text.
     if (!items && target.closest('input, textarea, select, a[href], [contenteditable="true"]')) return;
     const widget = target.closest<HTMLElement>('.widget-grid > [data-widget], .widget-dock > [data-widget]');
-    if (widget?.parentElement !== event.currentTarget || !isWidgetId(widget.dataset.widget)) return;
+    if (widget?.parentElement !== event.currentTarget || !widget.dataset.widget) return;
     const selection = window.getSelection();
     if (!items && !keyboard && selection && !selection.isCollapsed && widget.contains(selection.anchorNode)) return;
 
@@ -804,6 +797,57 @@ function App() {
       ...items,
     });
   }
+  const addWidget = (close: () => void) => (
+    <AddWidget
+      removed={removed}
+      templates={widgets.templates}
+      onRestore={(id) => {
+        flushSync(close);
+        widgets.setRemoved(id, false, true);
+      }}
+      onAdd={(template) => widgets.add(template, close)}
+      onCreated={widgets.addTemplate}
+      onDelete={widgets.removeTemplate}
+      onError={report}
+    />
+  );
+  function openAddWidget(anchor: HTMLElement) {
+    setAddingAt(anchor);
+    setDialog('widget');
+  }
+  function openBackgrounds(anchor: HTMLElement) {
+    setPickingAt(anchor);
+    setDialog('background');
+  }
+  function widgetActions({ widget, keyboard }: WidgetMenu): MenuAction[] {
+    // A column has no sides to swap or turn.
+    const beside = widgets.column || collapsed.includes(widget) ? undefined : widgets.beside(widget);
+    const folded = collapsed.includes(widget);
+    const toggle = () => widgets.column ? widgets.fold(widget, !folded) : setCollapsed(widget, !folded, undefined, keyboard);
+    return [
+      folded
+        ? { label: t('widget.expand'), icon: widgets.column ? ChevronDown : PanelLeftOpen, run: toggle }
+        : { label: t('widget.collapse'), icon: widgets.column ? ChevronUp : PanelLeftClose, run: toggle },
+      ...(beside ? [{ label: t('widget.swap'), icon: ArrowLeftRight, run: beside.swap }] : []),
+      ...(beside?.turnable ? [{
+        label: beside.vertical ? t('widget.placeSideBySide') : t('widget.stackVertically'),
+        icon: beside.vertical ? Columns2 : Rows2,
+        run: beside.turn,
+      }] : []),
+      { label: t('widget.add'), icon: Plus, sub: addWidget(() => setWidgetMenu(undefined)) },
+      ...(isSingleWidget(widget) ? [] : [{
+        label: t('widgets.rename'), icon: PencilLine, run: () => {
+          // The name is typed in the heading, so a widget in the dock comes out.
+          if (folded && !widgets.column) setCollapsed(widget, false);
+          setRenaming(widget);
+        },
+      }]),
+      {
+        label: t('widget.remove'), icon: Trash2, danger: true,
+        run: () => isSingleWidget(widget) ? widgets.setRemoved(widget, true, keyboard) : widgets.askRemove(widget),
+      },
+    ];
+  }
   const menuItems = widgetMenu?.tasks ?? widgetMenu?.notes;
   const widgetMenuEvents = {
     onContextMenu: (event: MouseEvent<HTMLElement>) => openWidgetMenu(event, false),
@@ -813,8 +857,8 @@ function App() {
     },
   };
   function finishTileResize(resize: TileResize) {
-    changeBoardLayout((layout) => ({ ...layout, tiles: resizeTiles(readTiles(layout), resize) }),
-      () => setTileResize(undefined), undefined, false);
+    changeBoardLayout((layout) => ({ ...layout, tiles: resizeTiles(widgets.read(layout), resize) }),
+      { clearDrag: () => setTileResize(undefined), animate: false });
   }
   function showNote(note: Note, write = false) {
     noteSelection.current += 1;
@@ -874,13 +918,13 @@ function App() {
     else if (selectedNote && selectedNote.id !== note.id) leaveNote();
     showNote(note, write);
     const hidden = [target.layout?.collapsed, target.layout?.removedWidgets];
-    if (hidden.some((value) => widgetIdsIn(value).includes('notes')))
+    if (hidden.some((value) => idList(value).includes('notes')))
       changeBoardLayout((layout) => ({
         ...layout,
-        collapsed: widgetIdsIn(layout.collapsed).filter((item) => item !== 'notes'),
-        removedWidgets: widgetIdsIn(layout.removedWidgets).filter((item) => item !== 'notes'),
-      }), undefined, undefined, false, target);
-    if (!write) requestAnimationFrame(() => document.querySelector<HTMLElement>('.widget-grid .notes-back')?.focus());
+        collapsed: idList(layout.collapsed).filter((item) => item !== 'notes'),
+        removedWidgets: idList(layout.removedWidgets).filter((item) => item !== 'notes'),
+      }), { animate: false, target });
+    if (!write) requestAnimationFrame(() => document.querySelector<HTMLElement>('.widget-grid .notes-back > button')?.focus());
   }
   /** Adds the heading of this date to the note of a repeating event. */
   function addDateHeading(note: Note, day: string) {
@@ -939,7 +983,7 @@ function App() {
     selectBoard(targetId);
     // A repeating task is shown at its next occurrence, a finished series at its first one.
     if (linked.repeat) linked = nextOccurrence(linked, dateKey()) ?? nextOccurrence(linked, linked.date!) ?? linked;
-    if (widgetIdsIn(target.layout?.removedWidgets).includes('timeline')) {
+    if (!hasTimeline(targetId)) {
       editTask(linked);
       return;
     }
@@ -953,15 +997,15 @@ function App() {
       changeBoardLayout((layout) => ({
         ...layout,
         collapsed: Array.isArray(layout.collapsed) ? layout.collapsed.filter((item) => item !== 'timeline') : [],
-      }), undefined, undefined, false, target);
+      }), { animate: false, target });
   }
-  function openPalette(help = false) {
+  function openPalette(help = false, idea = false) {
     paletteReturn.current = document.activeElement as HTMLElement | null;
     setBoardsOpen(undefined);
     setWidgetMenu(undefined);
     setPreview(undefined);
     setDialog(null);
-    setPalette({ help });
+    setPalette({ help, idea });
   }
   function closePalette(restoreFocus = true) {
     setPalette(undefined);
@@ -996,8 +1040,10 @@ function App() {
   }
   /** The same as the "Now" button, also when the timeline is collapsed. */
   function goToNow() {
-    if (collapsed.includes('timeline')) setCollapsed('timeline', false);
     setDate(dateKey());
+    // A board without a timeline leaves it to Home, which shows every task.
+    if (removed.includes('timeline')) return switchBoard(HOME_BOARD);
+    if (collapsed.includes('timeline')) setCollapsed('timeline', false);
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.widget-grid > .timeline .now-button')?.click());
   }
   async function quickTask(quick: QuickTask) {
@@ -1033,12 +1079,53 @@ function App() {
       return false;
     }
   }
+  /** Home keeps its name and its house. */
+  function editBoard(id: string, anchor: HTMLElement) {
+    if (!boardSwitcher.current?.contains(anchor)) setBoardsOpen(undefined);
+    setEditedBoard({ id, anchor });
+    setDialog('editBoard');
+  }
+  const boardMenu = (id: string) => id === HOME_BOARD ? undefined : (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    editBoard(id, event.currentTarget);
+  };
+  function pickBoard(id: string) {
+    const place = (board: string) => boards.findIndex((item) => item.id === board);
+    selectBoard(id, place(id) > place(boardId) ? 'next' : 'previous');
+    setBoardsOpen(undefined);
+    if (boardsOpen === 'manual') boardTrigger.current?.focus();
+  }
+  /** Saves a thought to the ideas widget, of this board if it has one. The user stays where they are. */
+  async function createIdea(text: string) {
+    try {
+      const ideas = (workspace?.widgets ?? []).filter((item) => item.template === 'ideas');
+      let widget = ideas.find((item) => item.boardId === boardId) ?? ideas[0];
+      let title = boards.find((item) => item.id === widget?.boardId)?.title ?? '';
+      if (!widget) {
+        title = t('ideas.boardName');
+        const made = await api<Board>('/boards', 'POST', {
+          title, color: boardColors[Math.max(0, boards.length - 1) % 4],
+          layout: { removedWidgets: ['timeline', 'notes'] },
+        });
+        widget = await api<PlacedWidget>('/widgets', 'POST', { boardId: made.id, template: 'ideas' });
+      }
+      await addFirst(widget.id, { text });
+      closePalette();
+      await refresh().catch(report);
+      setMessage(t('ideas.saved', { board: title }));
+      return true;
+    } catch (error) {
+      report(error);
+      return false;
+    }
+  }
   useShortcuts({
     active: Boolean(session?.user && workspace && !palette && !boardPreviewId),
     date,
     setDate,
     boards,
     openPalette,
+    newIdea: () => openPalette(false, true),
     newTask: () => editTask(null),
     newNote,
     goToNow,
@@ -1048,7 +1135,8 @@ function App() {
     clearPicked,
     openPicked: pickedTasks.length === 1 ? () => editTask(pickedTasks[0]) : undefined,
   });
-  function timeline(day = date, compact = false, widgetBoardId = boardId, tile?: TileRect) {
+  /** `behind`: on the board drawn unseen, see `boardPictures.ts`. Nothing there is picked, open or looked for. */
+  function timeline(day = date, compact = false, widgetBoardId = boardId, tile?: TileRect, behind = false) {
     return (
       <Timeline
         key="timeline"
@@ -1062,16 +1150,16 @@ function App() {
         boards={boards}
         showBoards={widgetBoardId === HOME_BOARD}
         onCreate={createAt}
-        focusMinute={compact ? undefined : focusMinute}
-        reveal={compact ? undefined : reveal}
+        focusMinute={compact || behind ? undefined : focusMinute}
+        reveal={compact || behind ? undefined : reveal}
         onRevealed={() => setReveal(undefined)}
         onAdd={() => editTask(null)}
         onEdit={editTask}
-        selected={new Set(pickedTasks.map(taskKey))}
+        selected={new Set(behind ? [] : pickedTasks.map(taskKey))}
         onSelect={(item, order, mode) =>
           pick('tasks', taskKey(item), order, mode, pickedTasks.map(taskKey), compact ? { day, noteId: activeNote?.id } : { day })}
         onDeselect={clearPicked}
-        selectionBar={compact ? undefined : selectionBar('tasks')}
+        selectionBar={compact || behind ? undefined : selectionBar('tasks')}
         onToggle={toggleTask}
         onMove={moveTask}
         noteIds={new Set(workspace?.notes.map((item) => item.id))}
@@ -1082,129 +1170,120 @@ function App() {
       />
     );
   }
-  function notesPanel(compact = false, tile?: TileRect) {
-    const note = compact || boardPreviewId ? undefined : activeNote;
+  function notesPanel(compact = false, tile?: TileRect, behind?: string) {
+    const note = compact || boardPreviewId || behind ? undefined : activeNote;
     return (
-      <section key="notes" className="panel notes-panel" data-widget="notes" aria-label={t('widget.notes')} style={tile}>
-        {!compact && (
-          <WidgetCollapseStrip
-            label={t('widget.collapseNotes')}
-            onCollapse={() => setCollapsed('notes', true)}
+      <NotesPanel
+        key="notes"
+        compact={compact}
+        tile={tile}
+        boardId={behind ?? visibleBoardId}
+        boards={boards}
+        notes={behind ? notesOf(behind) : notes}
+        note={note}
+        status={activeDraft?.error ? t('note.notSaved') : activeDraft ? t('note.saving') : t('note.saved')}
+        sheet={note && (
+          <Suspense fallback={<p className="note-load" role="status">{t('note.loading')}</p>}>
+          <NoteSheet
+            key={note.id}
+            note={note}
+            tasks={workspace?.tasks ?? []}
+            saving={Boolean(activeDraft?.writing)}
+            error={activeDraft?.error}
+            busy={noteBusy}
+            takeFocus={() => {
+              const take = writeNoteId.current === note.id;
+              writeNoteId.current = undefined;
+              return take;
+            }}
+            onChange={(next) => noteAutosave.edit(syncedNote ?? note, next)}
+            onRetry={() => void noteAutosave.save(note.id)}
+            onCopy={() => void writeNote('copy')}
+            onDelete={() => void writeNote('delete')}
+            onTask={focusTask}
+            onEditTask={editTask}
+            renderTimeline={(day, id) => timeline(day === 'today' ? dateKey() : day, true, id)}
           />
+          </Suspense>
         )}
-        <div className="panel-head">
-          {note ? (
-            <button type="button" className="notes-back" onClick={() => leaveNote(true)} aria-label={t('notes.backToList')}>
-              <ChevronLeft size={17} /> {t('widget.notes')}
-            </button>
-          ) : (
-            <div className="panel-title">
-              <div>
-                <h2>{t('widget.notes')}</h2>
-                <p>{allNotes || visibleBoardId === HOME_BOARD ? t('notes.allBoards') : t('notes.currentBoard')}</p>
-              </div>
-            </div>
-          )}
-          {note ? (
-            <span className="note-status" role="status">
-              {activeDraft?.error ? t('note.notSaved') : activeDraft ? t('note.saving') : t('note.saved')}
-            </span>
-          ) : !compact && notes.length > 0 ? (
-            <div className="actions">
-              <button
-                className="icon-button"
-                onClick={newNote}
-                aria-label={t('notes.create')}
-                title={`${t('notes.create')} (M)`}
-                aria-keyshortcuts="M"
-                disabled={noteBusy}
-              >
-                <Plus size={19} />
-              </button>
-            </div>
-          ) : null}
-          {!compact && selectionBar('notes')}
-        </div>
-        <div className={'notes-content' + (note && linked.has(note.id) ? ' linked' : '')}>
-          {note ? (
-            <Suspense fallback={<p className="note-load" role="status">{t('note.loading')}</p>}>
-            <NoteSheet
-              key={note.id}
-              note={note}
-              tasks={workspace?.tasks ?? []}
-              saving={Boolean(activeDraft?.writing)}
-              error={activeDraft?.error}
-              busy={noteBusy}
-              takeFocus={() => {
-                const take = writeNoteId.current === note.id;
-                writeNoteId.current = undefined;
-                return take;
-              }}
-              onChange={(next) => noteAutosave.edit(syncedNote ?? note, next)}
-              onRetry={() => void noteAutosave.save(note.id)}
-              onCopy={() => void writeNote('copy')}
-              onDelete={() => void writeNote('delete')}
-              onTask={focusTask}
-              onEditTask={editTask}
-              renderTimeline={(day, id) => timeline(day === 'today' ? dateKey() : day, true, id)}
-            />
-            </Suspense>
-          ) : (
-            <div className="note-list" ref={compact ? undefined : notesList}>
-              {notes.map((item) => {
-                const draft = noteAutosave.drafts.get(item.id)?.note;
-                const excerpt = noteExcerpt(draft ?? item);
-                const selected = !compact && pickedNotes.includes(item);
-                const otherBoard = visibleBoardId === HOME_BOARD
-                  ? item.boardId !== HOME_BOARD : !allNotes && item.boardId !== visibleBoardId;
-                return (
-                  <button type="button" data-note-id={item.id} key={item.id} aria-pressed={selected || undefined}
-                    className={'note-row' + (linked.has(item.id) ? ' linked' : '') + (selected ? ' selected' : '')}
-                    onClick={(event) => {
-                      const mode = pickMode(event);
-                      if (!compact && (mode.toggle || mode.range))
-                        return pick('notes', item.id, notes.map((entry) => entry.id), mode, pickedNotes.map((entry) => entry.id));
-                      if (here?.kind === 'notes') clearPicked();
-                      showNote(item);
-                    }}>
-                    <span className="note-file"><FileText size={16} /></span>
-                    <span className="note-row-text">
-                    <strong>{draft?.title || item.title}</strong>
-                      {excerpt && <small>{excerpt}</small>}
-                      {otherBoard && (
-                        <span className="board-tag" style={{
-                          '--board-color': boards.find((entry) => entry.id === item.boardId)?.color,
-                        } as CSSProperties}>
-                          {boards.find((entry) => entry.id === item.boardId)?.title}
-                        </span>
-                      )}
-                    </span>
-                    <ChevronRight size={15} className="note-row-arrow" />
-                  </button>
-                );
-              })}
-              {!notes.length && (compact ? (
-                <p className="note-empty">{t('notes.empty')}</p>
-              ) : (
-                <button type="button" className="note-empty" onClick={newNote} disabled={noteBusy}>
-                  <SquarePen size={18} /> {t('notes.create')}
-                </button>
-              ))}
-            </div>
-          )}
-          {!compact && !note && visibleBoardId !== HOME_BOARD && (
-            <button
-              className="notes-footer"
-              onClick={() => setAllNotes(!allNotes)}
-            >
-              <Layers3 size={15} />
-              {allNotes ? t('notes.thisBoard') : t('notes.all')}
-            </button>
-          )}
-        </div>
-      </section>
+        draft={(id) => noteAutosave.drafts.get(id)?.note}
+        linked={linked}
+        picked={behind ? [] : pickedNotes}
+        allNotes={allNotes}
+        busy={noteBusy}
+        listRef={compact || behind ? undefined : notesList}
+        selectionBar={compact || behind ? undefined : selectionBar('notes')}
+        onCollapse={() => setCollapsed('notes', true)}
+        onBack={() => leaveNote(true)}
+        onNew={newNote}
+        onPick={(id, mode) => pick('notes', id, notes.map((entry) => entry.id), mode, pickedNotes.map((entry) => entry.id))}
+        onOpen={(item) => {
+          if (here?.kind === 'notes') clearPicked();
+          showNote(item);
+        }}
+        onAllNotes={() => setAllNotes(!allNotes)}
+      />
     );
   }
+  function widgetBlock(id: WidgetId, tile?: TileRect, compact = !tile, behind?: string) {
+    if (id === 'timeline')
+      return timeline(date, compact, behind ?? (compact ? boardId : visibleBoardId), tile, Boolean(behind));
+    if (id === 'notes') return notesPanel(compact, tile, behind);
+    const { widget, template } = widgets.describe(id);
+    if (!widget) return;
+    const Block = kindOf(widget.template).component ?? TemplateWidget;
+    return (
+      <DailyContext.Provider value={{
+        tasks: workspace?.tasks ?? [], notes: draftedNotes(), boards, toggleTask, openTask: editTask, openNote,
+        saveSettings: (widgetId, settings) => act(() => api('/widgets/' + widgetId, 'PATCH', { settings })),
+      }}>
+        <Suspense fallback={null}>
+          <Block widget={widget} template={template} tile={tile} compact={compact}
+            onCollapse={() => setCollapsed(id, true)} onError={report} />
+        </Suspense>
+      </DailyContext.Provider>
+    );
+  }
+  /** A widget that fails to draw leaves its tile with a message, and the board works on. */
+  function safeWidgetBlock(id: WidgetId, tile?: TileRect, compact = !tile, behind?: string) {
+    const { title, collapseLabel } = widgets.describe(id);
+    return (
+      <ErrorBoundary key={id} wrap={(message) => (
+        <WidgetFrame id={id} title={title} tile={tile} collapseLabel={collapseLabel}
+          onCollapse={tile && (() => setCollapsed(id, true))}>
+          {message}
+        </WidgetFrame>
+      )}>
+        {widgetBlock(id, tile, compact, behind)}
+      </ErrorBoundary>
+    );
+  }
+
+  function columnWidget(id: WidgetId) {
+    const { collapseLabel, expandLabel } = widgets.describe(id);
+    const folded = collapsed.includes(id);
+    return (
+      <ColumnContext.Provider key={id} value={{
+        width: canvasSize.width,
+        folded,
+        label: folded ? expandLabel : collapseLabel,
+        toggle: () => widgets.fold(id, !folded),
+      }}>
+        {safeWidgetBlock(id, undefined, false)}
+      </ColumnContext.Provider>
+    );
+  }
+
+  const renamed = renaming ? widgets.describe(renaming) : undefined;
+  const rename = renamed?.widget && {
+    id: renaming!,
+    name: renamed.widget.title,
+    placeholder: renamed.template ? templateName(renamed.template) : renamed.title,
+    done: (name: string) => {
+      setRenaming(undefined);
+      if (name !== renamed.widget!.title) widgets.rename(renaming!, name).catch(report);
+    },
+  };
 
   const loading = Boolean(session?.user) && !booted;
 
@@ -1213,7 +1292,7 @@ function App() {
   if (session && !session.user)
     screen = (
       <main className="entry">
-        <header className="entry-header">
+        <header className="entry-header" data-ice="group" data-hover ref={ice}>
           <LangToggle />
           <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
         </header>
@@ -1235,23 +1314,27 @@ function App() {
         {...homeClick.stripHandlers}
       >
         <header className="workspace-controls">
-          <h1 className="board-title">
+          <h1 className="board-title" data-ice="group" data-glass data-hover data-from="left" ref={ice}>
             <button
               ref={boardTrigger}
-              className="board-trigger"
+              className="ice-cell board-trigger"
+              data-home={visibleBoardId === HOME_BOARD ? '' : undefined}
               aria-controls="board-options"
               aria-expanded={Boolean(boardsOpen)}
               aria-label={board ? t('board.current', { name: board.title }) : t('board.boards')}
               onClick={homeClick.clickName}
+              onContextMenu={boardMenu(boardId)}
             >
-              {visibleBoardId === HOME_BOARD ? <House size={14} /> : <LayoutGrid size={14} />}
+              <House size={14} />
+              <LayoutGrid size={14} />
               <span>{visibleBoard?.title ?? t('board.workspace')}</span>
             </button>
           </h1>
-          <div className="workspace-actions">
+          <div className="workspace-actions" data-ice="group" data-glass data-hover data-dots={widgets.column || undefined}
+            key={String(widgets.column)} ref={ice}>
             <button
               type="button"
-              className="icon-button top-search"
+              className="ice-cell top-search"
               aria-label={t('palette.open')}
               title={`${t('palette.open')} (${paletteKey})`}
               aria-keyshortcuts="Control+K Meta+K /"
@@ -1263,48 +1346,46 @@ function App() {
             <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
             <button
               ref={settingsButton}
-              className="icon-button top-settings"
-              data-open={gearOpen || undefined}
+              className="ice-cell"
               onClick={(event) => {
                 openSettings(event, 'settings');
                 setPairCode('');
               }}
-              aria-label={gearOpen ? t('common.close') : t('settings.title')}
+              aria-label={t('settings.title')}
               aria-expanded={gearOpen}
             >
-              <span className="swap-icon">
-                <Settings2 size={19} />
-                <X size={19} />
-              </span>
+              <Settings2 size={18} />
             </button>
             <button
-              className="avatar"
-              data-open={settingsOpen === 'avatar' || undefined}
+              className="ice-cell"
               onClick={(event) => openSettings(event, 'avatar')}
-              aria-label={settingsOpen === 'avatar' ? t('common.close') : t('settings.account')}
+              aria-label={t('settings.account')}
               aria-expanded={settingsOpen === 'avatar'}
             >
-              <span className="swap-icon">
-                <span>{session.user.name.slice(0, 2).toUpperCase()}</span>
-                <X size={17} />
-              </span>
+              {session.user.name.slice(0, 2).toUpperCase()}
             </button>
           </div>
         </header>
 
-        <main className="workspace" inert={Boolean(boardPreviewId)}>
+        <main className="workspace" inert={Boolean(boardPreviewId)} data-column={widgets.column || undefined}>
           {visibleBoard && (
+            <RenameContext.Provider value={rename}>
             <div
               className="widget-grid"
               ref={canvas}
-              style={{ minHeight: tiling.minHeight }}
+              style={widgets.column
+                ? { '--column-height': canvasSize.height + 'px' } as CSSProperties
+                : { minHeight: tiling.minHeight }}
               {...widgetDrag}
               {...widgetMenuEvents}
             >
-              {Array.from(tiling.tiles, ([widget, tile]) =>
-                widget === 'timeline' ? timeline(date, false, visibleBoardId, tile) : notesPanel(false, tile),
-              )}
-              {tiling.dividers.map((divider) => (
+              {widgets.column
+                ? widgets.order.map(columnWidget)
+                // The same wrapper as in a column, so that turning the phone keeps what is being typed.
+                : Array.from(tiling.tiles, ([widget, tile]) => (
+                  <ColumnContext.Provider key={widget} value={null}>{safeWidgetBlock(widget, tile)}</ColumnContext.Provider>
+                ))}
+              {!widgets.column && tiling.dividers.map((divider) => (
                 <TileDivider
                   key={divider.path}
                   divider={divider}
@@ -1312,101 +1393,53 @@ function App() {
                   onCommit={finishTileResize}
                 />
               ))}
-              {removedWidgets.length === Object.keys(widgetTitles).length && (
+              {!widgets.present.length && (
                 <div className="empty-widget-grid">
-                  <button type="button" className="button subtle" onClick={(event) => openSettings(event, 'other')}>
-                    <Plus size={16} /> {t('widget.add')}
-                  </button>
+                  <Button onClick={(event) => openAddWidget(event.currentTarget)}><Plus size={16} /> {t('widget.add')}</Button>
                 </div>
               )}
             </div>
+            </RenameContext.Provider>
           )}
         </main>
-        <div className="board-glass" aria-hidden="true">
-          <span data-glass="plate-out" />
-          <span data-glass="grain-out" />
-          <span data-glass="plate-in" />
-          <span data-glass="grain-in" />
-        </div>
+        {behindBoard && (
+          <main key={behindBoard.id} className="workspace" data-board-copy="" data-behind="" inert aria-hidden="true">
+            <div className="widget-grid" style={{ minHeight: behindWidgets.tiling.minHeight }}>
+              {Array.from(behindWidgets.tiling.tiles, ([widget, tile]) => (
+                <ColumnContext.Provider key={widget} value={null}>
+                  {safeWidgetBlock(widget, tile, false, behindBoard.id)}
+                </ColumnContext.Provider>
+              ))}
+            </div>
+          </main>
+        )}
       </div>
 
-      {collapsed.length > 0 && (
-        <div className="widget-dock-zone" onPointerLeave={() => setPreview(undefined)}>
-          <div
-            className="widget-dock"
-            role="group"
-            inert={Boolean(boardPreviewId)}
-            aria-label={t('widget.dockLabel')}
-            {...widgetMenuEvents}
-          >
-            {collapsed.map((id) => (
-              <button
-                key={id}
-                className="dock-item"
-                data-widget={id}
-                aria-label={id === 'timeline' ? t('widget.expandTimeline') : t('widget.expandNotes')}
-                onPointerEnter={(event) => {
-                  if (event.pointerType === 'mouse' && !widgetMenu) setPreview(id);
-                }}
-                onFocus={(event) => {
-                  if (!widgetMenu && event.currentTarget.matches(':focus-visible')) setPreview(id);
-                }}
-                onBlur={() => setPreview(undefined)}
-                onClick={() => setCollapsed(id, false)}
-              >
-                {id === 'timeline' ? <Clock3 size={17} /> : <FileText size={17} />}
-                <span>{t(widgetTitles[id])}</span>
-              </button>
-            ))}
-          </div>
-          {preview && (
-            <div
-              key={preview}
-              className="widget-preview"
-              style={{ '--item-index': collapsed.indexOf(preview) } as CSSProperties}
-              inert
-            >
-              {preview === 'timeline' ? timeline(date, true) : notesPanel(true)}
-            </div>
-          )}
-        </div>
+      {collapsed.length > 0 && !widgets.column && (
+        <WidgetDock
+          collapsed={collapsed}
+          describe={widgets.describe}
+          preview={preview}
+          setPreview={setPreview}
+          renderPreview={(id) => safeWidgetBlock(id)}
+          onExpand={(id) => setCollapsed(id, false)}
+          menuOpen={Boolean(widgetMenu)}
+          inert={Boolean(boardPreviewId)}
+          events={widgetMenuEvents}
+        />
       )}
 
       {widgetMenu && widgetMenu.boardId === boardId && !boardPreviewId && !dialog && (
         <WidgetContextMenu
           key={widgetMenu.key}
-          title={menuItems ? menuItems.length > 1 ? t('bulk.actions') : t('menu.actionsFor', { name: menuItems[0].title })
-            : t('widget.actionsFor', { name: t(widgetTitles[widgetMenu.widget]) })}
+          title={menuItems ? menuItems.length > 1 ? t('bulk.actions') : t('menu.actionsFor', { name: withoutMarks(menuItems[0].title) })
+            : t('widget.actionsFor', { name: widgets.describe(widgetMenu.widget).title })}
           x={widgetMenu.x}
           y={widgetMenu.y}
           anchor={widgetMenu.anchor}
           onClose={() => setWidgetMenu((current) => current === widgetMenu ? undefined : current)}
           actions={widgetMenu.tasks ? taskActions(widgetMenu.tasks) : widgetMenu.notes ? noteActions(widgetMenu.notes)
-            : [...(collapsed.includes(widgetMenu.widget) ? [{
-            label: t('widget.expand'),
-            icon: PanelLeftOpen,
-            run: () => setCollapsed(widgetMenu.widget, false, undefined, widgetMenu.keyboard),
-          }] : [{
-            label: t('widget.collapse'),
-            icon: PanelLeftClose,
-            run: () => setCollapsed(widgetMenu.widget, true, undefined, widgetMenu.keyboard),
-          }, ...(tiling.tiles.size > 1 ? [
-            {
-              label: t('widget.swap'),
-              icon: ArrowLeftRight,
-              run: swapWidgets,
-            },
-            ...(canSplitSideBySide('timeline', 'notes', canvasSize.width) ? [{
-              label: verticalTiles ? t('widget.placeSideBySide') : t('widget.stackVertically'),
-              icon: verticalTiles ? Columns2 : Rows2,
-              run: changeTileAxis,
-            }] : []),
-          ] : [])]), {
-            label: t('widget.remove'),
-            icon: Trash2,
-            danger: true,
-            run: () => setWidgetRemoved(widgetMenu.widget, true, widgetMenu.keyboard),
-          }]}
+            : widgetActions(widgetMenu)}
         />
       )}
 
@@ -1423,20 +1456,21 @@ function App() {
         }}
         onPointerLeave={() => {
           if (
-            boardsOpen === 'edge' &&
+            boardsOpen === 'edge' && dialog !== 'editBoard' &&
             !boardSwitcher.current?.contains(document.activeElement)
           )
             setBoardsOpen(undefined);
         }}
         onBlur={(event) => {
           if (
+            dialog !== 'editBoard' &&
             event.relatedTarget !== boardTrigger.current &&
             !event.currentTarget.contains(event.relatedTarget)
           )
             setBoardsOpen(undefined);
         }}
         onWheel={(event) => {
-          if (!boardsOpen || !workspace || workspace.boards.length < 2) return;
+          if (!boardsOpen || dialog || !workspace || workspace.boards.length < 2) return;
           const unit = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? 180 : 1;
           const delta = (event.deltaY || event.deltaX) * unit;
           if (!delta || moveBoardScroll(delta) || isBoardSwitching()) return;
@@ -1459,16 +1493,20 @@ function App() {
           const from = boardTab(index);
           const to = boardTab(next);
           const track = from && to
-            ? (progress: number) => placeIndicator(
-                from.offsetLeft + (to.offsetLeft - from.offsetLeft) * progress,
-                from.offsetWidth + (to.offsetWidth - from.offsetWidth) * progress,
-                true,
-              )
+            ? (progress: number) => {
+                placeIndicator(
+                  from.offsetLeft + (to.offsetLeft - from.offsetLeft) * progress,
+                  from.offsetWidth + (to.offsetWidth - from.offsetWidth) * progress,
+                  true,
+                );
+                boardPreviews.current?.place(index + direction * progress);
+              }
             : undefined;
-          if (startBoardScroll(boardSurface.current, motion, distance, () => setBoardPreviewId(id), (selected) => {
+          if (startBoardScroll(boardSurface.current, boardTarget(id, motion), distance, () => setBoardPreviewId(id), (selected) => {
             setBoardPreviewId(undefined);
             if (selected) commitBoard(id);
             else restIndicator();
+            boardPreviews.current?.place(selected ? next : index);
           }, track)) {
             boardWheelDelta.current = 0;
             return;
@@ -1479,8 +1517,15 @@ function App() {
           selectBoard(id, motion);
         }}
       >
-        <div className="board-options" id="board-options" hidden={!boardsOpen}>
-          <div className="board-scroll">
+        <BoardPreviews ref={boardPreviews} open={Boolean(boardsOpen) && dialog !== 'editBoard'} capsuleOpen={Boolean(boardsOpen)}
+          current={Math.max(0, boards.findIndex((item) => item.id === boardId))}
+          boards={workspace ? boards.map((item) => item.id) : []} onPick={pickBoard}
+          onGone={() => setCapsuleUp(false)} />
+        <div className="board-options" id="board-options" hidden={!boardsOpen && !capsuleUp}>
+          {/* While the capsule leaves, only its content is inert: the pointer back on it opens the switcher again. */}
+          <div className="board-scroll" inert={!boardsOpen} onPointerLeave={() => boardPreviews.current?.leave()}
+            onPointerMove={(event) => event.pointerType === 'mouse' && boardPreviews.current?.follow(event.clientX,
+              Array.from(event.currentTarget.querySelectorAll('button'), (name) => name.getBoundingClientRect()))}>
             <span className="board-indicator" aria-hidden="true" />
             {workspace && boards.map((item, index) => (
               <button
@@ -1488,12 +1533,9 @@ function App() {
                 aria-current={item.id === boardId || undefined}
                 title={index < 9 ? `${item.title} (${index + 1})` : undefined}
                 aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
-                onClick={() => {
-                  const current = workspace.boards.findIndex((candidate) => candidate.id === boardId);
-                  selectBoard(item.id, index > current ? 'next' : 'previous');
-                  setBoardsOpen(undefined);
-                  if (boardsOpen === 'manual') boardTrigger.current?.focus();
-                }}
+                onClick={() => pickBoard(item.id)}
+                onContextMenu={boardMenu(item.id)}
+                onFocus={(event) => event.currentTarget.matches(':focus-visible') && boardPreviews.current?.place(index)}
               >
                 {item.id === HOME_BOARD
                   ? <House size={14} />
@@ -1503,11 +1545,9 @@ function App() {
           </div>
           <button
             className="board-add"
+            inert={!boardsOpen}
             aria-label={t('board.new')}
-            onClick={() => {
-              setBoardsOpen(undefined);
-              setDialog('board');
-            }}
+            onClick={(event) => editBoard('', event.currentTarget)}
           >
             <Plus size={18} />
           </button>
@@ -1515,83 +1555,81 @@ function App() {
       </nav>
 
       {dialog === 'task' && (
-        <Modal
-          title={task ? t('task.edit') : t('task.new')}
+        <TaskEditor
+          key={task ? task.id + ':' + (task.occurrence ?? '') : 'new:' + slot?.start}
+          task={task}
+          series={workspace?.tasks.find((item) => item.id === task?.id) ?? task}
+          tasks={workspace?.tasks ?? []}
+          date={date}
+          boardId={task?.boardId ?? boardId}
+          boards={boards}
+          slot={slot}
+          remindersAvailable={push.canUse && push.active}
           close={() => setDialog(null)}
-        >
-          <TaskForm
-            key={task ? task.id + ':' + (task.occurrence ?? '') : 'new'}
-            task={task}
-            series={workspace?.tasks.find((item) => item.id === task?.id) ?? task}
-            tasks={workspace?.tasks ?? []}
-            date={date}
-            boardId={task?.boardId ?? boardId}
-            boards={boards}
-            slot={slot}
-            remindersAvailable={push.canUse && push.active}
-            save={(draft, scope) => {
-              const series = workspace?.tasks.find((item) => item.id === task?.id) ?? task;
-              let saved: Task | undefined;
-              void act(async () => {
-                saved = await saveTask(series, task, draft, scope);
-              }).then((ok) => {
-                if (!ok) return;
-                setDialog(null);
-                if (saved) announceOverlaps(saved, series, draft.date ?? date);
-              });
-            }}
-            openNote={() => {
-              setDialog(null);
-              if (task) openEventNote(task);
-            }}
-            remove={(scope) => {
-              // With a scope the form has already asked.
-              if (!task) return;
-              const erase = () => act(() => deleteTask(task, scope)).then((ok) => {
-                if (ok) setDialog(null);
-              });
-              if (scope) return void erase();
-              setDeleting({
-                title: t('remove.askTask', { name: task.title }),
-                detail: task.noteId ? t('remove.lineToo') : undefined,
-                fallback: '.widget-grid .timeline-view',
-                run: erase,
-              });
-            }}
-          />
-        </Modal>
+          save={async (draft, scope) => {
+            const series = workspace?.tasks.find((item) => item.id === task?.id) ?? task;
+            let saved: Task | undefined;
+            const ok = await act(async () => {
+              saved = await saveTask(series, task, draft, scope);
+            });
+            if (ok && saved) announceOverlaps(saved, series, draft.date ?? date);
+            return Boolean(ok);
+          }}
+          openNote={() => {
+            setDialog(null);
+            if (task) openEventNote(task);
+          }}
+          remove={async (scope) => Boolean(await act(() => deleteTask(task!, scope)))}
+        />
       )}
-      {dialog === 'board' && (
-        <Modal title={t('board.new')} close={() => setDialog(null)}>
-          <form
-            className="form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const values = new FormData(event.currentTarget);
-              void act(async () => {
-                const created = await api<Board>('/boards', 'POST', {
-                  title: String(values.get('title')).trim(),
-                  color:
-                    boardColors[
-                      // Home does not take a colour from the rotation.
-                      Math.max(0, boards.length - 1) % boardColors.length
-                    ],
+      {addingAt && dialog === 'widget' && board && (
+        <Popover title={t('widget.add')} compact anchor={addingAt} close={() => setDialog(null)}>
+          {addWidget(() => setDialog(null))}
+        </Popover>
+      )}
+      {pickingAt && dialog === 'background' && (
+        <Popover title={t('settings.background')} compact anchor={pickingAt} close={() => setDialog(null)}>
+          <BackgroundPicker onError={report} />
+        </Popover>
+      )}
+      {dialog === 'editBoard' && editedBoard && (!editedBoard.id || boards.some((item) => item.id === editedBoard.id)) && (
+        <Popover
+          key={editedBoard.id}
+          title={t(editedBoard.id ? 'board.edit' : 'board.new')}
+          compact
+          anchor={editedBoard.anchor}
+          // A right click on another name changes the panel to that board.
+          toggle={editedBoard.anchor.closest<HTMLElement>('.board-options')}
+          onClosing={() => setBoardsOpen(undefined)}
+          close={() => {
+            setBoardsOpen(undefined);
+            setDialog(null);
+          }}
+        >
+          {(dismiss) => !editedBoard.id ? (
+            <NewBoardForm
+              // Home does not take a colour from the rotation.
+              color={boardColors[Math.max(0, boards.length - 1) % 4]}
+              templates={widgets.templates}
+              onCreated={async (id) => {
+                await refresh().catch(report);
+                selectBoard(id);
+                dismiss();
+              }}
+              onError={report}
+            />
+          ) : (
+            <EditBoardForm
+              board={boards.find((item) => item.id === editedBoard.id)!}
+              save={(change) => api<Board>('/boards/' + editedBoard.id, 'PATCH', change).then((saved) => {
+                setWorkspace((current) => current && {
+                  ...current, boards: current.boards.map((item) => item.id === saved.id ? { ...item, ...change } : item),
                 });
-                selectBoard(created.id);
-              }).then((ok) => {
-                if (ok) setDialog(null);
-              });
-            }}
-          >
-            <label>
-              {t('board.name')}
-              <input name="title" maxLength={100} required autoFocus />
-            </label>
-            <div className="modal-actions">
-              <button className="button primary">{t('common.create')}</button>
-            </div>
-          </form>
-        </Modal>
+              }).catch(report)}
+              done={dismiss}
+            />
+          )}
+        </Popover>
       )}
       {dialog === 'settings' && settingsAnchor && (
         <Popover
@@ -1611,11 +1649,9 @@ function App() {
             pushActive={push.active}
             pushBusy={push.busy}
             onTogglePush={() => void push.toggle()}
-            removedWidgets={removedWidgets}
-            onAddWidget={(id) => setWidgetRemoved(id, false, true)}
-            verticalTiles={verticalTiles}
-            onChangeAxis={changeTileAxis}
-            onSwap={swapWidgets}
+            onAddWidget={openAddWidget}
+            onPickBackground={openBackgrounds}
+            pair={pair}
             onError={report}
           />
         </Popover>
@@ -1628,10 +1664,13 @@ function App() {
           notes={draftedNotes()}
           boardId={boardId}
           help={palette.help}
+          idea={palette.idea}
+          onCreateIdea={createIdea}
           onClose={closePalette}
           onTask={jumpToTask}
           onNote={openNote}
           onBoard={switchBoard}
+          onEditBoard={boardId === HOME_BOARD ? undefined : () => editBoard(boardId, boardTrigger.current!)}
           onNewTask={() => editTask(null)}
           onNewNote={newNote}
           onToday={goToNow}
@@ -1646,16 +1685,12 @@ function App() {
       {message && (
         <div className={'toast' + (overlapAt?.text === message ? ' overlap-toast' : '')} role="status">
           <span>{message}</span>
-          {overlapAt?.text === message && (
-            <button className="button subtle" onClick={showOverlap}>{t('overlap.show')}</button>
-          )}
-          <button
-            className="icon-button quiet"
-            aria-label={t('toast.close')}
-            onClick={() => setMessage('')}
-          >
-            <X size={16} />
-          </button>
+          <div data-ice="group" ref={ice}>
+            {overlapAt?.text === message && (
+              <button className="ice-cell" data-text onClick={showOverlap}>{t('overlap.show')}</button>
+            )}
+            <button className="ice-cell" aria-label={t('toast.close')} onClick={() => setMessage('')}><X size={16} /></button>
+          </div>
         </div>
       )}
     </div>
@@ -1669,4 +1704,5 @@ function App() {
   );
 }
 
+startBackdrop();
 createRoot(document.getElementById('root')!).render(<App />);

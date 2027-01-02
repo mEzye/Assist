@@ -13,14 +13,16 @@ import {
 
 const databaseUrl = process.env.DATABASE_URL;
 const production = process.env.NODE_ENV === 'production';
-const localData = resolve(process.env.ASSIST_DATA_DIR || '.data');
+const dataFolder = resolve(process.env.ASSIST_DATA_DIR || '.data');
+/** The folder of the local database; missing on a server with its own PostgreSQL. */
+export const localData = databaseUrl ? undefined : dataFolder;
 if (production && !databaseUrl) throw new Error('DATABASE_URL is required in production');
 if (production && (process.env.APP_SECRET?.length ?? 0) < 32)
   throw new Error('APP_SECRET must be at least 32 characters');
 
 function localSecret() {
-  mkdirSync(localData, { recursive: true });
-  const path = resolve(localData, 'app-secret');
+  mkdirSync(dataFolder, { recursive: true });
+  const path = resolve(dataFolder, 'app-secret');
   try {
     writeFileSync(path, randomBytes(32).toString('base64url'), { flag: 'wx', mode: 0o600 });
   } catch (error) {
@@ -49,7 +51,7 @@ export function open<T = any>(value: string): T {
 }
 type Database = { query(sql: string, values?: any[]): Promise<{ rows: any[] }> };
 const pool = databaseUrl ? new pg.Pool({ connectionString: databaseUrl }) : undefined;
-const local = databaseUrl ? undefined : new PGlite(resolve(localData, 'postgres'));
+const local = localData ? new PGlite(resolve(localData, 'postgres')) : undefined;
 // Local PGlite only: remember whether anything was written since the last CHECKPOINT.
 let dirty = false;
 const writes = (sql: string) => !/^\s*(select|show|explain)\b/i.test(sql);
@@ -87,7 +89,7 @@ export function closeStore() {
   return closing;
 }
 
-async function transaction<T>(work: (db: Database) => Promise<T>) {
+export async function transaction<T>(work: (db: Database) => Promise<T>) {
   if (local) {
     dirty = true;
     return local.transaction(work);

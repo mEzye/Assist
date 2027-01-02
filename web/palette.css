@@ -1,8 +1,4 @@
 /* The command palette: a glass sheet near the top of the screen. */
-.icon-button.top-search {
-  width: 34px;
-  height: 34px;
-}
 .palette:focus-visible {
   outline: none;
 }
@@ -32,7 +28,7 @@
   -webkit-backdrop-filter: blur(28px) saturate(160%);
   backdrop-filter: blur(28px) saturate(160%);
   box-shadow: var(--glass-ring), 0 40px 90px -30px var(--glass-shadow);
-  animation: palette-in var(--motion-panel) var(--motion-ease) both;
+  animation: palette-in var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
 }
 @keyframes palette-fade {
   from { opacity: 0; }
@@ -149,7 +145,8 @@
   line-height: 1.35;
 }
 .palette-title,
-.palette-text small {
+.palette-text small,
+.palette-board > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -185,11 +182,6 @@
   font-size: 11px;
   font-weight: 600;
 }
-.palette-board > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .palette-board > i {
   flex: none;
   width: 7px;
@@ -213,6 +205,11 @@
   display: inline-flex;
   flex: none;
   gap: 3px;
+}
+.palette-note {
+  margin: 10px;
+  color: var(--muted);
+  font-size: 13px;
 }
 .palette-help {
   margin: 6px 10px 2px;
@@ -323,10 +320,5 @@
   }
   .palette-row {
     min-height: 50px;
-  }
-}
-@media (hover: none), (pointer: coarse) {
-  .icon-button.top-search {
-    width: 44px;
   }
 }

@@ -28,7 +28,12 @@ import {
   googleCallbackPath,
 } from './google.js';
 import { silencePast, startWorker } from './worker.js';
+import { startBackups } from './backup.js';
+import { pushKeys } from './pushKeys.js';
 import { boardsOf } from './boards.js';
+import { dropBoardWidgets, registerWidgets, templatesOf, widgetsOf } from './widgets.js';
+import { mediaRoutes } from './media.js';
+import { registerWeather } from './weather.js';
 import { defaultLead, reminderLeads } from '../shared/reminders.js';
 import { HOME_BOARD } from '../shared/homeBoard.js';
 import { lockUser } from './locks.js';
@@ -123,6 +128,10 @@ app.addHook('preHandler', async (req: any) => {
       req.assistRelease = await lockUser(u.id);
       await rememberTasks(req, u.id);
     }
+  } else if (/^\/api\/(widgets|templates)(?:[/?]|$)/.test(req.url)) {
+    // No tasks change here, so only the lock. Media stays outside it.
+    const u = await current(req);
+    if (u) req.assistRelease = await lockUser(u.id);
   }
 });
 async function rememberTasks(req: any, userId: string) {
@@ -143,7 +152,7 @@ function sessionInfo(u: { name: string; email: string } | null) {
   return {
     user: u ? { name: u.name, email: u.email } : null,
     googleEnabled,
-    pushKey: process.env.VAPID_PRIVATE_KEY ? process.env.VAPID_PUBLIC_KEY || undefined : undefined,
+    pushKey: pushKeys?.publicKey,
   };
 }
 app.get('/api/session', async (req, reply) => {
@@ -229,6 +238,8 @@ app.get('/api/workspace', async (req, reply) => {
     boards: await boardsOf(u.id),
     tasks: await list(u.id, 'tasks'),
     notes: await list(u.id, 'notes'),
+    widgets: await widgetsOf(u.id),
+    templates: await templatesOf(u.id),
   };
 });
 const allowed: any = {
@@ -357,6 +368,7 @@ for (const kind of ['boards', 'tasks', 'notes']) {
     if (kind === 'notes') await dropNoteTasks(u.id, old.id);
     if (kind === 'boards') {
       await dropBoardLinks(u.id, old.id);
+      await dropBoardWidgets(u.id, old.id);
       for (const k of ['tasks', 'notes'])
         for (const x of await list(u.id, k))
           if (x.boardId === old.id) await remove(u.id, k, x.id);
@@ -365,6 +377,9 @@ for (const kind of ['boards', 'tasks', 'notes']) {
     return {};
   });
 }
+registerWidgets(app, requireUser);
+registerWeather(app, requireUser);
+await app.register(mediaRoutes(requireUser));
 app.patch('/api/preferences', async (req: any, reply) => {
   const u = await requireUser(req, reply);
   if (!u) return;
@@ -532,6 +547,7 @@ if (existsSync(dist)) {
   );
 }
 startWorker();
+startBackups();
 await app.listen({
   host: process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'),
   port: Number(process.env.PORT || 3000),

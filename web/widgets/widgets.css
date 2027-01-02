@@ -1,0 +1,196 @@
+/* A placed widget inside `WidgetFrame`, and the panels of boards and widgets. */
+.widget-grid > .panel[data-placed] {
+  view-transition-name: var(--widget-transition);
+}
+.widget-grid .panel-head .panel-title h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.widget-grid .panel-head .panel-title > div {
+  min-width: 0;
+}
+.dock-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.widget-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px var(--widget-inset) 10px;
+}
+.widget-message {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: auto;
+  padding: 12px var(--widget-inset);
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+/* A name typed in the heading stands where the name stood. */
+.panel-head > input.panel-name:not([type='checkbox']) {
+  min-height: 0;
+  height: 1.3em;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 15px;
+  font-weight: 700;
+}
+.add-widget[data-ice] {
+  display: flex;
+  min-width: 214px;
+}
+.add-widget > .ice-cell:has(> [data-ice]) {
+  justify-content: space-between;
+  padding-right: 2px;
+  color: var(--muted);
+}
+button.add-row { padding: 0; }
+/* The name of a template takes the click of its whole row. */
+.add-row::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.add-bin.add-bin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0 -6px 0 auto;
+  border-radius: 7px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity var(--motion-quick), color var(--motion-quick);
+}
+.add-bin:hover,
+[data-danger] > .add-bin { color: var(--danger); }
+[data-live] > .add-bin,
+.add-bin:focus-visible { opacity: 1; }
+@media (hover: none) {
+  .add-bin.add-bin { opacity: 1; }
+}
+.add-own {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+/* One step in, its content comes from the right; one step back, from the left. */
+.add-own > *,
+.add-widget[data-back] > .ice-cell {
+  --enter-x: 18px;
+  animation: surface-in var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
+}
+.add-widget[data-back] {
+  animation: add-grow var(--motion-panel) var(--motion-ease);
+}
+.add-widget[data-back] > .ice-cell { --enter-x: -18px; }
+/* From the height of the panel it takes the place of. */
+@keyframes add-grow {
+  from { clip-path: inset(0 0 max(0px, 100% - 215px) round 12px); }
+  to { clip-path: inset(-10px -40px -50px round 12px); }
+}
+.add-own-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.add-own textarea {
+  min-height: 118px;
+  resize: none;
+  font: 11px ui-monospace, Consolas, monospace;
+}
+.add-own > [data-ice] { justify-self: end; }
+li.widget-message {
+  grid-column: 1 / -1;
+}
+/* The panel of a board above the switcher. */
+.board-form {
+  display: grid;
+  gap: 10px;
+}
+.board-form > input {
+  min-height: 36px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.board-widgets {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+}
+.board-widgets .ice-cell {
+  flex-direction: column;
+  gap: 4px;
+  width: 70px;
+  height: 52px;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1.1;
+  text-align: center;
+  white-space: normal;
+}
+.board-widgets .ice-cell > span {
+  max-height: 2.2em;
+  overflow: hidden;
+}
+.board-form-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.board-colours {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 0;
+  padding: 0 1px;
+  border: 0;
+}
+.board-colours > label {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 4px solid transparent;
+  background: var(--board-color) padding-box;
+  cursor: pointer;
+  transition: box-shadow var(--motion-quick) var(--motion-ease), scale var(--motion-quick) var(--motion-ease);
+}
+.board-colours > label:hover {
+  scale: 1.12;
+}
+.board-colours > .own-colour:not([data-chosen]) {
+  background: conic-gradient(#d23f3f, #c9a21a, #178668, #1597ad, #2865f6, #8a61e5, #d6457f, #d23f3f) padding-box;
+}
+.board-colours > label:is(:has(:checked), [data-chosen]) {
+  box-shadow: 0 0 0 1.5px var(--accent-line);
+}
+.board-colours > label:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+/* The real input covers the dot, unseen. */
+.board-colours > label > input {
+  position: absolute;
+  inset: -4px;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}

@@ -7,7 +7,8 @@ export type Board = {
 };
 import type { OccurrenceChange, Repeat } from '../shared/recurrence';
 import type { Tie } from '../shared/ties';
-export type { OccurrenceChange, Repeat };
+import type { PlacedWidget, WidgetTemplate } from '../shared/widgets';
+export type { Repeat };
 export type Task = {
   id: string;
   boardId: string;
@@ -45,6 +46,9 @@ export type Workspace = {
   boards: Board[];
   tasks: Task[];
   notes: Note[];
+  widgets?: PlacedWidget[];
+  /** Custom ones only; the standard ones are in `shared/widgets.ts`. */
+  templates?: WidgetTemplate[];
 };
 export type Session = {
   user: { name: string; email: string } | null;
@@ -113,6 +117,7 @@ export function timeValue(value: string) {
 }
 
 export const TIMELINE_SCALE = 1.65;
+export const LAST_MINUTE = 1439;
 
 export function taskWidth(task: Task) {
   if (task.start === null || task.end === null || task.end === task.start)

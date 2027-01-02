@@ -1,12 +1,12 @@
 :root {
   color-scheme: light;
   --canvas: var(--entry-canvas);
-  --paper: #fcfdff;
-  --ink: #172238;
-  --muted: #627088;
-  --line: #e2e7f0;
-  --control-ink: #50607b;
-  --subtle: #eff2f8;
+  --paper: #fcfcfd;
+  --ink: #171d29;
+  --muted: #626b7b;
+  --line: #e1e4ea;
+  --control-ink: #586173;
+  --subtle: #f0f1f5;
   --accent-soft: #e9efff;
   --accent-ink: #2454ce;
   --accent-line: #7194e9;
@@ -44,10 +44,10 @@
   --clip-lo: #3b5282;
   --clip-shade: rgb(30 50 100 / 35%);
   --scrollbar: #cad4e8;
-  --dock-grip: rgb(18 28 56 / 22%);
+  --dock-grip: color-mix(in srgb, var(--ink) 24%, var(--paper));
   --scrim: #17223842;
   --shadow-raised: #1c2f5730;
-  --entry-canvas: #eef1f7;
+  --entry-canvas: #eef0f4;
   --loader-dot: #2f5fe0;
   --loader-dot-hi: #7fa2ff;
   --glass-fill: rgb(255 255 255 / 52%);
@@ -62,17 +62,28 @@
   --glass-well: rgb(255 255 255 / 62%);
   --glass-well-edge: rgb(18 28 56 / 10%);
   --mark-glow: rgb(34 95 255 / 22%);
+  --ice-ink: var(--control-ink);
+  --ice-hot: #0d1320;
+  --ice-clear: rgb(252 252 253 / 46%);
+  --ice-frost: blur(11px) saturate(180%) brightness(1.06);
+  /* The same ice as `ice.ts` draws, for what is not a group of buttons: its light, its edge, the chosen place. */
+  --ice-light: linear-gradient(transparent, transparent);
+  --ice-edge: linear-gradient(rgb(20 28 44 / 13%), rgb(20 28 44 / 13%));
+  --ice-picked: rgb(20 28 44 / 7.5%);
+  --ice-picked-edge: linear-gradient(rgb(20 28 44 / 24%), rgb(20 28 44 / 9%));
+  --ice-float: rgb(24 32 50 / 20%);
   --cta: #0b1020;
-  --cta-hover: #1b2238;
   --cta-ink: #fff;
   --tint-highlight: #fff;
-  --tint-outline: rgb(36 84 206 / 16%);
-  --tint-fill: linear-gradient(180deg, #f4f7ff, rgb(228 236 255 / 85%));
-  --tint-fill-hover: linear-gradient(180deg, #fff, rgb(214 226 255 / 95%));
+  --tint-outline: rgb(20 28 44 / 9%);
+  --tint-fill: rgb(20 28 44 / 4.5%);
+  --tint-fill-hover: rgb(20 28 44 / 7%);
   --float-fill: rgb(255 255 255 / 80%);
   --panel-shadow: 0 1px 2px rgb(20 32 70 / 6%), 0 22px 44px -28px var(--glass-shadow);
+  /* A picture behind the widgets, see `background.ts`: the veil of a widget over the soft copy of it, and its edge. */
+  --veil: rgb(252 252 253 / 58%);
+  --widget-edge: var(--glass-edge);
 }
-
 :root[data-theme='dark'] {
   color-scheme: dark;
   --canvas: var(--entry-canvas);
@@ -118,7 +129,7 @@
   --clip-lo: #a3b7da;
   --clip-shade: rgb(0 0 0 / 55%);
   --scrollbar: #38475f;
-  --dock-grip: rgb(255 255 255 / 16%);
+  --dock-grip: color-mix(in srgb, var(--ink) 20%, var(--paper));
   --scrim: #080c16a6;
   --shadow-raised: #00000080;
   --entry-canvas: #04060b;
@@ -136,15 +147,49 @@
   --glass-well: rgb(2 4 10 / 45%);
   --glass-well-edge: rgb(255 255 255 / 7%);
   --mark-glow: rgb(34 95 255 / 0%);
+  --ice-hot: #fff;
+  --ice-clear: rgb(13 19 33 / 42%);
+  --ice-frost: blur(11px) saturate(135%) brightness(1.08);
+  --ice-light: linear-gradient(transparent calc(100% - 13px), rgb(150 196 255 / 18%)),
+    linear-gradient(100deg, rgb(214 230 255 / 20%), rgb(190 215 255 / 8.5%) 45%, rgb(190 215 255 / 7.5%) 65%, rgb(190 218 255 / 16%));
+  --ice-edge: linear-gradient(rgb(240 247 255 / 46%), rgb(225 238 255 / 16%) 35%, rgb(205 224 255 / 16%) 70%, rgb(185 212 255 / 38%));
+  --ice-picked: rgb(206 222 250 / 20%);
+  --ice-picked-edge: var(--ice-edge);
+  --ice-float: rgb(0 0 0 / 55%);
   --cta: #f3f5fa;
-  --cta-hover: #ffffff;
   --cta-ink: #05070c;
-  --tint-highlight: rgb(200 215 255 / 22%);
-  --tint-outline: rgb(142 172 255 / 16%);
-  --tint-fill: linear-gradient(180deg, rgb(142 172 255 / 16%), rgb(142 172 255 / 6%));
-  --tint-fill-hover: linear-gradient(180deg, rgb(142 172 255 / 25%), rgb(142 172 255 / 12%));
+  --tint-highlight: rgb(240 247 255 / 20%);
+  --tint-outline: rgb(225 238 255 / 13%);
+  --tint-fill: linear-gradient(180deg, rgb(214 230 255 / 12%), rgb(190 215 255 / 6%));
+  --tint-fill-hover: linear-gradient(180deg, rgb(214 230 255 / 20%), rgb(190 215 255 / 11%));
   --float-fill: rgb(12 17 29 / 78%);
   --panel-shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 22px 44px -26px var(--glass-shadow);
+  --veil: rgb(10 14 24 / 56%);
+}
+/* A photo is not soft by itself: it is veiled more. */
+:root[data-backdrop-drawn^='own'] {
+  --veil: rgb(252 252 253 / 72%);
+}
+:root[data-theme='dark'][data-backdrop-drawn^='own'] {
+  --veil: rgb(10 14 24 / 70%);
+}
+/* Quiet words need more ink on a strong colour. */
+:root:not([data-theme='dark'])[data-backdrop-drawn]:not([data-backdrop-drawn^='none'], [data-backdrop-drawn^='assist']) {
+  --muted: #485061;
+}
+:root[data-backdrop-drawn^='none'] {
+  --veil: var(--paper);
+  --widget-edge: var(--line);
+}
+:root:not([data-backdrop-drawn^='none']) .widget-grid > .timeline {
+  --grid: rgb(247 249 253 / 45%);
+}
+:root[data-theme='dark']:not([data-backdrop-drawn^='none']) .widget-grid > .timeline {
+  --grid: rgb(8 12 21 / 45%);
+}
+/* The widget itself has the fill that lets the picture through. */
+:root:not([data-backdrop-drawn^='none']) .widget-grid > .panel :is(.time-track, .note-stage, .note-actions) {
+  background: none;
 }
 
 @property --assist-theme-radius {
@@ -186,6 +231,15 @@
     rgb(0 0 0 / 2%) calc(var(--assist-theme-radius) + 52px),
     transparent calc(var(--assist-theme-radius) + 72px)
   );
+}
+
+/* Another background: one page melts into the other, see `background.ts`. */
+:root[data-theme-transition='fade']::view-transition-new(root) {
+  animation: melt-in 460ms ease-in-out both;
+  mask-image: none;
+}
+@keyframes melt-in {
+  from { opacity: 0; }
 }
 
 @keyframes reveal-theme {

@@ -1,8 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400..800;1,400..800&display=swap');
 
 :root {
-  /* Inherited: every scrollbar is a quiet thumb with no track. */
-  scrollbar-color: var(--scrollbar) transparent;
   font-family:
     Inter,
     -apple-system,
@@ -18,12 +16,31 @@
   --motion-quick: 140ms;
   --motion-panel: 190ms;
   --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* The blur of things that move; every such blur is this or a share of it. */
+  --motion-blur: 3px;
   --transition-colors: background var(--motion-quick) var(--motion-ease), color var(--motion-quick) var(--motion-ease);
   --glass-ring: inset 0 1px 0 var(--glass-highlight), 0 0 0 1px var(--glass-outline);
   view-transition-name: none;
 }
 * {
   box-sizing: border-box;
+}
+:root[data-motion-blur='off'] {
+  --motion-blur: 0px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-blur: 0px;
+  }
+}
+/* Motion blur: a second animation beside the movement, without a fill mode, so that no filter stays on a
+   thing at rest. It is strongest where the easing is fastest and gone before the end. */
+@keyframes motion-blur-in {
+  0%, 15% { filter: blur(var(--motion-blur)); }
+  70%, 100% { filter: blur(0); }
+}
+@keyframes motion-blur-out {
+  60%, 100% { filter: blur(var(--motion-blur)); }
 }
 body {
   margin: 0;
@@ -65,10 +82,24 @@ h2,
 p {
   margin: 0;
 }
+/* Every scrollbar is a quiet thumb with no track and no arrows. */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: none; }
+/* Clear of the round corners. */
+.modal::-webkit-scrollbar-track { margin-block: 22px; }
+::-webkit-scrollbar-thumb {
+  min-width: 32px;
+  min-height: 32px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--scrollbar) content-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--accent-line); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
+}
 button,
-.button,
 .tile-icon,
-.avatar,
 .board-switcher,
 .time-task,
 .day-task,
@@ -77,7 +108,8 @@ button,
   corner-shape: squircle;
 }
 .app {
-  --edge: clamp(10px, 1.4vw, 24px);
+  /* Whole pixels, or everything inside is blurred. */
+  --edge: clamp(10px, round(1.4vw, 1px), 24px);
   --board-edge-height: 20px;
   --work-top: calc(48px + env(safe-area-inset-top));
   position: relative;
@@ -89,6 +121,11 @@ button,
   position: relative;
   z-index: 0;
   height: 100%;
+  background: var(--backdrop) center / cover;
+}
+/* A bright picture must not swallow the top bar. */
+:root[data-backdrop-drawn]:not([data-backdrop-drawn^='none'], [data-backdrop-drawn^='assist']) .board-surface {
+  background: linear-gradient(var(--canvas), transparent 90px), var(--backdrop) center / cover;
 }
 .workspace-controls {
   position: absolute;
@@ -101,90 +138,19 @@ button,
   gap: 8px;
   pointer-events: none;
 }
-.workspace-controls button {
+/* The group too: the space between two of its buttons is still the group. */
+.workspace-controls :is(button, .workspace-actions, .board-title) {
   pointer-events: auto;
 }
 .workspace-actions,
 .actions,
-.panel-title,
-.button,
-.icon-button {
+.panel-title {
   display: flex;
   align-items: center;
 }
 .workspace-actions {
   flex: none;
   gap: 4px;
-}
-.avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  font-size: 12px;
-  font-weight: 750;
-}
-.icon-button {
-  justify-content: center;
-  width: 37px;
-  height: 37px;
-  border-radius: 11px;
-  flex: none;
-}
-/* Shared blue-tinted glass for every regular (non-primary) button. */
-.icon-button,
-.avatar,
-.button.subtle {
-  background: var(--tint-fill);
-  color: var(--accent-ink);
-  box-shadow: inset 0 1px 0 var(--tint-highlight), 0 0 0 1px var(--tint-outline), 0 6px 14px -8px var(--glass-shadow);
-  transition: var(--transition-colors), box-shadow var(--motion-quick) var(--motion-ease);
-}
-.icon-button:hover,
-.avatar:hover,
-.button.subtle:hover {
-  background: var(--tint-fill-hover);
-}
-/* Lighter variant for incidental icon buttons: no fill at rest, tint on hover. */
-.icon-button.quiet {
-  background: none;
-  box-shadow: none;
-  color: var(--muted);
-}
-.icon-button.quiet:hover {
-  background: var(--tint-fill-hover);
-  color: var(--accent-ink);
-}
-.top-settings,
-.theme-toggle,
-.lang-toggle {
-  width: 34px;
-  height: 34px;
-}
-.lang-toggle {
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-}
-/* Header trigger glyph that crossfades to an x while its popover is open. */
-.swap-icon {
-  display: inline-grid;
-  place-items: center;
-}
-.swap-icon > * {
-  grid-area: 1 / 1;
-  transition: opacity var(--motion-panel) var(--motion-ease), transform var(--motion-panel) var(--motion-ease);
-}
-.swap-icon > :last-child {
-  opacity: 0;
-  transform: rotate(-90deg) scale(0.6);
-}
-[data-open] > .swap-icon > :first-child {
-  opacity: 0;
-  transform: rotate(90deg) scale(0.6);
-}
-[data-open] > .swap-icon > :last-child {
-  opacity: 1;
-  transform: none;
 }
 .workspace {
   height: 100%;
@@ -200,29 +166,6 @@ h1 {
   line-height: 1.04;
   font-weight: 720;
   letter-spacing: -0.035em;
-}
-.button {
-  justify-content: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 9px 14px;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 650;
-  white-space: nowrap;
-  transition: var(--transition-colors);
-}
-.button.primary {
-  background: var(--cta);
-  color: var(--cta-ink);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 10px 24px -12px var(--glass-shadow);
-}
-.button.primary:hover {
-  background: var(--cta-hover);
-}
-.button.danger {
-  color: var(--danger);
-  background: var(--danger-bg);
 }
 .tile-icon {
   display: inline-grid;
@@ -255,6 +198,22 @@ h1 {
   flex-direction: column;
   border-radius: var(--radius);
   container-type: inline-size;
+  /* The soft copy of the picture lies exactly over the one behind, wherever the widget is. */
+  --soft-at: calc(-1px - var(--edge) - var(--x, 0px) - var(--drag-x, 0px)) calc(-1px - var(--work-top) - var(--y, 0px) - var(--drag-y, 0px)) / 100vw 100dvh;
+  background: linear-gradient(var(--veil) 0 0), var(--backdrop-soft, none) var(--soft-at);
+  border-color: var(--widget-edge);
+}
+/* The edge catches the light of the picture: its layers reach under a clear border. */
+:root[data-glint='on'] .widget-grid > .panel {
+  --edge-light: linear-gradient(#fff, rgb(255 255 255 / 70%) 45%, rgb(255 255 255 / 20%));
+  border-color: transparent;
+  background: linear-gradient(var(--veil) 0 0) padding-box, var(--backdrop-soft, none) var(--soft-at) padding-box,
+    var(--edge-light) border-box, var(--backdrop-glint, none) var(--soft-at) padding-box border-box;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 50%), var(--panel-shadow);
+}
+:root[data-theme='dark'][data-glint='on'] .widget-grid > .panel {
+  --edge-light: linear-gradient(172deg, rgb(226 234 250 / 30%), rgb(214 226 248 / 13%) 38%, rgb(214 226 248 / 7%) 72%, rgb(214 226 248 / 12%));
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--panel-shadow);
 }
 .widget-grid > [data-widget='timeline'] {
   view-transition-name: assist-timeline;
@@ -296,8 +255,9 @@ h1 {
   width: 36px;
   height: 2px;
   border-radius: 2px;
-  background: var(--dock-grip);
-  transition: background-color var(--motion-quick) var(--motion-ease);
+  background: var(--muted);
+  opacity: 0;
+  transition: opacity var(--motion-quick) var(--motion-ease);
 }
 .tile-divider[data-axis='x']::before { width: 2px; height: 36px; }
 /* Visual only: a pill kept out of the widgets' corner zones; the hit area stays the full gap. */
@@ -311,229 +271,116 @@ h1 {
   transition: opacity var(--motion-quick) var(--motion-ease);
 }
 .tile-divider[data-axis='x']::after { inset: var(--radius) 3px; }
-.tile-divider:hover::after,
-.tile-divider:active::after,
+.tile-divider:focus-visible::before,
 .tile-divider:focus-visible::after { opacity: 1; }
-.tile-divider:hover::before,
-.tile-divider:active::before,
-.tile-divider:focus-visible::before { background: var(--muted); }
+/* Out of sight until the pointer is on it. On touch it never shows, though dragging still works. */
+@media (hover: hover) {
+  .tile-divider:is(:hover, :active)::before,
+  .tile-divider:is(:hover, :active)::after { opacity: 1; }
+}
 .tile-divider:focus-visible { outline: none; }
 .tile-divider:focus-visible::after { background: var(--tint-fill-hover); box-shadow: 0 0 0 2px var(--focus); }
-.tile-settings-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
-}
 @container (max-width: 340px) {
-  .timeline .now-button {
-    font-size: 0;
-    gap: 0;
-    width: 32px;
-    padding: 0;
-  }
-  .timeline .actions { gap: 3px; }
-  .timeline .actions .icon-button { width: 28px; }
+  .timeline .now-button > span { display: none; }
+  .timeline-days > .ice-cell { min-width: 34px; padding: 0 6px; }
 }
-::view-transition,
-.board-surface::view-transition {
+::view-transition {
   pointer-events: none;
 }
 :root {
   --glass-grain-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='.33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --glass-noise-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-:root[data-board-transition] {
-  --board-out-scale: 0.89;
-  --board-in-scale: 1.065;
+/* Switching boards, see `boardTransition.ts`. Each board has its grain and frame directly above it, and the closer
+   (larger) board is on top. The opaque canvas under them (below the header) lets the grain blend with real colours. */
+:root[data-board-transition][data-backdrop-drawn^='none'] .board-surface {
+  background: linear-gradient(var(--canvas) 0 0) 0 var(--work-top) / 100% calc(100% - var(--work-top)) no-repeat;
 }
-:root[data-board-transition='previous'] {
-  --board-out-scale: 1.075;
-  --board-in-scale: 0.91;
+/* Always a layer of its own, so that it can move without being drawn again. */
+.workspace { will-change: transform, opacity; }
+.workspace[data-board] {
+  position: relative;
+  z-index: 4;
 }
-:root[data-board-transition] .board-surface {
-  view-transition-name: none;
+.workspace[data-board='leaving'] { z-index: 1; }
+.workspace[data-board-copy] {
+  position: absolute;
+  inset: 0;
+  contain: strict;
 }
-:root[data-board-transition] .workspace {
-  view-transition-name: assist-board;
+/* A picture of a board waits here drawn but unseen, see `boardPictures.ts`. */
+.workspace[data-board-copy]:not([data-board]) {
+  z-index: -1;
+  opacity: 0;
 }
-:root[data-board-transition] .board-trigger > span {
-  view-transition-name: assist-board-title;
+[data-board-copy] {
+  pointer-events: none;
 }
-/* Two glass plates (outgoing and incoming board), present only in the new-state capture so the live page never shows them. */
-.board-glass {
-  display: none;
+/* A name on two elements would stop every other view transition. */
+[data-board-copy],
+[data-board-copy] * {
+  view-transition-name: none !important;
 }
-:root[data-board-plate] .board-glass {
-  display: contents;
+[data-board-copy] :is(*, ::before, ::after) {
+  animation: none !important;
+  transition: none !important;
 }
-.board-glass > * {
+.board-pane {
   position: absolute;
   inset: var(--work-top) max(var(--edge), env(safe-area-inset-right)) max(var(--board-edge-height), env(safe-area-inset-bottom)) max(var(--edge), env(safe-area-inset-left));
   border-radius: var(--radius);
+  /* Panes scale around the centre of the workspace, like the boards. */
+  transform-origin: 50% calc(50% + (max(var(--board-edge-height), env(safe-area-inset-bottom)) - var(--work-top)) / 2);
+  will-change: transform, opacity;
   pointer-events: none;
+  z-index: -1;
+  opacity: 0;
 }
-.board-glass > [data-glass^='plate'] {
+.board-pane[data-pane^='plate'] {
   border: 1px solid var(--plate-edge);
   box-shadow: inset 0 1px 0 var(--plate-highlight), 0 0 0 1px var(--plate-outline), 0 24px 48px -20px var(--glass-shadow);
 }
 /* Opaque mid-grey grain, soft-light blended so it adds texture without shifting brightness. */
-.board-glass > [data-glass^='grain'] {
+.board-pane[data-pane^='grain'] {
   background: var(--glass-grain-image);
-  opacity: 0.35;
 }
-.board-glass > [data-glass='plate-out'] { view-transition-name: assist-plate-out; }
-.board-glass > [data-glass='grain-out'] { view-transition-name: assist-grain-out; }
-.board-glass > [data-glass='plate-in'] { view-transition-name: assist-plate-in; }
-.board-glass > [data-glass='grain-in'] { view-transition-name: assist-grain-in; }
-:root[data-board-transition] .widget-grid > [data-widget] {
-  view-transition-name: none;
-}
-.board-surface::view-transition-group(assist-board),
-.board-surface::view-transition-group(assist-board-title),
-.board-surface::view-transition-group(assist-plate-out),
-.board-surface::view-transition-group(assist-grain-out),
-.board-surface::view-transition-group(assist-plate-in),
-.board-surface::view-transition-group(assist-grain-in) {
-  animation: none;
-}
-/* The board group is not a stacking context (no transform, no isolation), so its old/new images interleave
-   with the plate groups: the closer (larger) board is on top, each with its grain and frame directly above it.
-   next: old board, old grain + frame, new board, new grain + frame. previous: the reverse.
-   The opaque canvas under the snapshots (below the header) lets the grain blend with real colours. */
-.board-surface::view-transition-group(assist-board) {
-  transform: none;
-  will-change: auto;
-  background: linear-gradient(var(--canvas) 0 0) 0 var(--work-top) / 100% calc(100% - var(--work-top)) no-repeat;
-}
-.board-surface::view-transition-image-pair(assist-board),
-.board-surface::view-transition-image-pair(assist-grain-out),
-.board-surface::view-transition-image-pair(assist-grain-in) {
-  isolation: auto;
-}
-.board-surface::view-transition-old(assist-board) { z-index: 1; }
-.board-surface::view-transition-group(assist-grain-out) { z-index: 2; }
-.board-surface::view-transition-group(assist-plate-out) { z-index: 3; }
-.board-surface::view-transition-new(assist-board) { z-index: 4; }
-.board-surface::view-transition-group(assist-grain-in) { z-index: 5; }
-.board-surface::view-transition-group(assist-plate-in) { z-index: 6; }
-:root[data-board-transition='previous'] .board-surface::view-transition-new(assist-board) { z-index: 1; }
-:root[data-board-transition='previous'] .board-surface::view-transition-group(assist-grain-in) { z-index: 2; }
-:root[data-board-transition='previous'] .board-surface::view-transition-group(assist-plate-in) { z-index: 3; }
-:root[data-board-transition='previous'] .board-surface::view-transition-old(assist-board) { z-index: 4; }
-:root[data-board-transition='previous'] .board-surface::view-transition-group(assist-grain-out) { z-index: 5; }
-:root[data-board-transition='previous'] .board-surface::view-transition-group(assist-plate-out) { z-index: 6; }
-.board-surface::view-transition-group(assist-grain-out),
-.board-surface::view-transition-group(assist-grain-in) {
+:root[data-board-transition] .board-pane[data-pane^='grain'] {
   mix-blend-mode: soft-light;
 }
-.board-surface::view-transition-old(assist-plate-out),
-.board-surface::view-transition-old(assist-grain-out),
-.board-surface::view-transition-old(assist-plate-in),
-.board-surface::view-transition-old(assist-grain-in) {
-  display: none;
+:root[data-board-transition] .board-pane[data-pane='blur'] { z-index: 7; }
+.board-pane[data-pane='blur'] {
+  inset: 0;
+  border-radius: 0;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
 }
-/* Plates scale around the workspace centre, like the boards, while the box is the grid rect. */
-.board-surface::view-transition-new(assist-plate-out),
-.board-surface::view-transition-new(assist-grain-out),
-.board-surface::view-transition-new(assist-plate-in),
-.board-surface::view-transition-new(assist-grain-in) {
-  transform-origin: 50% calc(50% + (max(var(--board-edge-height), env(safe-area-inset-bottom)) - var(--work-top)) / 2);
-}
-.board-surface::view-transition-new(assist-plate-out),
-.board-surface::view-transition-new(assist-grain-out) {
-  animation: board-plate-move-out 225ms cubic-bezier(0.28, 0.05, 0.44, 1) both, board-plate-fade-out 225ms linear both;
-}
-.board-surface::view-transition-new(assist-plate-in),
-.board-surface::view-transition-new(assist-grain-in) {
-  animation: board-plate-move-in 265ms cubic-bezier(0.16, 0.75, 0.28, 1) both, board-plate-fade-in 265ms linear both;
-}
-.board-surface::view-transition-image-pair(assist-board-title) {
-  isolation: isolate;
-}
-.board-surface::view-transition-group(assist-board-title) {
-  z-index: 7;
-  overflow: visible;
-}
-.board-surface::view-transition-old(assist-board-title),
-.board-surface::view-transition-new(assist-board-title) {
-  width: auto;
-  height: 100%;
+:root[data-board-transition] .board-pane[data-pane='grain-out'] { z-index: 2; }
+:root[data-board-transition] .board-pane[data-pane='plate-out'] { z-index: 3; }
+:root[data-board-transition] .board-pane[data-pane='grain-in'] { z-index: 5; }
+:root[data-board-transition] .board-pane[data-pane='plate-in'] { z-index: 6; }
+:root[data-board-transition='previous'] .workspace[data-board='coming'] { z-index: 1; }
+:root[data-board-transition='previous'] .board-pane[data-pane='grain-in'] { z-index: 2; }
+:root[data-board-transition='previous'] .board-pane[data-pane='plate-in'] { z-index: 3; }
+:root[data-board-transition='previous'] .workspace[data-board='leaving'] { z-index: 4; }
+:root[data-board-transition='previous'] .board-pane[data-pane='grain-out'] { z-index: 5; }
+:root[data-board-transition='previous'] .board-pane[data-pane='plate-out'] { z-index: 6; }
+:root[data-board-transition] .workspace-controls { z-index: 8; }
+/* Not only during a switch: a condition here would restyle every `span` of every board at its start. */
+.board-trigger > span {
   transform-origin: left center;
 }
-.board-surface::view-transition-old(assist-board),
-.board-surface::view-transition-new(assist-board),
-.board-surface::view-transition-old(assist-board-title),
-.board-surface::view-transition-new(assist-board-title) {
-  mix-blend-mode: normal;
-}
-.board-surface::view-transition-old(assist-board),
-.board-surface::view-transition-old(assist-board-title) {
-  animation: board-recede 225ms cubic-bezier(0.28, 0.05, 0.44, 1) both;
-}
-.board-surface::view-transition-new(assist-board),
-.board-surface::view-transition-new(assist-board-title) {
-  animation: board-focus 265ms cubic-bezier(0.16, 0.75, 0.28, 1) both;
-}
-:root[data-board-scrub] .board-surface::view-transition-old(assist-board),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-board),
-:root[data-board-scrub] .board-surface::view-transition-old(assist-board-title),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-board-title),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-plate-out),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-grain-out),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-plate-in),
-:root[data-board-scrub] .board-surface::view-transition-new(assist-grain-in) {
-  animation-play-state: paused;
-  animation-timing-function: linear;
-}
-/* Frosted glass: the blur lives in a filter list so every scrub progress interpolates. */
-@keyframes board-recede {
-  from {
-    opacity: 1;
-    filter: blur(0);
-    transform: none;
-  }
-  to {
-    opacity: 0;
-    filter: blur(var(--board-blur));
-    transform: scale(var(--board-out-scale));
-  }
-}
-@keyframes board-plate-move-out {
-  from { transform: none; }
-  to { transform: scale(var(--board-out-scale)); }
-}
-@keyframes board-plate-move-in {
-  from { transform: scale(var(--board-in-scale)); }
-  to { transform: none; }
-}
-@keyframes board-plate-fade-out {
-  0% { opacity: 0; }
-  35% { opacity: 0.75; }
-  100% { opacity: 0; }
-}
-@keyframes board-plate-fade-in {
-  0% { opacity: 0; }
-  60% { opacity: 0.85; }
-  100% { opacity: 0; }
-}
-@keyframes board-focus {
-  from {
-    opacity: 0;
-    filter: blur(calc(var(--board-blur) * 0.55));
-    transform: scale(var(--board-in-scale));
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: none;
-  }
+.board-trigger > span[data-board-copy] {
+  position: absolute;
 }
 /* The view transition overlay paints above the live page, so an expanding widget would cover the dock.
    Capturing the dock as its own group lets it stack above the widget groups. It shows its new state at once:
-   no morph and no old image, which would be stretched between the expanded and collapsed dock. */
-:root:not([data-theme-transition], [data-note-transition], [data-board-transition]) .widget-dock-zone {
+   no morph and no old image, which would be stretched between the expanded and collapsed dock.
+   A captured element sees nothing under it to blur, so its panes are filled meanwhile. */
+:root[data-layout-transition] .widget-dock-zone {
   view-transition-name: assist-dock;
+}
+:root[data-layout-transition] .widget-dock > .frost {
+  background: var(--float-fill);
 }
 ::view-transition-group(assist-timeline),
 ::view-transition-group(assist-notes) {
@@ -553,12 +400,12 @@ h1 {
 ::view-transition-new(assist-timeline):only-child,
 ::view-transition-new(assist-notes):only-child {
   --enter-x: -18px;
-  animation: surface-in var(--motion-panel) var(--motion-ease) both;
+  animation: surface-in var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
 }
 ::view-transition-old(assist-timeline):only-child,
 ::view-transition-old(assist-notes):only-child {
   transform-origin: left center;
-  animation: widget-out var(--motion-quick) ease-in both;
+  animation: widget-out var(--motion-quick) ease-in both, motion-blur-out var(--motion-quick) linear;
 }
 @keyframes widget-out {
   to {
@@ -624,10 +471,6 @@ h1 {
 .actions {
   gap: 5px;
 }
-.actions .icon-button {
-  width: 32px;
-  height: 34px;
-}
 .collapse-widget {
   position: absolute;
   z-index: 2;
@@ -666,10 +509,6 @@ h1 {
 .collapse-widget:focus-visible {
   outline-offset: -2px;
 }
-.now-button {
-  min-height: 34px;
-  padding: 5px 9px;
-}
 .all-day {
   min-height: 36px;
   display: flex;
@@ -690,18 +529,19 @@ h1 {
   gap: 7px;
   flex-wrap: wrap;
 }
-.day-task,
 .note-row:hover,
 .note-empty:hover {
   background: var(--tint-fill);
   box-shadow: 0 0 0 1px var(--tint-outline);
 }
+/* Calm and neutral, as a card of an idea: the only colour on it is the dot of its board. */
 .day-task {
   display: flex;
   gap: 6px;
   align-items: center;
   padding: 4px 6px 4px 7px;
-  border-radius: 10px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--ink) 6%, var(--paper));
   font-size: 13px;
   font-weight: 550;
 }
@@ -711,21 +551,35 @@ h1 {
 }
 .schedule-source {
   cursor: default;
-  touch-action: none;
+  touch-action: manipulation;
+}
+.schedule-source,
+.time-task {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.day-task.lifted,
+.time-track > .time-task.lifted {
+  scale: 1.06;
+  box-shadow: 0 8px 20px rgb(16 24 40 / 35%);
 }
 .time-task.schedule-preview {
   pointer-events: none;
   z-index: 3;
 }
 .checkbox {
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
   border: 1px solid var(--checkbox-border);
   background: var(--glass-well);
   border-radius: 5px;
   display: grid;
   place-items: center;
   padding: 0;
+}
+.day-task > .checkbox:not(.checked) {
+  border-color: color-mix(in srgb, var(--ink) 28%, transparent);
 }
 .checkbox.checked {
   color: var(--on-solid);
@@ -740,11 +594,11 @@ h1 {
   overflow: auto;
   overscroll-behavior-x: contain;
   background: var(--grid);
-  scrollbar-width: thin;
 }
 .widget-grid > .timeline > .timeline-view {
   flex: 1;
-  min-height: 0;
+  /* A whole row of cards under the hours, before the lists below get their room. */
+  min-height: min(108px, 50%);
   cursor: grab;
   user-select: none;
 }
@@ -800,7 +654,7 @@ h1 {
   background: var(--task-blue-bg);
   color: var(--task-blue-ink);
   z-index: 1;
-  touch-action: pan-y;
+  touch-action: manipulation;
   cursor: default;
 }
 .time-task:hover {
@@ -888,7 +742,6 @@ h1 {
   max-height: 28%;
   overflow: auto;
   align-items: start;
-  scrollbar-width: thin;
 }
 /* One row height (a task chip is 25px) so the label, chips and the empty text share a centre line. */
 .widget-grid > .timeline > .all-day > .section-label {
@@ -923,7 +776,6 @@ h1 {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  scrollbar-width: thin;
   padding: 6px;
 }
 .note-row {
@@ -998,13 +850,9 @@ h1 {
   border-top: 1px solid var(--line);
   text-align: left;
 }
-.notes-footer:hover,
-.notes-back:hover,
-.note-toolbar button:hover,
-.note-toolbar button[aria-pressed='true'],
-.note-toolbar button[aria-expanded='true'] {
+.notes-footer:hover {
   background: var(--tint-fill);
-  color: var(--accent-ink);
+  color: var(--ice-hot);
 }
 .board-switcher {
   position: fixed;
@@ -1012,33 +860,27 @@ h1 {
   inset: auto 0 0;
   height: var(--board-edge-height);
 }
-.board-title {
+/* A group of one button, which is ice only under the pointer and while the list of boards is open. */
+.board-title[data-ice] {
+  flex: 0 1 auto;
   min-width: 0;
+  /* The name moves past its place during a switch of boards. */
+  overflow: visible;
+  --ice-ink: var(--muted);
   font-size: 13px;
   font-weight: 650;
   letter-spacing: normal;
 }
-.board-trigger {
-  display: flex;
+.board-title > .board-trigger {
+  justify-content: flex-start;
   gap: 7px;
-  align-items: center;
-  min-height: 34px;
-  max-width: 100%;
-  padding: 5px 8px;
-  border-radius: 11px;
-  color: var(--muted);
-  transition: var(--transition-colors);
+  min-width: 0;
+  padding: 0 8px;
+  font-weight: inherit;
 }
-.board-trigger:hover,
-.board-trigger[aria-expanded='true'],
-.widget-context-menu button:hover,
-.widget-context-menu button:focus-visible {
-  background: var(--tint-fill);
-  box-shadow: 0 0 0 1px var(--tint-outline);
-  color: var(--accent-ink);
-}
-.board-trigger svg {
-  flex: none;
+.board-trigger[data-home] .lucide-layout-grid,
+.board-trigger:not([data-home]) .lucide-house {
+  display: none;
 }
 .board-trigger span {
   overflow: hidden;
@@ -1046,9 +888,7 @@ h1 {
   white-space: nowrap;
 }
 /* Floating glass. Plain round corners: backdrop-filter and box-shadow ignore corner-shape. */
-.board-options,
 .widget-preview,
-.widget-context-menu,
 .toast {
   corner-shape: round;
   background: var(--float-fill);
@@ -1086,13 +926,35 @@ h1 {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 5px;
+  padding: 6px;
   max-width: calc(100vw - 2 * var(--edge, 16px));
-  border-radius: 999px;
+  --corner: 999px;
+  --corner-inside: 999px;
+  border-radius: var(--corner);
+  corner-shape: round;
+  background: var(--ice-light), var(--ice-clear);
+  -webkit-backdrop-filter: var(--ice-frost);
+  backdrop-filter: var(--ice-frost);
+  box-shadow: 0 10px 16px -4px var(--ice-float);
   overscroll-behavior: contain;
   transform-origin: bottom center;
-  animation: board-options-in var(--motion-panel) var(--motion-ease) both;
+  /* No forwards fill: it would stop the fade of the closing capsule. */
+  animation: board-options-in var(--motion-panel) var(--motion-ease) backwards;
 }
+:root[data-buttons='square'] .board-options { --corner: 13px; --corner-inside: 8px; }
+/* The line of light along an edge of ice. */
+.board-options::after,
+.board-indicator::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--ice-edge);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.board-indicator::after { background: var(--ice-picked-edge); }
 @keyframes board-options-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
 }
@@ -1104,6 +966,9 @@ h1 {
   display: flex;
   gap: 2px;
   min-width: 0;
+  /* Scrolling clips at the edge: room for the 1px ring of the indicator. */
+  margin: -1px;
+  padding: 1px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -1121,31 +986,30 @@ h1 {
   gap: 8px;
   height: 32px;
   padding-inline: 12px;
-  border-radius: 999px;
+  border-radius: var(--corner-inside);
   corner-shape: round;
-  color: var(--muted);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   transition: var(--transition-colors);
 }
 .board-options button:not([aria-current]):hover {
-  background: var(--tint-fill);
+  background: color-mix(in srgb, var(--ice-picked) 65%, transparent);
 }
 .board-options button:hover,
 .board-options button[aria-current='true'] {
-  color: var(--ink);
+  color: var(--ice-hot);
 }
 /* One pill slides behind the tabs: positioned by --indicator-x/w, driven by the board scroll progress. */
 .board-indicator {
   position: absolute;
-  inset-block: 0;
+  inset-block: 1px;
   left: 0;
   width: var(--indicator-w, 0);
   translate: var(--indicator-x, 0) 0;
-  border-radius: 999px;
-  background: var(--tint-fill-hover);
-  box-shadow: inset 0 1px 0 var(--tint-highlight), 0 0 0 1px var(--tint-outline);
+  border-radius: var(--corner-inside);
+  background: var(--ice-picked);
   /* Same duration and easing as the board-focus transition, so both arrive together. */
   transition: translate 265ms cubic-bezier(0.16, 0.75, 0.28, 1), width 265ms cubic-bezier(0.16, 0.75, 0.28, 1);
 }
@@ -1181,106 +1045,75 @@ h1 {
   background: var(--line);
 }
 .widget-dock-zone {
-  --dock-open-width: 156px;
-  --dock-gap: 8px;
-  --dock-pad: 6px;
-  --dock-item-height: 40px;
   position: fixed;
   left: 0;
   top: 36%;
   z-index: 6;
+  /* At rest only the grip feels the pointer; once open the whole box does, also while the list still grows. */
+  pointer-events: none;
 }
-.widget-dock {
-  position: relative;
-  display: grid;
-  width: 8px;
-  /* Collapsed: a grip attached to the screen edge. */
-  corner-shape: round;
-  background: var(--dock-grip);
-  border: 1px solid var(--glass-edge);
-  border-left-width: 0;
-  border-radius: 0 8px 8px 0;
-  box-shadow: var(--glass-ring);
-  transition: width var(--motion-quick) var(--motion-ease), padding var(--motion-quick) var(--motion-ease), background var(--motion-quick) var(--motion-ease), border-radius var(--motion-quick) var(--motion-ease);
-  --enter-x: -7px;
-  animation: surface-in var(--motion-quick) var(--motion-ease) both;
+.widget-dock-zone:is(:hover, :focus-within) { pointer-events: auto; }
+/* At rest a grip at the edge of the screen, out of which the list grows: only 8px of it are let through.
+   Each part has the clip, not the list: a clipped list could not blur what is under it. */
+@property --dock-grown {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
 }
-.widget-dock-zone:hover .widget-dock,
-.widget-dock:focus-within {
-  width: var(--dock-open-width);
-  /* Equal padding on all sides: item radius = dock radius - padding (20 - 6 = 14). */
-  padding: var(--dock-pad);
-  border-radius: 0 var(--radius) var(--radius) 0;
-  /* Squircle like its items, so the hovered item sits concentric in it. backdrop-filter and box-shadow
-     ignore corner-shape, so the dock uses a near-opaque fill and a drop-shadow that follows the shape. */
-  corner-shape: squircle;
-  background: color-mix(in srgb, var(--paper) 94%, transparent);
-  box-shadow: none;
-  filter: drop-shadow(0 16px 22px var(--glass-shadow));
-}
-.dock-item {
+.widget-dock[data-ice] {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--dock-item-height);
-  text-align: left;
-  padding: 8px 0;
-  /* The fill has no backdrop-filter, so it can take the app's squircle corners. */
-  border-radius: calc(var(--radius) - 6px);
-  corner-shape: squircle;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 600;
-  min-width: 0;
-  overflow: hidden;
+  max-width: 230px;
+  /* The round corners of this side stay behind the edge. */
+  margin-left: -12px;
+  --dock-grown: 0;
+  transition: --dock-grown 260ms var(--motion-ease);
 }
-.dock-item > svg {
-  flex: none;
-  visibility: hidden;
-}
-.widget-dock-zone:hover .dock-item,
-.widget-dock:focus-within .dock-item {
-  padding-inline: 12px;
-}
-.widget-dock-zone:hover .dock-item > svg,
-.widget-dock:focus-within .dock-item > svg {
-  visibility: visible;
-}
-.dock-item:hover,
-.dock-item:focus-visible {
-  background: var(--tint-fill-hover);
-  box-shadow: 0 0 0 1px var(--tint-outline);
-  color: var(--accent-ink);
-}
-/* Keyboard focus only; the outline follows the item's own shape. */
-.dock-item:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-.dock-item span {
-  display: none;
-  white-space: nowrap;
-}
-.widget-dock-zone:hover .dock-item span,
-.widget-dock:focus-within .dock-item span {
-  display: inline;
-  --enter-x: -4px;
-  animation: surface-in var(--motion-quick) var(--motion-ease) both;
-}
-.widget-preview {
-  --header-half: 37px;
+.widget-dock::after {
+  content: '';
   position: absolute;
-  left: calc(var(--dock-open-width) + var(--dock-gap));
-  /* The preview header's centre line sits on the hovered item's centre. It is computed from the item's index,
-     not measured: on the first hover the dock is still collapsed, so a measured offset would be too high. */
-  top: calc(1px + var(--dock-pad) + (var(--item-index, 0) + 0.5) * var(--dock-item-height) - var(--header-half));
-  width: min(440px, calc(100vw - 176px));
+  z-index: 2;
+  inset: 0;
+  --grip-corner: 8px;
+  background: var(--dock-grip);
+  pointer-events: auto;
+  transition: opacity 200ms var(--motion-ease);
+}
+.widget-dock > *,
+.widget-dock::after {
+  clip-path: inset(calc(-20px * var(--dock-grown)) calc(100% - 20px - var(--beside, 0px) - (var(--ice-width) + 20px) * var(--dock-grown))
+    calc(-50px * var(--dock-grown)) 0 round 0 var(--grip-corner, 0) var(--grip-corner, 0) 0);
+}
+/* The canvas begins 6px before the list. */
+.widget-dock > canvas { --beside: 6px; }
+/* A clip of its own would stop the blur as well, so a pane is as wide as the list is open. */
+.widget-dock > .frost {
+  clip-path: none;
+  width: min(var(--ice-width), 20px + (var(--ice-width) + 20px) * var(--dock-grown)) !important;
+}
+/* Behind the grip there is nothing to draw. */
+.widget-dock > * { opacity: min(1, var(--dock-grown) * 12) !important; }
+.widget-dock-zone:is(:hover, :focus-within) > .widget-dock {
+  --dock-grown: 1;
+  pointer-events: auto;
+}
+.widget-dock-zone:is(:hover, :focus-within) > .widget-dock::after {
+  opacity: 0;
+  pointer-events: none;
+}
+.widget-dock > .ice-cell { padding-left: 24px; }
+.widget-preview {
+  position: absolute;
+  left: calc(100% + 8px);
+  /* The heading of the preview stands at the row it belongs to. */
+  top: calc(var(--item-index) * 34px - 12px);
+  width: min(440px, calc(100vw - 250px));
   max-height: 55dvh;
   overflow: clip;
-  pointer-events: none;
-  border-radius: var(--radius);
+  border-radius: 16px;
+  -webkit-backdrop-filter: var(--ice-frost);
+  backdrop-filter: var(--ice-frost);
   --enter-x: -8px;
-  animation: surface-in var(--motion-quick) var(--motion-ease) both;
+  animation: surface-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
 }
 .widget-preview .panel {
   background: none;
@@ -1288,58 +1121,36 @@ h1 {
   border-radius: 0;
   box-shadow: none;
 }
+/* Shelves take the size they are given. */
+.widget-preview:has(.shelf) > .panel { display: flex; flex-direction: column; height: 260px; }
 .widget-context-menu {
   position: fixed;
   z-index: 12;
-  display: grid;
-  gap: 2px;
-  width: max-content;
-  min-width: min(184px, calc(100vw - 16px));
-  max-width: calc(100vw - 16px);
-  max-height: calc(100dvh - 16px);
-  padding: 6px;
-  overflow: auto;
-  border-radius: 16px;
-  box-shadow: var(--glass-ring), 0 24px 48px -16px var(--glass-shadow);
-  animation: widget-menu-in var(--motion-quick) var(--motion-ease) both;
+  min-width: 184px;
+  /* Its groups fade by themselves, see `ice.css`. */
+  animation: grow-in var(--motion-quick) var(--motion-ease) backwards;
 }
-.widget-context-menu button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 34px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  text-align: left;
-  font-size: 13px;
-  font-weight: 560;
+.widget-context-menu > [data-ice] { display: flex; }
+.sub-menu {
+  position: absolute;
+  animation: inherit;
 }
-.widget-context-menu button svg {
-  flex: none;
-  color: var(--control-ink);
+/* Its own template is typed in a panel. */
+.sub-menu:has(> .add-own) {
+  width: 300px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--ice-clear);
+  -webkit-backdrop-filter: var(--ice-frost);
+  backdrop-filter: var(--ice-frost);
+  box-shadow: 0 0 0 1px var(--line), 0 10px 16px var(--ice-float);
+  animation: popover-in var(--motion-quick) var(--motion-ease) backwards, motion-blur-in var(--motion-quick) linear;
 }
-.widget-context-menu button:hover,
-.widget-context-menu button:focus-visible {
-  outline: none;
+@keyframes grow-in {
+  from { transform: scale(0.96); }
 }
-.widget-context-menu button:hover svg,
-.widget-context-menu button:focus-visible svg {
-  color: inherit;
-}
-.widget-context-menu .widget-menu-danger,
-.widget-context-menu .widget-menu-danger svg {
-  color: var(--danger);
-}
-.widget-context-menu .widget-menu-danger:hover,
-.widget-context-menu .widget-menu-danger:focus-visible {
-  background: var(--danger-bg);
-}
-@keyframes widget-menu-in {
-  from { opacity: 0; transform: scale(.96); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .widget-context-menu { animation: none; }
+@keyframes grow-out {
+  to { transform: scale(0.96); }
 }
 .overlay {
   position: fixed;
@@ -1378,13 +1189,37 @@ h1 {
   width: min(485px, calc(100vw - 32px));
   border-radius: 24px;
   overscroll-behavior: contain;
-  animation: popover-in var(--motion-panel) var(--motion-ease) both;
+  animation: popover-in var(--motion-panel) var(--motion-ease) backwards, motion-blur-in var(--motion-panel) linear;
 }
 .popover:focus-visible {
   outline: none;
 }
+.popover[data-compact] {
+  width: min(318px, calc(100vw - 32px));
+  max-height: none;
+  padding: 10px;
+  overflow: visible;
+  border-radius: 18px;
+  background: var(--ice-clear);
+  -webkit-backdrop-filter: var(--ice-frost);
+  backdrop-filter: var(--ice-frost);
+}
+/* A menu is its own panel. */
+.popover[data-compact]:has(> [data-solid]) {
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: grow-in var(--motion-panel) var(--motion-ease) backwards;
+}
 .popover[data-closing] {
-  animation: popover-out var(--motion-quick) var(--motion-ease) both;
+  animation: popover-out var(--motion-quick) var(--motion-ease) both, motion-blur-out var(--motion-quick) linear;
+}
+.popover[data-compact][data-closing]:has(> [data-solid]) {
+  animation: grow-out var(--motion-quick) var(--motion-ease) both;
 }
 @keyframes popover-in {
   from { opacity: 0; transform: scale(0.96); }
@@ -1392,11 +1227,7 @@ h1 {
 @keyframes popover-out {
   to { opacity: 0; transform: scale(0.96); }
 }
-.modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+.popover > h2 {
   margin-bottom: 16px;
 }
 .modal h2 {
@@ -1442,79 +1273,9 @@ textarea {
   min-height: 180px;
   padding: 10px 12px;
 }
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
-}
-.form .check-label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-height: 28px;
-}
-.check-label input {
-  width: auto;
-  accent-color: var(--cta);
-}
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 8px;
-}
 .form-error {
   color: var(--danger);
   font-size: 14px;
-}
-.repeat-options {
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--field-border);
-  border-radius: 16px;
-  corner-shape: squircle;
-  background: color-mix(in srgb, var(--subtle) 55%, transparent);
-}
-.weekdays {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 5px;
-}
-.weekdays button {
-  min-width: 0;
-  height: 36px;
-  padding: 0;
-  border-radius: 11px;
-  corner-shape: squircle;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--muted);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-border);
-  transition: var(--transition-colors);
-}
-.weekdays button[aria-pressed='true'] {
-  color: var(--cta-ink);
-  background: var(--cta);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%);
-}
-.scope-ask {
-  display: grid;
-  gap: 4px;
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-  font-weight: 650;
-}
-.scope-note {
-  font-size: 13px;
-  font-weight: 450;
-  color: var(--muted);
-}
-.scope-ask .scope-back {
-  margin-right: auto;
 }
 .repeat-mark {
   display: inline-block;
@@ -1529,7 +1290,7 @@ textarea {
   padding: 11px 0;
   border-top: 1px solid var(--line);
 }
-.integration > div {
+.integration > div:not([data-ice]) {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1566,18 +1327,6 @@ textarea {
   overflow-wrap: anywhere;
   font-size: 13px;
 }
-.notes-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px;
-  margin-inline-start: -5px;
-  border-radius: 10px;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 650;
-  white-space: nowrap;
-}
 .note-status {
   color: var(--muted);
   font-size: 11px;
@@ -1595,7 +1344,7 @@ textarea {
   min-height: 0;
   overflow: hidden;
   background: var(--grid);
-  animation: note-unfold 235ms cubic-bezier(0.22, 0.8, 0.25, 1) backwards;
+  animation: note-unfold 235ms cubic-bezier(0.22, 0.8, 0.25, 1) backwards, note-blur-in 235ms linear;
 }
 @keyframes note-unfold {
   from {
@@ -1625,12 +1374,19 @@ textarea {
 }
 :root[data-note-transition='close']::view-transition-old(assist-note) {
   z-index: 1;
-  animation: note-fold 185ms cubic-bezier(0.45, 0.03, 0.6, 1) both;
+  animation: note-fold 185ms cubic-bezier(0.45, 0.03, 0.6, 1) both, note-blur-out 185ms linear;
 }
 :root[data-note-transition='close']::view-transition-new(assist-note) {
-  animation: note-list-arrive 185ms var(--motion-ease) both;
+  animation: note-list-arrive 185ms var(--motion-ease) both, note-blur-in 185ms linear;
 }
 
+@keyframes note-blur-in {
+  0%, 15% { filter: blur(calc(var(--motion-blur) * 0.7)); }
+  65%, 100% { filter: blur(0); }
+}
+@keyframes note-blur-out {
+  60%, 100% { filter: blur(calc(var(--motion-blur) * 0.7)); }
+}
 @keyframes note-fold {
   from { clip-path: inset(0 round 0); }
   72% { opacity: 1; }
@@ -1651,7 +1407,6 @@ textarea {
   padding: 14px clamp(10px, 4cqi, 24px) 0;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
   display: flex;
   flex-direction: column;
   cursor: text;
@@ -1722,51 +1477,21 @@ textarea {
   border-top: 1px solid var(--line);
   background: var(--paper);
 }
-.note-toolbar {
-  display: flex;
-  gap: 2px;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  /* Bottom inset + button radius (11px) ~ the widget radius, so the buttons sit concentric with the corner. */
-  padding: 3px var(--widget-inset) 9px;
-}
-.note-toolbar button {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 11px;
-  color: var(--muted);
-}
-.note-toolbar button[aria-pressed='true'] {
-  background: var(--tint-fill-hover);
-  box-shadow: 0 0 0 1px var(--tint-outline);
-}
-.note-toolbar button:focus-visible { outline-offset: -2px; }
-@media (pointer: coarse) {
-  .note-toolbar button { width: 40px; height: 40px; }
-}
+.note-toolbar,
 .note-inserts {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px var(--widget-inset);
-  border-bottom: 1px solid var(--line);
+  margin: 4px calc(var(--widget-inset) - 4px) 8px;
+}
+.note-toolbar > .ice-cell { width: 38px; min-width: 0; padding: 0; }
+.note-inserts {
+  max-width: calc(100% - 2 * var(--widget-inset) + 8px);
+  margin-bottom: 0;
   --enter-y: 4px;
-  animation: surface-in var(--motion-quick) var(--motion-ease) both;
-  font-size: 13px;
+  animation: surface-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
 }
-.note-inserts select {
-  width: auto;
-  max-width: 100%;
-}
-.note-inserts .button, .note-inserts select {
-  min-height: 34px;
-  padding: 6px 8px;
-  font-size: 12px;
+.note-inserts > select { flex: 0 1 auto; text-overflow: ellipsis; }
+@container (max-width: 340px) {
+  .note-inserts > [data-text] { padding: 0 11px; }
+  .note-inserts span { display: none; }
 }
 .note-conflict {
   padding: 10px 12px;
@@ -1776,19 +1501,7 @@ textarea {
   color: var(--danger);
   font-size: 13px;
   --enter-y: 4px;
-  animation: surface-in var(--motion-quick) var(--motion-ease) both;
-}
-.note-conflict .button {
-  margin-top: 6px;
-}
-.note-delete {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: 6px;
-  padding: 6px 1px;
-  color: var(--danger);
-  font-size: 12px;
+  animation: surface-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
 }
 .note-preview {
   flex: none;
@@ -1797,7 +1510,7 @@ textarea {
   padding-block: 12px 20px;
   cursor: auto;
   --enter-y: 5px;
-  animation: surface-in var(--motion-panel) var(--motion-ease) both;
+  animation: surface-in var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
 }
 .markdown {
   font-size: 14px;
@@ -1883,13 +1596,12 @@ textarea {
      so even the taller registration form (~490px + header) fits without scrolling. */
   margin: clamp(24px, min(16vh, 100dvh - 600px), 160px) auto 0;
 }
+/* As wide as its buttons: the ice fills the whole group. */
 .entry-header {
   display: flex;
-  gap: 4px;
-  align-items: center;
-  position: relative;
+  width: max-content;
+  margin-left: auto;
   z-index: 1;
-  justify-content: flex-end;
 }
 .entry-mark {
   position: absolute;
@@ -1952,8 +1664,7 @@ textarea {
   letter-spacing: -0.035em;
   margin-bottom: 6px;
 }
-.login-form,
-.login-alternative {
+.login-form {
   width: 100%;
 }
 .login .form {
@@ -1965,10 +1676,8 @@ textarea {
   border-radius: 14px;
   font-size: 16px;
 }
-.login .button.primary {
-  min-height: 46px;
-  margin-top: 6px;
-  border-radius: 14px;
+.login [data-ice] > .ice-cell {
+  height: 42px;
   font-size: 15px;
 }
 .login-switch {
@@ -2010,24 +1719,12 @@ textarea {
   .section-label {
     font-size: 10px;
   }
-  .form-row {
-    gap: 6px;
+  .timeline .now-button > span {
+    display: none;
   }
-  .now-button {
-    font-size: 0;
-    gap: 0;
-    width: 32px;
-    padding: 0;
-  }
-  .now-button svg {
-    width: 15px;
-    height: 15px;
-  }
-  .timeline .actions {
-    gap: 3px;
-  }
-  .timeline .actions .icon-button {
-    width: 28px;
+  .timeline-days > .ice-cell {
+    min-width: 34px;
+    padding: 0 6px;
   }
   .timeline .panel-title {
     gap: 6px;
@@ -2062,29 +1759,11 @@ textarea {
   .board-options {
     pointer-events: auto;
   }
-  /* Touch: the dock is always the floating glass capsule, the same shape as the expanded desktop dock. */
-  .widget-dock,
-  .widget-dock-zone:hover .widget-dock,
-  .widget-dock:focus-within {
-    width: 56px;
-    padding: 6px;
-    border-radius: 0 var(--radius) var(--radius) 0;
-    corner-shape: squircle;
-    background: color-mix(in srgb, var(--paper) 94%, transparent);
-    box-shadow: none;
-    filter: drop-shadow(0 16px 22px var(--glass-shadow));
-  }
-  .widget-dock .dock-item {
-    justify-content: center;
-    min-height: 44px;
-    padding-inline: 0;
-  }
-  .widget-dock .dock-item > svg {
-    visibility: visible;
-  }
-  .widget-dock .dock-item span {
-    display: none;
-  }
+  /* Touch: the icons of the dock are always there. */
+  .widget-dock[data-ice] { --dock-grown: 1; pointer-events: auto; }
+  .widget-dock > .ice-cell { height: 44px; padding: 0 14px 0 26px; }
+  .widget-dock::after,
+  .widget-dock .ice-text { display: none; }
   .widget-preview {
     display: none;
   }

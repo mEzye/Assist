@@ -18,8 +18,34 @@
   height: 200px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .loader {
-    transition: opacity 140ms linear;
-  }
+/* Above the loading screen, or the browser would skip drawing it. See `warmEffects.ts`. */
+.effects-sample {
+  position: fixed;
+  z-index: 41;
+  top: 0;
+  left: 0;
+  width: 64px;
+  height: 64px;
+  opacity: 0.01;
+  pointer-events: none;
+}
+.effects-sample > i {
+  position: absolute;
+  inset: 8px;
+  background: linear-gradient(var(--ink), var(--canvas));
+  will-change: transform, opacity;
+}
+.effects-sample > [data-effect='grain'] {
+  background: var(--glass-grain-image);
+  opacity: 0.35;
+  mix-blend-mode: soft-light;
+}
+.effects-sample > [data-effect='glass'] {
+  background: none;
+  opacity: 0.5;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+.effects-sample > [data-effect='blur'] {
+  filter: blur(var(--motion-blur));
 }

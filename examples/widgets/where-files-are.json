@@ -1,0 +1,6 @@
+{
+  "name": "Де що лежить",
+  "fields": { "what": "text", "computer": "text", "path": "text" },
+  "labels": { "what": "Що", "computer": "Комп’ютер", "path": "Папка" },
+  "view": { "type": "list", "show": ["what", "computer", "path"] }
+}

@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { PointerEvent } from 'react';
-import { canSplitSideBySide, isWidgetId } from './tiles';
-import type { TileEdge, WidgetId } from './tiles';
+import { trail } from './motionTrail';
+import { canSplitSideBySide } from './tiles';
+import type { MinimumOf, TileEdge, WidgetId } from './tiles';
 
 type WidgetDrop = 'dock' | { target: WidgetId; edge: TileEdge };
 type GridPointer = PointerEvent<HTMLDivElement>;
@@ -23,6 +24,8 @@ type Drag = {
   x: number;
   y: number;
   moved: boolean;
+  /** Ends the blur of the dragged widget. */
+  stopTrail?: () => void;
   samples: Point[];
 };
 
@@ -69,21 +72,29 @@ function dropEdge(bounds: DOMRect, x: number, y: number, sides: boolean): TileEd
 
 function clearDrag(drag: Drag, returnToSlot = false) {
   if (!drag.moved) return;
+  drag.stopTrail?.();
   const animateReturn = returnToSlot && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const offset = animateReturn ? getComputedStyle(drag.panel).translate : 'none';
   drag.panel.style.removeProperty('--drag-x');
   drag.panel.style.removeProperty('--drag-y');
   drag.panel.removeAttribute('data-dragging');
   drag.target?.removeAttribute('data-drop-target');
-  if (animateReturn)
-    drag.panel.animate([{ translate: offset }, { translate: '0px 0px' }], {
-      duration: 160,
-      easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
-    });
+  if (animateReturn) {
+    const timing = { duration: 160, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' };
+    drag.panel.animate([{ translate: offset }, { translate: '0px 0px' }], timing);
+    // The picture behind the widget stays in place while the widget returns over it.
+    const [veil, soft] = getComputedStyle(drag.panel).backgroundPosition.split(', ');
+    const [x, y] = (soft ?? '').split(' ').map(parseFloat);
+    const [fromX, fromY = 0] = offset.split(' ').map(parseFloat);
+    if (Number.isFinite(x + y + fromX))
+      drag.panel.animate([{ backgroundPosition: `${veil}, ${x - fromX}px ${y - fromY}px` }, { backgroundPosition: `${veil}, ${x}px ${y}px` }], timing);
+    trail(drag.panel);
+  }
 }
 
 export function useWidgetDrag(
   boardId: string,
+  min: MinimumOf,
   onDrop: (widget: WidgetId, drop: WidgetDrop, clear?: () => void) => void,
 ) {
   const gesture = useRef<Drag | null>(null);
@@ -120,12 +131,15 @@ export function useWidgetDrag(
     const y = event.clientY;
     let target: HTMLElement | null = null;
     let drop: Exclude<WidgetDrop, 'dock'> | undefined;
-    for (const panel of active.grid.querySelectorAll<HTMLElement>(':scope > [data-widget]')) {
+    const panels = active.grid.querySelectorAll<HTMLElement>(':scope > [data-widget]');
+    for (const panel of panels) {
       const targetId = panel.dataset.widget;
-      if (panel === active.panel || !isWidgetId(targetId)) continue;
+      if (panel === active.panel || !targetId) continue;
       const bounds = panel.getBoundingClientRect();
       if (!includesPoint(bounds, x, y)) continue;
-      const sides = canSplitSideBySide(active.widget, targetId, active.grid.clientWidth);
+      // With two widgets the target gets the whole width once the dragged one has left.
+      const room = panels.length === 2 ? active.grid.clientWidth : bounds.width;
+      const sides = canSplitSideBySide(active.widget, targetId, room, min);
       drop = { target: targetId, edge: dropEdge(bounds, x, y, sides) };
       target = panel;
       break;
@@ -146,7 +160,7 @@ export function useWidgetDrag(
       const panel = handle.parentElement;
       const grid = event.currentTarget;
       const widget = panel?.dataset.widget;
-      if (panel?.parentElement !== grid || !isWidgetId(widget)) return;
+      if (panel?.parentElement !== grid || !widget) return;
       gesture.current = {
         grid,
         panel,
@@ -169,6 +183,7 @@ export function useWidgetDrag(
         if (Math.hypot(event.clientX - active.x, event.clientY - active.y) < 7) return;
         active.moved = true;
         active.panel.dataset.dragging = '';
+        active.stopTrail = trail(active.panel, () => 'dragging' in active.panel.dataset);
       }
       locate(active, event);
     },
@@ -187,6 +202,7 @@ export function useWidgetDrag(
         return;
       }
       lastTap.current = null;
+      active.stopTrail?.();
       const slot = locate(active, event);
       const drop = isLeftThrow(active.samples, release) ? 'dock' : slot;
       if (!drop) {

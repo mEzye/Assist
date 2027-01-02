@@ -5,4 +5,7 @@ demo
 .env
 .env.*
 .data
+.data-example
+.data-backup
+media
 !.env.example

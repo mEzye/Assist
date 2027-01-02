@@ -30,6 +30,11 @@ describe('noteExcerpt', () => {
     expect(noteExcerpt(note('T', '* - > item'))).toBe('item');
   });
 
+  it('reads a task line as its title, without the box, the date and the marks', () => {
+    expect(noteExcerpt(note('T', '- [ ] Call **Ann** @2027-01-02 09:15-11:00 ^t-ab12cd'))).toBe('Call Ann');
+    expect(noteExcerpt(note('T', '**Bold** 2*3*4 snake_case_name `code` [site](https://a.b)'))).toBe('Bold 2*3*4 snake_case_name code site');
+  });
+
   it('skips the duplicated title heading', () => {
     expect(noteExcerpt(note('Plan', '# Plan\nFirst line'))).toBe('First line');
   });
