@@ -32,6 +32,8 @@
   white-space: nowrap;
 }
 .items-head[data-searching] h2 { flex: 0 1 auto; color: var(--muted); }
+.items-head > svg { flex: none; color: var(--accent-line); }
+.items-head input::placeholder { color: var(--muted); font-weight: 500; opacity: 0.8; }
 .items-head input[aria-label],
 .items-head input[aria-label]:focus {
   flex: 1;
@@ -80,11 +82,11 @@
 .shelf-empty:first-child, .shelf:empty + .shelf-empty { position: absolute; inset: 38% 16px auto; margin: 0; }
 .item-card {
   position: absolute;
-  top: 0;
-  left: 0;
   user-select: none;
   -webkit-touch-callout: none;
-  transition: transform 300ms var(--motion-ease), width 300ms var(--motion-ease), height 300ms var(--motion-ease);
+  /* Not a transform: it would run apart from the width, and neighbours would overlap on the way. */
+  transition: 300ms var(--motion-ease);
+  transition-property: left, top, width, height;
 }
 .item-card:has(textarea) { user-select: auto; }
 .item-cv {
@@ -178,6 +180,10 @@
   line-height: 1;
 }
 .spine .item-cv { border-radius: 4px; }
+/* The cover and the spine keep their size; the card only uncovers them. */
+.spine .item-cover,
+.spine .item-over { right: auto; width: var(--open); }
+.spine .item-spine { right: auto; width: var(--closed); }
 .spine.done .item-cv { filter: saturate(0.65) brightness(0.72); }
 .spine.open .item-cv { border-radius: 7px; filter: none; }
 .open .item-spine { opacity: 0; }
@@ -627,8 +633,9 @@ li.item-ghost.item-row {
   display: block;
   width: auto;
   height: auto;
-  max-width: min(640px, calc(100vw - 28px - 300px - 22px - 36px));
-  max-height: calc(90dvh - 36px);
+  /* What is left beside the fields, the paddings and the border: a pixel more and the whole view scrolls. */
+  max-width: min(640px, calc(100vw - 28px - 300px - 22px - 38px));
+  max-height: calc(90dvh - 38px);
   border-radius: 12px;
   background-size: cover;
 }

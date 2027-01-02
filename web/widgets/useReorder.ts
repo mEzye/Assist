@@ -62,9 +62,7 @@ export function useReorder(container: RefObject<HTMLElement | null>, keys: strin
     ghost.removeAttribute('data-key');
     ghost.setAttribute('aria-hidden', 'true');
     ghost.classList.add('item-ghost');
-    // A card on a shelf is placed by its own transform.
-    ghost.style.transform = 'none';
-    Object.assign(ghost.style, { width: box.width + 'px', height: box.height + 'px' });
+    Object.assign(ghost.style, { left: 0, top: 0, width: box.width + 'px', height: box.height + 'px' });
     const inherited = getComputedStyle(active.element);
     for (const name of ['--cell-shape', '--columns']) ghost.style.setProperty(name, inherited.getPropertyValue(name));
     document.body.append(ghost);

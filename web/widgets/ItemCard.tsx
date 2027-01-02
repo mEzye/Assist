@@ -138,10 +138,11 @@ export function ItemCard({ cardKey, item, upload, fields, check, place, query, w
     <li className={'item-card' + (place.spine ? ' spine' : '') + (place.open ? ' open' : '') + (done ? ' done' : '') + (landing ? ' landing' : '')}
       onAnimationEnd={landing ? landed : undefined}
       data-key={cardKey} data-dragging={dragging || undefined} data-failed={upload?.error ? true : undefined}
-      style={{ transform: `translate(${Math.round(place.x)}px, ${top}px)`, width: Math.round(place.w),
+      style={{ left: Math.round(place.x), top, width: Math.round(place.w),
         height: Math.round(place.y + place.h) - top,
-        ...tint, '--spine-font': place.font && place.font + 'px' } as CSSProperties}
-      onPointerEnter={place.spine ? peek : undefined} onFocus={place.spine ? peek : undefined}
+        ...tint, '--spine-font': place.font && place.font + 'px',
+        ...(place.widths && { '--closed': Math.round(place.widths[0]) + 'px', '--open': Math.round(place.widths[1]) + 'px' }) } as CSSProperties}
+      onFocus={place.spine ? peek : undefined}
       onPointerDown={item && !compact ? (event) => actions.dragStart(cardKey, event) : undefined}>
       <div className="item-cv">
         {upload?.error ? null : item && !compact ? (

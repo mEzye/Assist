@@ -241,7 +241,9 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
       <h2>{info.title}</h2>
       {searching && (
         <>
+          <Search size={14} aria-hidden />
           <input autoFocus spellCheck={false} aria-label={`${t('items.search')}: ${info.title}`} value={search}
+            placeholder={t('items.search') + '…'}
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== 'Escape') return;
@@ -257,11 +259,11 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
   );
   const actionsBar = compact ? undefined : (
     <div className="items-actions" data-ice="group" data-hover="" data-size="s" ref={ice}>
-      <button type="button" className="ice-cell" title={t(searching ? 'items.searchClose' : 'items.search')}
+      {(searching || entries.length > 0) && <button type="button" className="ice-cell" title={t(searching ? 'items.searchClose' : 'items.search')}
         aria-label={t(searching ? 'items.searchClose' : 'items.search')}
         onClick={() => setSearch(searching ? undefined : '')}>
         {searching ? <X size={16} /> : <Search size={16} />}
-      </button>
+      </button>}
       <button type="button" className="ice-cell" title={t('items.more')} aria-label={t('items.more')} onClick={openMenu}>
         <Ellipsis size={16} />
       </button>

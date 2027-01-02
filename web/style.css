@@ -85,6 +85,8 @@ p {
 /* Every scrollbar is a quiet thumb with no track and no arrows. */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: none; }
+/* Clear of the round corners. */
+.modal::-webkit-scrollbar-track { margin-block: 22px; }
 ::-webkit-scrollbar-thumb {
   min-width: 32px;
   min-height: 32px;
@@ -131,7 +133,8 @@ button,
   gap: 8px;
   pointer-events: none;
 }
-.workspace-controls button {
+/* The group too: the space between two of its buttons is still the group. */
+.workspace-controls :is(button, .workspace-actions) {
   pointer-events: auto;
 }
 .workspace-actions,
@@ -1519,13 +1522,12 @@ textarea {
      so even the taller registration form (~490px + header) fits without scrolling. */
   margin: clamp(24px, min(16vh, 100dvh - 600px), 160px) auto 0;
 }
+/* As wide as its buttons: the ice fills the whole group. */
 .entry-header {
   display: flex;
-  gap: 4px;
-  align-items: center;
-  position: relative;
+  width: max-content;
+  margin-left: auto;
   z-index: 1;
-  justify-content: flex-end;
 }
 .entry-mark {
   position: absolute;

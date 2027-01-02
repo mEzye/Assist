@@ -10,6 +10,8 @@ export type Place = {
   h: number;
   spine?: boolean;
   open?: boolean;
+  /** Of a spine: how wide it is closed and open. */
+  widths?: [closed: number, open: number];
   /** The size of the name on a spine. */
   font?: number;
 };
@@ -24,7 +26,8 @@ export type Shelves = {
 };
 
 /** The space between covers side by side, and between spines. */
-const gap = 14, thin = 4;
+const gap = 14;
+export const thin = 4;
 
 let pen: CanvasRenderingContext2D | null;
 function textWidth(text: string) {
@@ -97,7 +100,7 @@ function spines(places: Shelves['places'], list: ShelfEntry[], x0: number, y0: n
     for (const item of row) {
       const on = item.key === open, w = on ? o : s;
       places.set(item.key, {
-        x, y, w, h, spine: true, open: on,
+        x, y, w, h, spine: true, open: on, widths: [s, o],
         font: Math.max(9.5, Math.min(13, s * 0.4, (h - 26) / textWidth(item.name) * 12)),
       });
       x += w + thin;
@@ -127,19 +130,18 @@ export function layBooks(list: ShelfEntry[], W: number, H: number | undefined, r
     list.forEach((item, i) => places.set(item.key, stand(item, (i % cols) * (w + gap), lines[Math.floor(i / cols)], w, ratio)));
     return { places, lines, height: Math.max(H ?? 0, top + row * rows) };
   }
-  // Empty room below takes one more, empty shelf.
+  // They start at the top left, as on a real shelf. Empty room below takes one more, empty shelf.
   let planks = rows;
   const more = ((H! - top) / (rows + 1) - under - 6) * ratio;
   if (more >= w * 0.8 && more >= 78) {
     planks++;
     w = Math.min(w, more);
   }
-  const pitch = (H! - top) / planks, row = w / ratio + under;
-  const between = Math.min(40, cols > 1 ? (W - w * cols) / (cols - 1) : 0);
-  const x0 = (W - w * cols - between * (cols - 1)) / 2;
-  for (let r = 0; r < planks; r++) lines.push(top + pitch * (r + 1) - under - (pitch - row) / 2);
+  const pitch = (H! - top) / planks;
+  const between = Math.min(24, cols > 1 ? (W - w * cols) / (cols - 1) : 0);
+  for (let r = 0; r < planks; r++) lines.push(top + pitch * r + w / ratio);
   list.forEach((item, i) =>
-    places.set(item.key, stand(item, x0 + (i % cols) * (w + between), lines[Math.floor(i / cols)], w, ratio)));
+    places.set(item.key, stand(item, (i % cols) * (w + between), lines[Math.floor(i / cols)], w, ratio)));
   return { places, lines, height: H! };
 }
 
