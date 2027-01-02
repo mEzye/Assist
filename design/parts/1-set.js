@@ -8,11 +8,11 @@ html: (() => {
   const side = (c, n, from, x) => `<div class="at ${c}"><div data-ice="group" data-size="s" data-hover data-from="${from}" ${/top|bottom/.test(from) ? 'data-column' : ''}>${x}</div><em>${n}</em></div>`;
   const three = icon('find', 'Пошук') + icon('plus', 'Додати') + icon('dots', 'Ще');
   return `<div class="box">${row('Налаштування', 'Форма для всіх кнопок і тема.', `<div data-ice="pick" id="shape">${cell('Круглі', { cls: 'txt', at: ON })}${cell('Квадратні', { cls: 'txt', at: OFF })}</div><div data-ice="pick" id="theme">${cell(ic('moon') + 'Темна', { cls: 'txt', at: ON })}${cell(ic('sun') + 'Світла', { cls: 'txt', at: OFF })}</div>`)}
-  ${row('Свій стиль однієї кнопки', 'Ці дві не слухають налаштувань.', one('Як усі') + one('Завжди кругла', { at: 'data-shape="round"' }) + one('Завжди квадратна', { at: 'data-shape="square"' }))}
+  ${row('Свій стиль однієї кнопки', 'Ці дві не слухають налаштувань, тому стоять окремо.', one('Завжди кругла', { at: 'data-shape="round"' }) + one('Завжди квадратна', { at: 'data-shape="square"' }))}
   <div class="r full"><b>Сторона</b><small>Лід виїжджає від того краю, біля якого стоять кнопки.</small><div class="bd">${side('tl', 'зліва', 'left', three)}${side('tr', 'справа', 'right', three)}${side('ml', 'згори', 'top', icon('pen', 'Редагувати') + icon('copy', 'Дублювати') + icon('trash', 'Видалити'))}${side('mr', 'знизу', 'bottom', icon('home', 'Дошка') + icon('calendar', 'День') + icon('clock', 'Час'))}${side('bc', 'із середини', 'center', icon('bold', 'Жирний') + icon('ital', 'Курсив') + icon('strike', 'Закреслений') + icon('list', 'Список'))}</div></div>
   ${row('Увімкнені значки', 'Увімкнене лишається окремим шматком.', `<div data-ice="many">${icon('bold', 'Жирний', { at: ON })}${icon('ital', 'Курсив', { at: OFF })}${icon('strike', 'Закреслений', { at: OFF })}${icon('list', 'Список', { at: OFF })}</div>`)}
-  ${row('Одна кнопка', 'Завжди ціла.', one('Нова дошка', { n: 'plus' }) + one('Відкрити') + one('Недоступна', { at: 'disabled' }) + one('Створити', { cls: 'cta' }))}
-  ${row('Головна дія', 'Кольоровий шматок завжди окремо.', `<div data-ice="group">${cell('Скасувати', { cls: 'txt' })}${cell('Створити', { cls: 'txt cta' })}</div>`)}
+  ${row('Одна кнопка', 'Завжди ціла.', one('Нова дошка', { n: 'plus' }))}
+  ${row('Кнопки поряд', 'Завжди одна група: світло переїжджає і під головну.', `<div data-ice="group">${cell('Відкрити', { cls: 'txt' })}${cell('Дублювати', { cls: 'txt' })}${cell('Недоступна', { cls: 'txt', at: 'disabled' })}${cell('Створити', { cls: 'txt cta' })}</div>`)}
   ${row('Видалення', 'Питає на місці.', `<div data-ice="ask">${cell(ic('trash') + '<span>Видалити</span>', { cls: 'txt bad' })}${cell('Ні', { cls: 'txt no' })}</div>`)}
   ${row('Вибір одного', 'Вибране переїжджає.', `<div data-ice="pick">${cell('День', { cls: 'txt', at: ON })}${cell('Тиждень', { cls: 'txt', at: OFF })}${cell('Місяць', { cls: 'txt', at: OFF })}</div>`)}
   ${row('Перемикач', 'Увімкнути чи вимкнути.', `<label class="lab"><button data-ice="switch" role="switch" aria-checked="true" aria-label="Розмиття руху"><span class="c"></span><span class="c"></span></button>Розмиття руху</label>`)}
@@ -20,5 +20,6 @@ html: (() => {
 })(),
 run(root) {
   root.getElementById('shape').addEventListener('pick', (e) => shape(e.detail ? 'square' : 'round'));
+  root.querySelector('[data-ice=switch]').addEventListener('pick', (e) => blur(e.detail));
   root.getElementById('theme').addEventListener('pick', (e) => theme(e.detail === 1));
 } });

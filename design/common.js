@@ -8,7 +8,9 @@ const icon = (n, name, o = {}) => cell(ic(n), { name, ...o });
 const one = (text, { n = '', cls = '', at = '' } = {}) => `<button data-ice="one" class="${cls}" ${at}><span class="c">${n ? ic(n, n === 'plus' ? 'plus' : '') : ''}${text}</span></button>`;
 const boards={'Робота':['#2865f6',''],'Навчання':['#178668','g'],'Хобі':['#8a61e5','p']},dot=b=>'<span class="dot" style="background:'+boards[b][0]+'"></span>';
 const hosts = [];
-const theme = (day) => { Ice.set({ theme: day ? 'day' : 'night' }); hosts.forEach((h) => h.classList.toggle('day', day)); };
+const theme = (day) => { Ice.set({ theme: day ? 'day' : 'night' }); hosts.forEach((h) => h.classList.toggle('day', day)); dispatchEvent(new Event('theme')); };
+/** The setting "motion blur" of the app. */
+const blur = (on) => hosts.forEach((h) => h.classList.toggle('crisp', !on));
 const shape = (s) => { Ice.set({ shape: s }); hosts.forEach((h) => h.classList.toggle('round', s === 'round')); };
 /** One approved mockup, closed in itself so that its styles never meet the others. */
 function part({ title, note, css = '', html = '', run }) {

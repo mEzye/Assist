@@ -35,7 +35,7 @@ const Ice = (() => {
     if ('dots' in h.dataset) h.append(Object.assign(document.createElement('span'), { className: 'dots', innerHTML: '<i></i><i></i><i></i>' }));
     // Of a cell: gap after it, speed of the gap, how chosen, how hovered.
     const st = (x) => states.get(x) || (states.set(x, { g: 0, v: 0, s: 0, h: 0 }), states.get(x));
-    let at = null, held = null, open = rise ? 0 : 1, lit = 0, a0 = null, a1 = 0, p0 = null, p1 = 0, down = false, press = 0, run = 0, last = 0, cw = 0, ch = 0, fresh = true, until = 0;
+    let red = 0, at = null, held = null, open = rise ? 0 : 1, lit = 0, a0 = null, a1 = 0, p0 = null, p1 = 0, down = false, press = 0, run = 0, last = 0, cw = 0, ch = 0, fresh = true, until = 0;
     const round = () => (option(h, 'shape') === 'round' ? 1 : 0);
     let sp = round();
     const size = (x) => (V ? x.offsetHeight : x.offsetWidth), length = () => (V ? h.offsetHeight : h.offsetWidth);
@@ -50,7 +50,7 @@ const Ice = (() => {
     };
     const step = (d, C, E) => {
       const on = now(), o = rise && !on ? 0 : 1;
-      open = ease(open, o, d, o ? 15 : 13); lit = ease(lit, on ? 1 : 0, d, on ? 16 : 10); press = ease(press, down ? 1 : 0, d, down ? 40 : 9); sp = ease(sp, round(), d, 14);
+      open = ease(open, o, d, o ? 15 : 13); lit = ease(lit, on ? 1 : 0, d, on ? 16 : 10); if (on) red = ease(red, on.classList.contains('bad') ? 1 : 0, d, 16); press = ease(press, down ? 1 : 0, d, down ? 40 : 9); sp = ease(sp, round(), d, 14);
       C.forEach((x, i) => {
         const s = st(x), t = i < C.length - 1 && !sw && !one && (apart(x) || apart(C[i + 1])) ? 1 : 0;
         s.v += ((t - s.g) * 430 - s.v * 37) * d; s.g += s.v * d; s.s = ease(s.s, chosen(x) ? 1 : 0, d, 16); s.h = ease(s.h, x === on || (one && on) ? 1 : 0, d, 16);
@@ -83,7 +83,7 @@ const Ice = (() => {
       const path = (list = runs) => { g.beginPath(); list.forEach(seg); };
       const lin = (x0, y0, x1, y1, stops) => { const l = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(([p, k]) => l.addColorStop(p, k)); return l; };
       const band = (a, e, k, A) => { if (A < 0.004) return; const f = 3, u = Math.min(0.49, 2 * f / (e - a + 2 * f)), l = V ? [0, a - f, 0, e + f] : [a - f, 0, e + f, 0]; g.fillStyle = lin(...l, [[0, `rgba(${k},0)`], [u, `rgba(${k},${A})`], [1 - u, `rgba(${k},${A})`], [1, `rgba(${k},0)`]]); g.fill(); };
-      const on = now(), bad = on?.classList.contains('bad'), cta = on && main(on) && !sw, K = day ? '20,28,44' : '206,222,250';
+      const K = day ? '20,28,44' : '206,222,250', hue = (day ? [[20, 28, 44], [196, 38, 66]] : [[206, 222, 250], [255, 120, 135]]), tone = hue[0].map((v, i) => Math.round(v + (hue[1][i] - v) * red)).join();
       g.globalAlpha = Math.min(1, open * 1.6);
       if (day && !solid) { // The lower lip of the cut catches the light.
         g.save(); g.beginPath(); g.rect(-P, -P, cw, ch); runs.forEach(seg); g.clip('evenodd'); g.translate(0, 1); path(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(255,255,255,.95)'; g.stroke(); g.restore();
@@ -97,7 +97,8 @@ const Ice = (() => {
       }
       const S = day ? 0.075 : 0.2;
       if (pick && !sw && p0 !== null) band(p0, p1, K, S); else if (!sw) C.forEach((x, i) => band(E[i][0], E[i][1], K, S * st(x).s));
-      if (!cta && a0 !== null) band(a0, a1, bad ? (day ? '196,38,66' : '255,120,135') : K, (bad ? (day ? 0.1 : 0.16) : day ? 0.05 : one ? 0.13 : 0.19) * lit * (1 + press * 0.6));
+      // It always travels, also onto the main action, which is painted over it.
+      if (a0 !== null) { const A = day ? 0.05 : one ? 0.13 : 0.19; band(a0, a1, tone, (A + ((day ? 0.1 : 0.16) - A) * red) * lit * (1 + press * 0.6)); }
       const flat = (r) => r.i0 === r.i1 && main(C[r.i0]);
       if (day) for (const r of runs) { // Light comes from above, so the upper edge throws its shade inside.
         if (flat(r)) continue;
@@ -114,7 +115,7 @@ const Ice = (() => {
     };
     const still = (C, E) => {
       const on = now(), k = on ? C.indexOf(on) : -1, near = (x, t, e = 0.01) => Math.abs(x - t) < e;
-      return near(open, rise && !on ? 0 : 1, 0.004) && near(lit, on ? 1 : 0) && near(press, down ? 1 : 0) && near(sp, round(), 0.004) && C.every((x) => { const s = st(x); return Math.abs(s.v) < 0.03 && near(s.s, chosen(x) ? 1 : 0) && (near(s.g, 0) || near(s.g, 1)) && near(s.h, x === on || (one && on) ? 1 : 0); }) && (k < 0 || one || (near(a0, E[k][0], 0.05) && near(a1, E[k][1], 0.05))) && (!pick || p0 === null || near(p0, E[Math.max(0, C.findIndex(chosen))][0], 0.05));
+      return near(open, rise && !on ? 0 : 1, 0.004) && near(lit, on ? 1 : 0) && (!on || near(red, on.classList.contains('bad') ? 1 : 0)) && near(press, down ? 1 : 0) && near(sp, round(), 0.004) && C.every((x) => { const s = st(x); return Math.abs(s.v) < 0.03 && near(s.s, chosen(x) ? 1 : 0) && (near(s.g, 0) || near(s.g, 1)) && near(s.h, x === on || (one && on) ? 1 : 0); }) && (k < 0 || one || (near(a0, E[k][0], 0.05) && near(a1, E[k][1], 0.05))) && (!pick || p0 === null || near(p0, E[Math.max(0, C.findIndex(chosen))][0], 0.05));
     };
     const frame = (time) => {
       let dt = Math.min(0.05, (time - last) / 1000 || 0.016); last = time;
@@ -138,7 +139,7 @@ const Ice = (() => {
       const r = h.getBoundingClientRect(), p = V ? e.clientY - r.top : e.clientX - r.left;
       if ('dots' in h.dataset && !now() && (option(h, 'from') === 'left' ? p > 64 : p < length() - 64)) return;
       const i = edges(C).findIndex((x) => p >= x[0] && p < x[1]), x = C[i];
-      if (x) go('still' in x.dataset ? null : x);
+      if (x) go('still' in x.dataset || x.disabled ? null : x);
     });
     h.addEventListener('pointerleave', () => go(null));
     h.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) go(one || sw ? cells()[0] : e.target.closest('.c')); });
