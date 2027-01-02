@@ -48,6 +48,8 @@ import type { DeleteRequest } from './ConfirmDelete';
 import { Timeline } from './Timeline';
 import { animateNoteClose } from './notePresentation';
 import { useNoteAutosave } from './useNoteAutosave';
+import { Button } from './ice/Button';
+import { ice } from './ice/ice';
 import { ThemeToggle } from './ThemeToggle';
 import { LangToggle } from './LangToggle';
 import { useLang, useT } from './i18n';
@@ -1260,7 +1262,7 @@ function App() {
   if (session && !session.user)
     screen = (
       <main className="entry">
-        <header className="entry-header">
+        <header className="entry-header" data-ice="group" data-hover ref={ice}>
           <LangToggle />
           <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
         </header>
@@ -1298,10 +1300,11 @@ function App() {
               <span>{visibleBoard?.title ?? t('board.workspace')}</span>
             </button>
           </h1>
-          <div className="workspace-actions">
+          <div className="workspace-actions" data-ice="group" data-hover data-dots={widgets.column || undefined}
+            key={String(widgets.column)} ref={ice}>
             <button
               type="button"
-              className="icon-button top-search"
+              className="ice-cell top-search"
               aria-label={t('palette.open')}
               title={`${t('palette.open')} (${paletteKey})`}
               aria-keyshortcuts="Control+K Meta+K /"
@@ -1313,31 +1316,23 @@ function App() {
             <ThemeToggle dark={darkTheme} onChange={setDarkTheme} />
             <button
               ref={settingsButton}
-              className="icon-button top-settings"
-              data-open={gearOpen || undefined}
+              className="ice-cell"
               onClick={(event) => {
                 openSettings(event, 'settings');
                 setPairCode('');
               }}
-              aria-label={gearOpen ? t('common.close') : t('settings.title')}
+              aria-label={t('settings.title')}
               aria-expanded={gearOpen}
             >
-              <span className="swap-icon">
-                <Settings2 size={19} />
-                <X size={19} />
-              </span>
+              <Settings2 size={18} />
             </button>
             <button
-              className="avatar"
-              data-open={settingsOpen === 'avatar' || undefined}
+              className="ice-cell"
               onClick={(event) => openSettings(event, 'avatar')}
-              aria-label={settingsOpen === 'avatar' ? t('common.close') : t('settings.account')}
+              aria-label={t('settings.account')}
               aria-expanded={settingsOpen === 'avatar'}
             >
-              <span className="swap-icon">
-                <span>{session.user.name.slice(0, 2).toUpperCase()}</span>
-                <X size={17} />
-              </span>
+              {session.user.name.slice(0, 2).toUpperCase()}
             </button>
           </div>
         </header>

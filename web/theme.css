@@ -1,12 +1,12 @@
 :root {
   color-scheme: light;
   --canvas: var(--entry-canvas);
-  --paper: #fcfdff;
-  --ink: #172238;
-  --muted: #627088;
-  --line: #e2e7f0;
-  --control-ink: #50607b;
-  --subtle: #eff2f8;
+  --paper: #fcfcfd;
+  --ink: #171d29;
+  --muted: #626b7b;
+  --line: #e1e4ea;
+  --control-ink: #586173;
+  --subtle: #f0f1f5;
   --accent-soft: #e9efff;
   --accent-ink: #2454ce;
   --accent-line: #7194e9;
@@ -47,7 +47,7 @@
   --dock-grip: rgb(18 28 56 / 22%);
   --scrim: #17223842;
   --shadow-raised: #1c2f5730;
-  --entry-canvas: #eef1f7;
+  --entry-canvas: #eef0f4;
   --loader-dot: #2f5fe0;
   --loader-dot-hi: #7fa2ff;
   --glass-fill: rgb(255 255 255 / 52%);
@@ -62,6 +62,10 @@
   --glass-well: rgb(255 255 255 / 62%);
   --glass-well-edge: rgb(18 28 56 / 10%);
   --mark-glow: rgb(34 95 255 / 22%);
+  --ice-ink: var(--control-ink);
+  --ice-hot: #0d1320;
+  --ice-solid: #fcfcfd;
+  --ice-float: rgb(24 32 50 / 20%);
   --cta: #0b1020;
   --cta-hover: #1b2238;
   --cta-ink: #fff;
@@ -136,6 +140,9 @@
   --glass-well: rgb(2 4 10 / 45%);
   --glass-well-edge: rgb(255 255 255 / 7%);
   --mark-glow: rgb(34 95 255 / 0%);
+  --ice-hot: #fff;
+  --ice-solid: #131a29;
+  --ice-float: rgb(0 0 0 / 55%);
   --cta: #f3f5fa;
   --cta-hover: #ffffff;
   --cta-ink: #05070c;

@@ -1,8 +1,4 @@
 /* The command palette: a glass sheet near the top of the screen. */
-.icon-button.top-search {
-  width: 34px;
-  height: 34px;
-}
 .palette:focus-visible {
   outline: none;
 }
@@ -328,10 +324,5 @@
   }
   .palette-row {
     min-height: 50px;
-  }
-}
-@media (hover: none), (pointer: coarse) {
-  .icon-button.top-search {
-    width: 44px;
   }
 }

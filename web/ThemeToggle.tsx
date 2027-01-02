@@ -58,7 +58,7 @@ export function ThemeToggle({ dark, onChange }: { dark: boolean; onChange: (dark
   return (
     <button
       type="button"
-      className="icon-button theme-toggle"
+      className="ice-cell theme-toggle"
       aria-label={label}
       title={label}
       onClick={toggle}

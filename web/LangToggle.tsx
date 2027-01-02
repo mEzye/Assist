@@ -6,7 +6,7 @@ export function LangToggle() {
   return (
     <button
       type="button"
-      className="icon-button lang-toggle"
+      className="ice-cell"
       aria-label={t('lang.switch')}
       title={t('lang.switch')}
       onClick={() => setLang(lang === 'en' ? 'uk' : 'en')}

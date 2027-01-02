@@ -1,7 +1,9 @@
 // What the settings popover holds: Obsidian pairing, notifications, widgets and the account.
-import { Bell, CircleUser, FileText, Images, LayoutGrid, LogOut, Plus, Wind } from 'lucide-react';
+import { Bell, CircleUser, FileText, Images, LayoutGrid, LogOut, Plus, Shapes, Wind } from 'lucide-react';
 import { useT } from './i18n';
-import { setMotionBlur, useMotionBlur } from './motionBlur';
+import { Button, Switch } from './ice/Button';
+import { ice, squareButtons } from './ice/ice';
+import { motionBlurOff } from './motionBlur';
 import { PrivateText } from './PrivateText';
 import { api } from './model';
 import type { Board, Session } from './model';
@@ -34,7 +36,8 @@ export function SettingsContent({
   onError: (error: unknown) => void;
 }) {
   const t = useT();
-  const motionBlur = useMotionBlur();
+  const blurOff = motionBlurOff.use();
+  const square = squareButtons.use();
   return (
     <>
       <div className="integration">
@@ -45,8 +48,7 @@ export function SettingsContent({
           <strong>Obsidian</strong>
           <p>{t('settings.obsidianSync')}</p>
         </div>
-        <button
-          className="button primary"
+        <Button
           disabled={!board}
           onClick={() => {
             void api<{ code: string }>('/obsidian/pair', 'POST', {
@@ -57,7 +59,7 @@ export function SettingsContent({
           }}
         >
           {t('settings.getCode')}
-        </button>
+        </Button>
       </div>
       {pairCode && (
         <p className="pair-code">
@@ -75,15 +77,7 @@ export function SettingsContent({
             <strong>{t('settings.notifications')}</strong>
             <p>{t('settings.notificationsFor')}</p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            className="switch"
-            aria-checked={pushActive}
-            aria-label={t('settings.notifications')}
-            aria-busy={pushBusy || undefined}
-            onClick={() => !pushBusy && onTogglePush()}
-          />
+          <Switch checked={pushActive} label={t('settings.notifications')} busy={pushBusy} onChange={onTogglePush} />
         </div>
       )}
       <div className="integration">
@@ -94,9 +88,9 @@ export function SettingsContent({
           <strong>{t('widget.add')}</strong>
           <p>{t('widgets.openHint')}</p>
         </div>
-        <button type="button" className="button subtle" disabled={!board} onClick={onAddWidget}>
+        <Button disabled={!board} onClick={onAddWidget}>
           <Plus size={15} /> {t('widgets.open')}
-        </button>
+        </Button>
       </div>
       {pair && <div className="integration">
         <span className="tile-icon lavender">
@@ -108,11 +102,11 @@ export function SettingsContent({
             {pair.vertical ? t('settings.vertical') : t('settings.horizontal')}
           </p>
         </div>
-        <div className="tile-settings-actions">
-          <button className="button subtle" onClick={pair.turn}>
+        <div data-ice="group" ref={ice}>
+          <button className="ice-cell" data-text onClick={pair.turn}>
             {t('settings.changeDirection')}
           </button>
-          <button className="button subtle" onClick={pair.swap}>
+          <button className="ice-cell" data-text onClick={pair.swap}>
             {t('widget.swap')}
           </button>
         </div>
@@ -125,14 +119,24 @@ export function SettingsContent({
           <strong>{t('settings.motionBlur')}</strong>
           <p>{t('settings.motionBlurFor')}</p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          className="switch"
-          aria-checked={motionBlur}
-          aria-label={t('settings.motionBlur')}
-          onClick={() => setMotionBlur(!motionBlur)}
-        />
+        <Switch checked={!blurOff} label={t('settings.motionBlur')} onChange={() => motionBlurOff.set(!blurOff)} />
+      </div>
+      <div className="integration">
+        <span className="tile-icon blue">
+          <Shapes size={17} />
+        </span>
+        <div>
+          <strong>{t('settings.buttons')}</strong>
+          <p>{t('settings.buttonsFor')}</p>
+        </div>
+        <div data-ice="pick" role="group" aria-label={t('settings.buttons')} ref={ice}>
+          {[false, true].map((value) => (
+            <button type="button" className="ice-cell" data-text key={String(value)} aria-pressed={square === value}
+              onClick={() => squareButtons.set(value)}>
+              {t(value ? 'settings.square' : 'settings.round')}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="integration">
         <span className="tile-icon blue">
@@ -142,8 +146,7 @@ export function SettingsContent({
           <strong>{user.name}</strong>
           <p><PrivateText text={user.email} /></p>
         </div>
-        <button
-          className="button subtle"
+        <Button
           onClick={async () => {
             try {
               await fetch('/auth/logout', { method: 'POST' });
@@ -154,7 +157,7 @@ export function SettingsContent({
           }}
         >
           <LogOut size={15} /> {t('settings.signOut')}
-        </button>
+        </Button>
       </div>
     </>
   );
