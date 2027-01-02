@@ -8,11 +8,10 @@
            menu    rows, top to bottom, always square
            one     a button alone, never parted: use <Button>
            switch  on and off: use <Switch>
-   Group:  data-shape="round|square", data-from="left|right|top|bottom|center" (where the ice comes from),
-           data-size="s", data-hover (no ice at rest), data-dots (three dots at rest), data-column,
+   Group:  data-from="left" (where the ice comes from; else the right), data-size="s", data-hover (no ice at rest), data-dots (three dots at rest), data-column,
            data-solid (floats over a page), data-names (a button widens and shows its .ice-name).
    Button: aria-pressed, aria-current or aria-expanded "true" is chosen; data-main, data-danger, data-still (a heading).
-   The shape and the side come from the group, else from a parent with the same attribute, else from the settings. */
+   The side comes from the group, else from a parent with the same attribute; the shape from the settings. */
 import { rootSetting } from '../rootSetting';
 
 /** The shape of all buttons: round unless the user chose square. */
@@ -23,7 +22,6 @@ const root = document.documentElement;
 const around = 6;
 
 type Cell = { gap: number; speed: number; chosen: number; hover: number };
-type Side = 'left' | 'right' | 'top' | 'bottom' | 'center';
 type Stop = [number, string];
 
 const ease = (from: number, to: number, time: number, rate: number) => from + (to - from) * Math.min(1, time * rate);
@@ -48,7 +46,7 @@ function make(host: HTMLElement) {
     return known;
   }
   let over: HTMLElement | undefined;
-  let day = false, round = 1, from: Side = 'right';
+  let day = false, round = 1, fromLeft = false;
   let open = rises ? 0 : 1, lit = 0, red = 0, press = 0, pressed = false, shape = 1;
   // The light under the pointer and the chosen place, each from one edge to the other.
   let light: [number, number] | undefined, place: [number, number] | undefined;
@@ -79,10 +77,9 @@ function make(host: HTMLElement) {
   }
 
   function look() {
-    const asked = (name: string) => host.closest<HTMLElement>(`[data-${name}]`)?.dataset[name];
     day = root.dataset.theme !== 'dark';
-    round = kind === 'menu' && !host.dataset.shape ? 0 : (asked('shape') ?? (squareButtons.get() ? 'square' : 'round')) === 'round' ? 1 : 0;
-    from = (asked('from') ?? 'right') as Side;
+    round = kind === 'menu' || squareButtons.get() ? 0 : 1;
+    fromLeft = Boolean(host.closest('[data-from="left"]'));
     // A picture of the board is taken again when this changes.
     canvas.dataset.look = (day ? 'day' : 'night') + round;
   }
@@ -133,7 +130,7 @@ function make(host: HTMLElement) {
     const mix = (square: number, circle: number) => square + (circle - square) * shape;
     // While the ice comes, only a part of it is there.
     const seen = rises ? all * open - (1 - open) * 30 : all;
-    const start = from === 'left' || from === 'top' ? 0 : from === 'center' ? (all - seen) / 2 : all - seen;
+    const start = fromLeft ? 0 : all - seen;
     const stop = start + seen;
 
     type Piece = { start: number; end: number; first: number; last: number; cells: [number, number] };

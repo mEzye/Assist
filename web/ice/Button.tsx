@@ -1,26 +1,17 @@
-import type { ButtonHTMLAttributes, Ref } from 'react';
-import { useCallback } from 'react';
+import type { ButtonHTMLAttributes } from 'react';
 import { ice } from './ice';
 import './ice.css';
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
-  ref?: Ref<HTMLButtonElement>;
   /** The main action. */
   main?: boolean;
-  danger?: boolean;
   small?: boolean;
 };
 
 /** A button alone. Buttons beside each other are cells of one group, see `ice.ts`. */
-export function Button({ ref, main, danger, small, children, ...rest }: Props) {
-  const both = useCallback((node: HTMLButtonElement) => {
-    if (typeof ref === 'function') ref(node);
-    else if (ref) ref.current = node;
-    return ice(node);
-  }, [ref]);
+export function Button({ main, small, children, ...rest }: Props) {
   return (
-    <button type="button" {...rest} ref={both} data-ice="one" data-main={main || undefined}
-      data-danger={danger || undefined} data-size={small ? 's' : undefined}>
+    <button type="button" {...rest} ref={ice} data-ice="one" data-main={main || undefined} data-size={small ? 's' : undefined}>
       <span className="ice-cell">{children}</span>
     </button>
   );
