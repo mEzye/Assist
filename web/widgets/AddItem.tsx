@@ -105,14 +105,15 @@ export function AddItem({ anchor, title, fields, film, add, several, close }: {
       return setMessage('add.noPicture');
     }
     const data: WidgetItem['data'] = {};
-    const put = (type: Field['type'], value: WidgetItem['data'][string] | undefined) => {
-      const field = fields.find((other) => other.type === type);
+    const put = (type: Field['type'], value: WidgetItem['data'][string] | undefined, called = /./) => {
+      const field = fields.find((other) => other.type === type && called.test(other.key + ' ' + other.label));
       if (field && value !== undefined) data[field.key] = value;
     };
     put('image', picture);
-    put('text', item.title.trim() || t('items.untitled'));
+    put('text', item.title.trim() || (picture ? undefined : t('items.untitled')));
     put('check', film ? seen : undefined);
-    put('number', Number(item.year) || undefined);
+    // Another number, such as a rating, is the user's own.
+    put('number', Number(item.year) || undefined, /year|рік/i);
     if (fields.some((field) => field.type === 'link')) {
       const trailer = film ? item.trailer ?? (item.file ? undefined : await findTrailer(item, AbortSignal.timeout(8000))) : undefined;
       put('link', trailer ? 'https://www.youtube.com/watch?v=' + trailer : item.link);

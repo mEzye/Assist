@@ -26,9 +26,12 @@ export function WidgetContextMenu({ title, x, y, anchor, actions, onClose }: {
   const side = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<string>();
   const timer = useRef(0);
+  /** What is typed in the second menu must not go away by itself. */
+  const typing = () => side.current?.querySelector('textarea');
   const sub = actions.find((action) => action.label === open)?.sub;
   /** Not at once: the pointer crosses other rows on its way to the second menu. */
   const soon = (label?: string) => {
+    if (typing()) return;
     clearTimeout(timer.current);
     timer.current = window.setTimeout(setOpen, 180, label);
   };
@@ -41,8 +44,10 @@ export function WidgetContextMenu({ title, x, y, anchor, actions, onClose }: {
       const row = main.querySelector<HTMLElement>('[aria-expanded="true"]')!;
       const right = main.offsetLeft + main.offsetWidth + 5, width = panel.offsetWidth;
       const fits = right + width <= innerWidth - margin;
+      // With no room on either side it lies over the menu.
+      const left = fits ? right : Math.max(margin, main.offsetLeft - 5 - width);
       const top = Math.min(main.offsetTop + row.offsetTop, innerHeight - margin - panel.offsetHeight);
-      panel.style.left = `${fits ? right - main.offsetLeft : -5 - width}px`;
+      panel.style.left = `${left - main.offsetLeft}px`;
       panel.style.top = `${Math.max(margin, top) - main.offsetTop}px`;
       panel.style.transformOrigin = fits ? 'left top' : 'right top';
     };
@@ -96,7 +101,7 @@ export function WidgetContextMenu({ title, x, y, anchor, actions, onClose }: {
     function outside(event: Event) {
       if (event.target instanceof Node && !menu.current?.contains(event.target)) close(false);
     }
-    const dismiss = () => close(false);
+    const dismiss = () => typing() || close(false);
     window.addEventListener('pointerdown', outside, true);
     window.addEventListener('wheel', outside, { passive: true, capture: true });
     window.addEventListener('blur', dismiss);

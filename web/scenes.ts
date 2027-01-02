@@ -1,6 +1,8 @@
 // The drawn backgrounds: each one has a day and a night, and fits a window of any shape.
 export type Draw = (g: CanvasRenderingContext2D, w: number, h: number, dark: boolean) => void;
 
+export const canFilter = 'filter' in CanvasRenderingContext2D.prototype;
+
 /** Tones spread evenly, or at their own places: `['#fff', 0.3]`. */
 function blend(g: CanvasRenderingContext2D, [x0, y0, x1, y1]: number[], tones: (string | [string, number])[]) {
   const gradient = g.createLinearGradient(x0, y0, x1, y1);
@@ -36,7 +38,7 @@ export const hills: Draw = (g, w, h, dark) => {
 export const sea: Draw = (g, w, h, dark) => {
   const line = h * 0.56, x = w * 0.64, r = h * 0.2;
   fill(g, w, line, dark ? ['#071019', '#0e2836', '#1f5560', '#5d9a91'] : ['#ffd9a0', '#ffb784', '#fb8f74', '#ef6f6c']);
-  g.fillStyle = dark ? blend(g, [0, line - r * 1.6, 0, line], ['#fff3d6', '#f2cf9a']) : blend(g, [0, line - r * 1.6, 0, line], ['#fffbe9', '#ffe3a3']);
+  g.fillStyle = blend(g, [0, line - r * 1.6, 0, line], dark ? ['#fff3d6', '#f2cf9a'] : ['#fffbe9', '#ffe3a3']);
   disc(g, x, line - r * 0.62, r);
   // Long flat clouds, one across the sun.
   g.lineCap = 'round';
@@ -98,6 +100,7 @@ export const silk: Draw = (g, w, h, dark) => {
     g.fillStyle = blend(g, i % 2 ? [w, 0, w * 0.1, h * 0.75] : [0, h * 0.1, w, h * 0.85], tones);
     g.fill(path);
     g.restore();
+    if (!canFilter) return;
     // The light lies along the fold, a little under its edge.
     g.save();
     g.clip(path);

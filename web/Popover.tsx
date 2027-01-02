@@ -79,7 +79,8 @@ export function Popover({
   const placed = Boolean(place);
   useEffect(() => {
     if (!placed) return;
-    const field = compact ? panel.current?.querySelector<HTMLElement>('[data-first], input, textarea, button') : undefined;
+    const find = (selector: string) => compact ? panel.current?.querySelector<HTMLElement>(selector) : undefined;
+    const field = find('[data-first]') ?? find('input, textarea, button');
     (field ?? panel.current)?.focus({ preventScroll: true });
   }, [placed]);
   // Only when it goes away: the listeners below are renewed on every render of the app.

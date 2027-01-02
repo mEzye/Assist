@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Bell, Calendar, Check, CircleCheck, Clock, Link2, Paperclip, Repeat as RepeatIcon, Trash2 } from 'lucide-react';
-import { clockText, dateKey, dayMinutes, moveDay, TIMELINE_SCALE as SCALE, timeValue } from './model';
+import { clockText, dateKey, dayMinutes, moveDay, TIMELINE_SCALE as SCALE, timeValue, LAST_MINUTE as LAST } from './model';
 import type { Repeat, Task, TaskDraft } from './model';
 import { useLang, useT, type StringKey } from './i18n';
 import type { Scope } from './taskRequests';
@@ -30,7 +30,6 @@ const presets = {
 } as const;
 type Preset = keyof typeof presets;
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
-const LAST = 1439;
 
 function presetOf(rule: Repeat | null | undefined): Preset {
   if (!rule) return 'none';
@@ -219,13 +218,15 @@ export function TaskEditor({
     });
   }
 
-  function submit(scope?: Scope) {
+  /** True when the draft still waits for the user: something is wrong, or there is a question. */
+  function submit(scope?: Scope): boolean {
     const chosen = placed ? placed.date : day || null;
     const from = placed ? placed.start : kind === 'day' ? null : start;
     const to = placed ? placed.end : kind === 'range' ? end : null;
     const fail = (key: StringKey) => {
       setAsking(null);
       setError(key);
+      return true;
     };
     if (!chosen && from !== null) return fail('task.errorDateRequired');
     if (from !== null && to !== null && to <= from) return fail('task.errorEndBeforeStart');
@@ -257,23 +258,29 @@ export function TaskEditor({
         ? { tie: { taskId: tiedTo.id, occurrence: tiedTo.occurrence ?? null, when: link, ...(own && { own: true as const }) } }
         : link === 'none' && tie ? { tie: null } : {}),
     };
-    if (!occurrence || !task || scope) return send(() => save(draft, scope));
+    if (!occurrence || !task || scope) {
+      send(() => save(draft, scope));
+      return false;
+    }
     const allOnly = draft.boardId !== series!.boardId || ruleText(repeat, series!.date) !== ruleText(rule, series!.date) ||
       draft.remind !== Boolean(task.remind && from !== null) ||
       draft.remind && (draft.remindBefore ?? 0) !== (task.remindBefore ?? 0);
     const edited = name !== task.title || chosen !== task.date || from !== task.start || to !== task.end;
     if (allOnly || edited) {
       setFold(undefined);
-      return setAsking({ action: 'save', allOnly });
+      setAsking({ action: 'save', allOnly });
+      return true;
     }
     send(() => save(draft));
+    return false;
   }
 
   /** A click outside: a draft with a name is saved, an empty or untouched one goes away. */
   function commit() {
-    if (asking?.action === 'save') return;
-    if (task ? form === untouched : !title.trim()) return close();
-    submit();
+    if (asking?.action === 'save') return true;
+    if (task ? form !== untouched : title.trim()) return submit();
+    close();
+    return false;
   }
 
   const [host, setHost] = useState<Host>();
@@ -339,13 +346,14 @@ export function TaskEditor({
     const down = (event: globalThis.PointerEvent) => {
       const target = event.target as Element;
       if (card.current?.contains(target) || tools.current?.contains(target)) return;
-      // A click past the card only ends it: it does not start the next one.
-      if (target.closest('.timeline-view') && !target.closest('button')) {
-        event.stopPropagation();
-        addEventListener('click', swallow, { capture: true, once: true });
-        addEventListener('pointerup', () => setTimeout(() => removeEventListener('click', swallow, true)), { once: true });
-      }
-      leave.current();
+      // A click past the card only ends it: it does not start the next one. Nor may it open something else over a
+      // draft that waits for an answer.
+      if (!leave.current() && (!target.closest('.timeline-view') || target.closest('button'))) return;
+      event.stopPropagation();
+      const over = new AbortController(), { signal } = over;
+      for (const kind of ['click', 'dblclick']) addEventListener(kind, swallow, { capture: true, signal });
+      // A finger that scrolls ends with a cancel and no click.
+      for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, () => setTimeout(() => over.abort()), { signal });
     };
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return;

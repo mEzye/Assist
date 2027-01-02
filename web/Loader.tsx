@@ -21,7 +21,8 @@ export function Loader({ active }: { active: boolean }) {
 
   // Before the first paint: the work that follows would hold the dots back.
   useLayoutEffect(() => {
-    if (!visible) return;
+    // An old browser shows the screen without the dots.
+    if (!visible || !('OffscreenCanvas' in window)) return;
     // A canvas can be given away only once, so each showing has its own.
     const canvas = document.createElement('canvas');
     canvas.className = 'loader-canvas';

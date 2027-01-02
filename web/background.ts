@@ -2,7 +2,7 @@
 // and a bright one for their edges: the page itself never blurs anything for it.
 import { whenIdle } from './idle';
 import { rootChoice, rootSetting } from './rootSetting';
-import { hills, paper, sea, shapes, silk } from './scenes';
+import { canFilter, hills, paper, sea, shapes, silk } from './scenes';
 import type { Draw } from './scenes';
 
 const scenes = { hills, sea, silk, paper, shapes };
@@ -42,14 +42,26 @@ const cover = (image: HTMLImageElement): Draw => (g, w, h) => {
   g.drawImage(image, (w - width) / 2, (h - height) / 2, width, height);
 };
 
+/** Safari knows no `filter` on a canvas: what is drawn tiny and then made large is soft as well. */
+function shrunk(g: CanvasRenderingContext2D, w: number, h: number, by: number, paint: (g: CanvasRenderingContext2D) => void) {
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(sheet(Math.max(2, w / by), Math.max(2, h / by), (tiny) => {
+    tiny.scale(tiny.canvas.width / w, tiny.canvas.height / h);
+    paint(tiny);
+  }), 0, 0, w, h);
+}
+
 /** The sign of Assist as a light without edges: pastel by day, deep and quiet at night. */
 const sign = (images: HTMLImageElement[]): Draw => (g, w, h, dark) => {
   const size = Math.max(w * 1.15, h * 1.5);
   g.fillStyle = dark ? '#04060b' : '#eef0f4';
   g.fillRect(0, 0, w, h);
-  g.filter = `blur(${size * (dark ? 0.042 : 0.028) * small}px)` + (dark ? ' saturate(.74) brightness(1.2)' : '');
+  const by = size * (dark ? 0.042 : 0.028) * small;
+  const put = (to: CanvasRenderingContext2D) => to.drawImage(images[dark ? 1 : 0], w * 0.47 - size * 0.55, size * -0.085, size, size * 0.9);
+  g.filter = `blur(${by}px)` + (dark ? ' saturate(.74) brightness(1.2)' : '');
   g.globalAlpha = dark ? 0.95 : 1;
-  g.drawImage(images[dark ? 1 : 0], w * 0.47 - size * 0.55, size * -0.085, size, size * 0.9);
+  if (canFilter) put(g);
+  else shrunk(g, w, h, by, put);
   g.globalAlpha = 1;
   g.filter = 'none';
 };
@@ -67,7 +79,8 @@ const css = (canvas: HTMLCanvasElement) => `url("${canvas.toDataURL('image/webp'
 const blurred = (from: HTMLCanvasElement, by: number, colours: string, over = '') => sheet(from.width, from.height, (g) => {
   const w = from.width, h = from.height, out = by * small * 2;
   g.filter = `blur(${by * small}px) ${colours}`;
-  g.drawImage(from, -out, -out, w + out * 2, h + out * 2);
+  if (canFilter) g.drawImage(from, -out, -out, w + out * 2, h + out * 2);
+  else shrunk(g, w, h, by * small, (tiny) => tiny.drawImage(from, 0, 0));
   g.filter = 'none';
   g.fillStyle = over || 'transparent';
   g.fillRect(0, 0, w, h);
@@ -83,7 +96,11 @@ const made = new Map<string, Promise<Look>>();
 function lookOf(kind: Backdrop, dark: boolean) {
   const key = [kind, dark, innerWidth, innerHeight, kind === 'own' && photo?.url].join();
   let look = made.get(key);
-  if (!look) made.set(key, look = make(kind, dark));
+  if (!look) {
+    made.set(key, look = make(kind, dark));
+    // A photo that did not load is asked for again next time.
+    look.catch(() => made.delete(key));
+  }
   return look;
 }
 async function painter(kind: Backdrop, dark: boolean): Promise<Draw> {
@@ -114,7 +131,7 @@ async function make(kind: Backdrop, dark: boolean): Promise<Look> {
   };
   // Decoded before they are used, so that nothing blinks.
   await Promise.all(Object.values(look).filter((value) => value.startsWith('url'))
-    .map((value) => picture(value.slice(5, -2)).catch(() => {})));
+    .map((value) => picture(value.slice(5, -2))));
   return look;
 }
 const isDark = () => root.dataset.theme === 'dark';
@@ -125,7 +142,7 @@ export function prepareBackdrops() {
   let cancel = () => {};
   (function next() {
     const kind = waiting.shift();
-    if (kind) cancel = whenIdle(() => void lookOf(kind, isDark()).then(next));
+    if (kind) cancel = whenIdle(() => void lookOf(kind, isDark()).then(next, next));
   })();
   return () => { waiting.length = 0; cancel(); };
 }
@@ -156,12 +173,14 @@ async function draw(softly = false) {
     // The choice is kept, the photo is not: back to the default.
     if (!await hasOwnBackdrop()) return backdrop.set('assist');
   }
+  // Without the photo the page stays plain.
+  const look = (dark: boolean) => lookOf(kind, dark).catch(() => lookOf('none', dark));
   const dark = isDark(), looks: Look[] = [];
-  looks[dark ? 1 : 0] = await lookOf(kind, dark);
+  looks[dark ? 1 : 0] = await look(dark);
   // Quick clicks: the page fades once more, straight to the last choice.
   if (softly) await fading;
   // The other theme is made meanwhile, or it would hold this one back.
-  else looks[dark ? 0 : 1] = await lookOf(kind, !dark);
+  else looks[dark ? 0 : 1] = await look(!dark);
   if (mine !== turn) return;
   const put = () => {
     drawn = looks;
@@ -175,7 +194,7 @@ async function draw(softly = false) {
   if (old) URL.revokeObjectURL(old);
   old = undefined;
   await fading;
-  looks[dark ? 0 : 1] = await lookOf(kind, !dark);
+  looks[dark ? 0 : 1] = await look(!dark);
   // The theme may have changed before its look was ready.
   if (mine === turn) show();
 }
