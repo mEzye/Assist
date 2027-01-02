@@ -79,21 +79,15 @@ function clearDrag(drag: Drag, returnToSlot = false) {
   drag.panel.style.removeProperty('--drag-y');
   drag.panel.removeAttribute('data-dragging');
   drag.target?.removeAttribute('data-drop-target');
-  if (animateReturn)
-    drag.panel.animate([{ translate: offset }, { translate: '0px 0px' }], {
-      duration: 160,
-      easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
-    });
   if (animateReturn) {
+    const timing = { duration: 160, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' };
+    drag.panel.animate([{ translate: offset }, { translate: '0px 0px' }], timing);
     // The picture behind the widget stays in place while the widget returns over it.
     const [veil, soft] = getComputedStyle(drag.panel).backgroundPosition.split(', ');
     const [x, y] = (soft ?? '').split(' ').map(parseFloat);
     const [fromX, fromY = 0] = offset.split(' ').map(parseFloat);
     if (Number.isFinite(x + y + fromX))
-      drag.panel.animate([{ backgroundPosition: `${veil}, ${x - fromX}px ${y - fromY}px` }, { backgroundPosition: `${veil}, ${x}px ${y}px` }], {
-        duration: 160,
-        easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
-      });
+      drag.panel.animate([{ backgroundPosition: `${veil}, ${x - fromX}px ${y - fromY}px` }, { backgroundPosition: `${veil}, ${x}px ${y}px` }], timing);
     trail(drag.panel);
   }
 }

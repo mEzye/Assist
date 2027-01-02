@@ -58,6 +58,9 @@ export function Shelf({ entries, films, ratio, column, plain, dragging, children
     const box = event.currentTarget.getBoundingClientRect(), x = event.clientX - box.left, y = event.clientY - box.top;
     const key = [...shelves.places].find(([, place]) =>
       place.spine && x >= Math.round(place.x) && x < Math.round(place.x + place.w + thin) && y >= place.y && y < place.y + place.h)?.[0];
+    wait(key);
+  }
+  function wait(key?: string) {
     if (key === next.current.key) return;
     clearTimeout(next.current.timer);
     next.current = { key, timer: key ? window.setTimeout(() => latest.current(key), DWELL) : undefined };
@@ -67,10 +70,7 @@ export function Shelf({ entries, films, ratio, column, plain, dragging, children
 
   return (
     // An empty one keeps room for what is said about it.
-    <ul ref={list} className="shelf" onPointerMove={point} onPointerLeave={() => {
-      clearTimeout(next.current.timer);
-      next.current = {};
-    }} style={{ height: entries.length || !column ? shelves.height : 120 }}>
+    <ul ref={list} className="shelf" onPointerMove={point} onPointerLeave={() => wait()} style={{ height: entries.length || !column ? shelves.height : 120 }}>
       {shelves.lines.map((y, index) => <li key={'line' + index} className="shelf-line" style={{ top: Math.round(y) }} aria-hidden />)}
       {shelves.label && (
         <li className="shelf-label" style={{ translate: `${shelves.label.x}px ${shelves.label.y}px` }}>

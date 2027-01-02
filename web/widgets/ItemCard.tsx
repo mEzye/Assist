@@ -27,7 +27,7 @@ export type CardActions = {
 };
 
 /** What was searched for, marked inside a text. */
-export function marked(text: string, query: string) {
+function marked(text: string, query: string) {
   const at = query ? text.toLowerCase().indexOf(query) : -1;
   return at < 0 ? text
     : <>{text.slice(0, at)}<mark>{text.slice(at, at + query.length)}</mark>{text.slice(at + query.length)}</>;

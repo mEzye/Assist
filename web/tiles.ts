@@ -1,6 +1,6 @@
 /** `timeline`, `notes` or the id of a placed widget. */
 export type WidgetId = string;
-export type Axis = 'x' | 'y';
+type Axis = 'x' | 'y';
 export type TileEdge = 'left' | 'right' | 'top' | 'bottom' | 'center';
 export type Tile = WidgetId | Split;
 type Split = { axis: Axis; ratio: number; compactRatio?: number; first: Tile; second: Tile };

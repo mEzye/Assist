@@ -80,14 +80,18 @@
   flex-direction: column-reverse;
   --fold-y: 8px;
 }
+.task-line,
+.task-fold > label,
+.task-fold input:not([type='checkbox']) {
+  background: var(--ice-clear);
+  -webkit-backdrop-filter: var(--ice-frost);
+  backdrop-filter: var(--ice-frost);
+}
 .task-line {
   max-width: 300px;
   padding: 6px 10px;
   border: 1px solid var(--line);
   border-radius: 9px;
-  background: var(--ice-clear);
-  -webkit-backdrop-filter: var(--ice-frost);
-  backdrop-filter: var(--ice-frost);
   box-shadow: 0 10px 16px -8px var(--ice-float);
   font-size: 12.5px;
   animation: surface-in var(--motion-panel) var(--motion-ease) backwards, motion-blur-in var(--motion-panel) linear;
@@ -135,9 +139,6 @@
   gap: 4px;
   padding: 6px 8px;
   border-radius: 9px;
-  background: var(--ice-clear);
-  -webkit-backdrop-filter: var(--ice-frost);
-  backdrop-filter: var(--ice-frost);
   color: var(--muted);
   font-size: 12px;
 }
@@ -145,9 +146,6 @@
   width: 168px;
   min-height: 32px;
   border-radius: 8px;
-  background: var(--ice-clear);
-  -webkit-backdrop-filter: var(--ice-frost);
-  backdrop-filter: var(--ice-frost);
 }
 .task-columns {
   display: flex;

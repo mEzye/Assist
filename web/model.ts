@@ -8,7 +8,7 @@ export type Board = {
 import type { OccurrenceChange, Repeat } from '../shared/recurrence';
 import type { Tie } from '../shared/ties';
 import type { PlacedWidget, WidgetTemplate } from '../shared/widgets';
-export type { OccurrenceChange, Repeat };
+export type { Repeat };
 export type Task = {
   id: string;
   boardId: string;
@@ -117,6 +117,7 @@ export function timeValue(value: string) {
 }
 
 export const TIMELINE_SCALE = 1.65;
+export const LAST_MINUTE = 1439;
 
 export function taskWidth(task: Task) {
   if (task.start === null || task.end === null || task.end === task.start)

@@ -107,7 +107,7 @@ export function escapeSpec(state: EditorState): TransactionSpec {
 }
 
 /** `@` opens the fields at the start of a line or after a space, outside code and elements. */
-export function opensAt(state: EditorState, pos: number) {
+function opensAt(state: EditorState, pos: number) {
   const line = state.doc.lineAt(pos);
   if (state.readOnly || (pos > line.from && !/\s/.test(state.sliceDoc(pos - 1, pos))) || blockAt(state, pos)) return false;
   const code = /^(FencedCode|CodeBlock|InlineCode)$/;

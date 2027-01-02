@@ -1073,6 +1073,7 @@ h1 {
   position: absolute;
   z-index: 2;
   inset: 0;
+  --grip-corner: 8px;
   background: var(--dock-grip);
   pointer-events: auto;
   transition: opacity 200ms var(--motion-ease);
@@ -1082,7 +1083,6 @@ h1 {
   clip-path: inset(calc(-20px * var(--dock-grown)) calc(100% - 20px - var(--beside, 0px) - (var(--ice-width) + 20px) * var(--dock-grown))
     calc(-50px * var(--dock-grown)) 0 round 0 var(--grip-corner, 0) var(--grip-corner, 0) 0);
 }
-.widget-dock::after { --grip-corner: 8px; }
 /* The canvas begins 6px before the list. */
 .widget-dock > canvas { --beside: 6px; }
 /* A clip of its own would stop the blur as well, so a pane is as wide as the list is open. */
@@ -1110,7 +1110,6 @@ h1 {
   max-height: 55dvh;
   overflow: clip;
   border-radius: 16px;
-  background: var(--float-fill);
   -webkit-backdrop-filter: var(--ice-frost);
   backdrop-filter: var(--ice-frost);
   --enter-x: -8px;

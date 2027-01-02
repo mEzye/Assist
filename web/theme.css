@@ -64,7 +64,6 @@
   --mark-glow: rgb(34 95 255 / 22%);
   --ice-ink: var(--control-ink);
   --ice-hot: #0d1320;
-  --ice-solid: #fcfcfd;
   --ice-clear: rgb(252 252 253 / 46%);
   --ice-frost: blur(11px) saturate(180%) brightness(1.06);
   /* The same ice as `ice.ts` draws, for what is not a group of buttons: its light, its edge, the chosen place. */
@@ -81,10 +80,7 @@
   --tint-fill-hover: rgb(20 28 44 / 7%);
   --float-fill: rgb(255 255 255 / 80%);
   --panel-shadow: 0 1px 2px rgb(20 32 70 / 6%), 0 22px 44px -28px var(--glass-shadow);
-}
-
-/* A picture behind the widgets, see `background.ts`: the veil of a widget over the soft copy of it, and its edge. */
-:root {
+  /* A picture behind the widgets, see `background.ts`: the veil of a widget over the soft copy of it, and its edge. */
   --veil: rgb(252 252 253 / 58%);
   --widget-edge: var(--glass-edge);
 }
@@ -152,7 +148,6 @@
   --glass-well-edge: rgb(255 255 255 / 7%);
   --mark-glow: rgb(34 95 255 / 0%);
   --ice-hot: #fff;
-  --ice-solid: #131a29;
   --ice-clear: rgb(13 19 33 / 42%);
   --ice-frost: blur(11px) saturate(135%) brightness(1.08);
   --ice-light: linear-gradient(transparent calc(100% - 13px), rgb(150 196 255 / 18%)),
@@ -169,9 +164,6 @@
   --tint-fill-hover: linear-gradient(180deg, rgb(214 230 255 / 20%), rgb(190 215 255 / 11%));
   --float-fill: rgb(12 17 29 / 78%);
   --panel-shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 22px 44px -26px var(--glass-shadow);
-}
-
-:root[data-theme='dark'] {
   --veil: rgb(10 14 24 / 56%);
 }
 /* A photo is not soft by itself: it is veiled more. */
