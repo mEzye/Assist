@@ -7,3 +7,4 @@ dist/
 *.tsbuildinfo
 CONSTITUTION.md
 AGENT-NOTES.md
+design/palette.html
