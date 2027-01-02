@@ -451,7 +451,7 @@ export function TaskEditor({
     </button>
   );
   const dot = (id: string) => <i className="task-dot" style={{ background: boards.find((item) => item.id === id)?.color }} />;
-  const done_ = () => setFold((old) => old && { ...old, out: true });
+  const done_ = () => setFold((old) => matchMedia('(prefers-reduced-motion: reduce)').matches ? undefined : old && { ...old, out: true });
 
   const timeList = (edge: 'start' | 'end') => {
     const value = edge === 'start' ? start : end;
@@ -621,7 +621,7 @@ export function TaskEditor({
           {lists.map((item) => tool(item.key, item.label, item.icon, item.value, {
             'aria-expanded': fold?.key === item.key && !fold.out,
             'data-set': item.set || undefined,
-            onClick: () => setFold((old) => ({ key: item.key, out: old?.key === item.key && !old.out })),
+            onClick: () => fold?.key === item.key && !fold.out ? done_() : setFold({ key: item.key }),
           }))}
           {task && tool('note', t('eventNote.button'), <Paperclip size={15} />, undefined, { onClick: openNote })}
           {task && (!rule || occurrence) && tool('done', t('task.done'), <CircleCheck size={15} />, undefined,
