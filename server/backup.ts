@@ -3,7 +3,7 @@
 import { constants } from 'node:fs';
 import { access, copyFile, link, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { db, init, localData, transaction } from './store.js';
+import { init, localData, transaction } from './store.js';
 import { mediaRoot } from './media.js';
 import { pushKeysFile } from './pushKeys.js';
 

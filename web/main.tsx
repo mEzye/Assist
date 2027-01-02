@@ -80,7 +80,6 @@ import {
   api,
   clockText,
   dateKey,
-  localDate,
   moveDay,
 } from './model';
 import type { Board, Note, Session, Task, Workspace } from './model';
@@ -101,7 +100,6 @@ import './selection.css';
 import { CommandPalette, paletteKey } from './CommandPalette';
 import { dateLabel } from './dateLabel';
 import type { QuickTask } from '../shared/quickAdd';
-import { overlapItem } from './overlapText';
 import { withoutMarks } from '../shared/plainText';
 import { newOverlaps } from '../shared/overlaps';
 import { HOME_BOARD } from '../shared/homeBoard';
@@ -1060,7 +1058,6 @@ function App() {
       return false;
     }
   }
-  /** A click in the switcher. */
   /** Home keeps its name and its house. */
   function editBoard(id: string, anchor: HTMLElement) {
     if (!boardSwitcher.current?.contains(anchor)) setBoardsOpen(undefined);

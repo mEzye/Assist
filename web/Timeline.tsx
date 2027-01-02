@@ -391,7 +391,7 @@ export function Timeline({
       const active = drag.current;
       if (!active) return;
       const touched = event.touches[0];
-      // A pen drags at once, as before.
+      // A pen drags at once.
       const pen = active.pen && (active.fixed ||
         Math.abs(touched.clientX - active.startX) > Math.abs(touched.clientY - active.startY));
       if (active.lifted || pen) event.preventDefault();

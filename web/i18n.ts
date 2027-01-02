@@ -14,7 +14,6 @@ import * as daily from './strings/daily';
 import * as ideas from './strings/ideas';
 
 export type Lang = 'en' | 'uk';
-export const langs: Lang[] = ['en', 'uk'];
 
 const core = {
   en: {
