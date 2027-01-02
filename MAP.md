@@ -55,7 +55,7 @@ Assist: boards with tiled widgets (day timeline, notes, pictures and custom ones
 
 ### Dialogs and popovers
 
-- New or edit task: the task's own card on the scale with a strip of buttons under it (time, reminder, repeat, tie to an event, board, note, delete), each unfolding its list. It opens from "+", a click on an empty spot of the timeline, `N`, or by double-clicking a task. `web/TaskEditor.tsx`; `web/taskEditor.css`; the draft's place on the scale `web/Timeline.tsx`; saving in `web/taskRequests.ts`
+- New or edit task: the task's own card on the scale with a strip of buttons under it (time, reminder, repeat, tie to an event, board, note, delete), each unfolding its list. It opens from "+", a click on an empty spot of the timeline, `N`, or by double-clicking a task. The edges that change the time are also on a task selected by one click: `web/TaskGrips.tsx`. `web/TaskEditor.tsx`; `web/taskEditor.css`; the draft's place on the scale `web/Timeline.tsx`; saving in `web/taskRequests.ts`
 - In the strip, the reminder: off, at the start or ahead of it. `web/TaskEditor.tsx`; `shared/reminders.ts`, `reminderLeads`, `defaultLead`
 - In the strip, "Before" / "After" an event; the date follows it until an own date is set. `web/TaskEditor.tsx`; `shared/ties.ts`, `tieEvents`, `placeBy`
 - Delete question, a small panel where it was asked, with "This one" / "All" for repeating tasks. `web/ConfirmDelete.tsx`; `web/main.tsx`, `askDeleteTasks`, `askDeleteNotes`

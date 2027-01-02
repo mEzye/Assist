@@ -33,6 +33,7 @@ import { WidgetFrame } from './widgets/WidgetFrame';
 import { EventClip, EventClipDefs } from './EventClip';
 import { isOverdue } from '../shared/overdue';
 import { openBefore } from '../shared/ties';
+import { TaskGrips } from './TaskGrips';
 import { TieOf, tieView } from './tieView';
 import { dateLabel } from './dateLabel';
 import { useLang, useT } from './i18n';
@@ -162,6 +163,8 @@ export function Timeline({
   const [now, setNow] = useState(() => new Date());
   const [follow, setFollow] = useState(true);
   const [panning, setPanning] = useState(false);
+  /** The selected task while one of its edges is dragged, with the new times. */
+  const [sizing, setSizing] = useState<Task>();
   const [dragging, setDragging] = useState<{
     task: Task;
     start: number;
@@ -739,7 +742,8 @@ export function Timeline({
           {Array.from({ length: count }, (_, lane) => (
             <div key={lane} className="lane" style={{ top: 45 + lane * LANE }} />
           ))}
-          {cards.map(({ task, lane, layer, size, place }) => {
+          {cards.map(({ task: stored, lane, layer, size, place }) => {
+            const task = sizing && itemKey(sizing) === itemKey(stored) ? sizing : stored;
             const start = dragging && itemKey(dragging.task) === itemKey(task) ? dragging.start : task.start!;
             const point = task.end === null || task.end === task.start;
             const width = taskWidth(task);
@@ -799,6 +803,17 @@ export function Timeline({
                 </span>
                 {stacked && layer === 0 && <span className="overlap-count" aria-hidden="true">{size}</span>}
                 {others.length > 0 && <span className="visually-hidden">{overlapText}</span>}
+                {!compact && !point && selected.size === 1 && selected.has(itemKey(task)) && (
+                  <TaskGrips start={task.start!} end={task.end!}
+                    onSize={(start, end) => {
+                      firstClick.current = undefined;
+                      setSizing({ ...stored, start, end });
+                    }}
+                    onDone={(start, end, kept) => {
+                      setSizing(undefined);
+                      if (kept && (start !== stored.start || end !== stored.end)) onMove(stored, date, start, end);
+                    }} />
+                )}
               </button>
               {clip && (
                 <EventClip

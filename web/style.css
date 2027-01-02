@@ -1010,30 +1010,34 @@ h1 {
   left: 0;
   top: 36%;
   z-index: 6;
-  padding-left: 12px;
-  /* Until it opens only the grip feels the pointer. */
+  /* At rest only the grip feels the pointer; once open the whole box does, also while the list still grows. */
   pointer-events: none;
 }
-.dock-grip {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 8px;
-  border-radius: 0 8px 8px 0;
-  background: var(--dock-grip);
-  pointer-events: auto;
-}
 .widget-dock-zone:is(:hover, :focus-within) { pointer-events: auto; }
+/* At rest a grip at the edge of the screen, out of which the list grows: only 8px of it are let through. */
 .widget-dock[data-ice] {
   display: flex;
-  max-width: 220px;
-  opacity: 0;
-  translate: -8px;
-  transition: opacity var(--motion-quick) var(--motion-ease), translate var(--motion-quick) var(--motion-ease);
+  pointer-events: auto;
+  max-width: 230px;
+  /* The round corners of this side stay behind the edge. */
+  margin-left: -12px;
+  clip-path: inset(0 calc(100% - 20px) 0 0 round 0 8px 8px 0);
+  transition: clip-path 260ms var(--motion-ease);
+}
+.widget-dock::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: var(--dock-grip);
+  pointer-events: none;
+  transition: opacity 200ms var(--motion-ease);
 }
 .widget-dock-zone:is(:hover, :focus-within) > .widget-dock {
-  opacity: 1;
-  translate: 0;
+  clip-path: inset(-20px -40px -50px 0 round 0 8px 8px 0);
 }
+.widget-dock-zone:is(:hover, :focus-within) > .widget-dock::after { opacity: 0; }
+.widget-dock > .ice-cell { padding-left: 24px; }
 .widget-preview {
   position: absolute;
   left: calc(100% + 8px);
@@ -1680,11 +1684,10 @@ textarea {
     pointer-events: auto;
   }
   /* Touch: the icons of the dock are always there. */
-  .widget-dock-zone { padding-left: 4px; pointer-events: auto; }
-  .widget-dock-zone > .widget-dock { opacity: 1; translate: 0; }
-  .widget-dock > .ice-cell { height: 44px; padding: 0 14px; }
-  .dock-grip,
-  .widget-dock span { display: none; }
+  .widget-dock[data-ice] { clip-path: none; }
+  .widget-dock > .ice-cell { height: 44px; padding: 0 14px 0 26px; }
+  .widget-dock::after,
+  .widget-dock .ice-text { display: none; }
   .widget-preview {
     display: none;
   }

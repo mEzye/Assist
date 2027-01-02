@@ -44,7 +44,7 @@
   --clip-lo: #3b5282;
   --clip-shade: rgb(30 50 100 / 35%);
   --scrollbar: #cad4e8;
-  --dock-grip: rgb(18 28 56 / 22%);
+  --dock-grip: color-mix(in srgb, var(--ink) 24%, var(--paper));
   --scrim: #17223842;
   --shadow-raised: #1c2f5730;
   --entry-canvas: #eef0f4;
@@ -121,7 +121,7 @@
   --clip-lo: #a3b7da;
   --clip-shade: rgb(0 0 0 / 55%);
   --scrollbar: #38475f;
-  --dock-grip: rgb(255 255 255 / 16%);
+  --dock-grip: color-mix(in srgb, var(--ink) 20%, var(--paper));
   --scrim: #080c16a6;
   --shadow-raised: #00000080;
   --entry-canvas: #04060b;

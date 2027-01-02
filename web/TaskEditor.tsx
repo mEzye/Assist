@@ -1,6 +1,6 @@
 // A task is written in its own card: the name in the card, the rest in a strip of buttons under it.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Bell, Calendar, Check, CircleCheck, Clock, Link2, Paperclip, Repeat as RepeatIcon, Trash2 } from 'lucide-react';
 import { clockText, dateKey, dayMinutes, moveDay, TIMELINE_SCALE as SCALE, timeValue } from './model';
@@ -15,6 +15,7 @@ import { defaultLead, reminderLeads } from '../shared/reminders';
 import { placeBy, tieEvents } from '../shared/ties';
 import type { Tie } from '../shared/ties';
 import { dateLabel } from './dateLabel';
+import { TaskGrips } from './TaskGrips';
 import { ice } from './ice/ice';
 import './ice/ice.css';
 import './taskEditor.css';
@@ -385,19 +386,6 @@ export function TaskEditor({
     setError('');
   }
 
-  function dragGrip(down: PointerEvent<HTMLSpanElement>, edge: 'start' | 'end') {
-    const grip = down.currentTarget, x = down.clientX, from = edge === 'start' ? start : end;
-    down.preventDefault();
-    grip.setPointerCapture(down.pointerId);
-    grip.onpointermove = (move) => {
-      const at = Math.round((from + (move.clientX - x) / SCALE) / 15) * 15;
-      if (edge === 'start') setStart(Math.max(0, Math.min(end - 15, at)));
-      else setEnd(Math.min(LAST, Math.max(start + 15, at)));
-      setError('');
-    };
-    grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = null; };
-  }
-
   function enter(event: KeyboardEvent) {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
     event.preventDefault();
@@ -430,9 +418,13 @@ export function TaskEditor({
         }}
         onKeyDown={enter} />
       <span className="time-task-time">{(showDay === date ? '' : (showDay ? dateLabel(showDay) : t('timeline.noDate')) + ' · ') + timeText}</span>
-      {host.track && !placed && kind === 'range' && (['start', 'end'] as const).map((edge) => (
-        <span key={edge} className="task-grip" data-edge={edge} onPointerDown={(down) => dragGrip(down, edge)} />
-      ))}
+      {host.track && !placed && kind === 'range' && (
+        <TaskGrips start={start} end={end} onSize={(from, to) => {
+          setStart(from);
+          setEnd(to);
+          setError('');
+        }} />
+      )}
     </div>
   );
 

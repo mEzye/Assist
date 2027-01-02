@@ -19,7 +19,6 @@ export function WidgetDock({ collapsed, describe, preview, setPreview, renderPre
   const t = useT();
   return (
     <div className="widget-dock-zone" onPointerLeave={() => setPreview(undefined)}>
-      <div className="dock-grip" />
       <div
         className="widget-dock"
         data-ice="menu"
@@ -48,7 +47,7 @@ export function WidgetDock({ collapsed, describe, preview, setPreview, renderPre
               onClick={() => onExpand(id)}
             >
               <Icon size={16} />
-              <span>{title}</span>
+              <span className="ice-text">{title}</span>
             </button>
           );
         })}
