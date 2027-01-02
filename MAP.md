@@ -88,7 +88,7 @@ Assist: boards with tiled widgets (day timeline, notes, pictures and custom ones
 - API client, types and date helpers. `web/model.ts`, `api`, `ApiError`, `Board`, `Task`, `Note`, `Workspace`
 - Styles: layout and components `web/style.css`; theme tokens `web/theme.css`
 - Service worker for Web Push notifications. `public/sw.js`
-- Buttons: one layer of "ice" drawn on a canvas under a group of neighbours, parting around the pointed and the chosen one. `web/ice/ice.ts` (`ice`, a ref for an element with `data-ice="group|pick|menu|one|switch"`, children `.ice-cell`), `web/ice/Button.tsx`, `web/ice/ice.css`; round or square is a setting Groups with `data-solid` or `data-glass` are see-through: a `.frost` pane with a blur under every piece.
+- Buttons: one layer of "ice" drawn on a canvas under a group of neighbours, parting around the pointed and the chosen one. `web/ice/ice.ts` (`ice`, a ref for an element with `data-ice="group|pick|menu|one|switch"`, children `.ice-cell`), `web/ice/Button.tsx`, `web/ice/ice.css`; round or square is a setting Groups with `data-solid` or `data-glass` are see-through: a `.frost` pane with a blur under every piece. What such a group stands in may only move: opacity, a filter, a clip or a `view-transition-name` on it would stop the blur, so the group fades by its parts (`part-in` in `web/ice/ice.css`).
 - Dev server proxying `/api` and `/auth` to port 3001. `vite.config.ts`
 
 - Titles and excerpts without Markdown marks, for everything that cannot show formatting. `shared/plainText.ts`, `withoutMarks`

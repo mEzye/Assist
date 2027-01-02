@@ -74,10 +74,11 @@
   align-items: flex-start;
   gap: 5px;
   max-width: calc(100vw - 16px);
-  animation: surface-in var(--motion-panel) var(--motion-ease) backwards, motion-blur-in var(--motion-panel) linear;
+  --fold-y: -8px;
 }
 .task-tools[data-up] {
   flex-direction: column-reverse;
+  --fold-y: 8px;
 }
 .task-line {
   max-width: 300px;
@@ -89,6 +90,7 @@
   backdrop-filter: var(--ice-frost);
   box-shadow: 0 10px 16px -8px var(--ice-float);
   font-size: 12.5px;
+  animation: surface-in var(--motion-panel) var(--motion-ease) backwards, motion-blur-in var(--motion-panel) linear;
 }
 .task-fold {
   display: flex;
@@ -103,13 +105,15 @@
   animation: task-fold 0.16s var(--motion-ease) both;
   pointer-events: none;
 }
+/* The list only moves: its parts are glass and fade by themselves, see `ice.css`. */
 @keyframes task-unfold {
-  from { opacity: 0; clip-path: inset(0 0 100%); filter: blur(var(--motion-blur)); }
-  to { opacity: 1; clip-path: inset(0); }
+  from { translate: 0 var(--fold-y); }
 }
 @keyframes task-fold {
-  to { opacity: 0; clip-path: inset(0 0 100%); filter: blur(var(--motion-blur)); }
+  to { translate: 0 var(--fold-y); }
 }
+.task-fold :is(label, small) { animation: part-in var(--motion-quick) var(--motion-ease) backwards; }
+.task-fold.out :is([data-solid] > *, label, small) { animation: part-out 0.16s var(--motion-ease) both; }
 .task-fold > * {
   flex: none;
 }

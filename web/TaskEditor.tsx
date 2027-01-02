@@ -438,7 +438,7 @@ export function TaskEditor({
       setAsking(null);
     }}>
       {mark}
-      <span>{label}</span>
+      <span className="ice-text">{label}</span>
       {on && <Check size={14} />}
     </button>
   );

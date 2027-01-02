@@ -37,9 +37,6 @@ function make(host: HTMLElement) {
   // The browser blurs inside round corners, but not inside a path: every piece of the ice gets a pane of its own.
   const glass = solid || 'glass' in host.dataset;
   const panes: HTMLElement[] = [];
-  const born = performance.now();
-  /** From 0, opaque, to 1: a menu that still fades in could not see through to the page. */
-  let clear = 0;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const canvas = document.createElement('canvas');
   const g = canvas.getContext('2d')!;
@@ -98,7 +95,6 @@ function make(host: HTMLElement) {
     if (on) red = ease(red, alarming(on), time, 16);
     press = ease(press, pressed ? 1 : 0, time, pressed ? 40 : 9);
     shape = ease(shape, round, time, 14);
-    if (solid) clear = ease(clear, performance.now() - born > 240 ? 1 : 0, time, 12);
     const apart = (cell: HTMLElement) => cell === on || chosen(cell) || main(cell);
     list.forEach((cell, i) => {
       const cellNow = state(cell);
@@ -216,12 +212,7 @@ function make(host: HTMLElement) {
       g.restore();
     }
     outline();
-    if (solid) {
-      fill(css.getPropertyValue('--ice-clear'));
-      g.globalAlpha *= 1 - clear;
-      fill(css.getPropertyValue('--ice-solid'));
-      g.globalAlpha = Math.min(1, open * 1.6);
-    }
+    if (solid) fill(css.getPropertyValue('--ice-clear'));
     if (!day) {
       fill(gradient([0, -10, width, height + 10], [[0, 'rgba(214,230,255,.2)'], [0.45, 'rgba(190,215,255,.085)'],
         [0.65, 'rgba(190,215,255,.075)'], [1, 'rgba(190,218,255,.16)']]));
@@ -285,7 +276,6 @@ function make(host: HTMLElement) {
     const on = now(), hovered = on ? list.indexOf(on) : -1, picked = pick ? list.findIndex(chosen) : -1;
     return near(open, rises && !on ? 0 : 1, 0.004) && near(lit, on ? 1 : 0) && (!on || near(red, alarming(on))) &&
       near(press, pressed ? 1 : 0) && near(shape, round, 0.004) &&
-      (!solid || near(clear, 1, 0.005)) &&
       list.every((cell) => {
         const { gap, speed, chosen: bright, hover } = state(cell);
         return Math.abs(speed) < 0.03 && (near(gap, 0) || near(gap, 1)) && near(bright, chosen(cell) ? 1 : 0) &&
@@ -326,6 +316,7 @@ function make(host: HTMLElement) {
     wake(names ? 340 : 0);
   }
   function measure() {
+    if (solid) host.style.setProperty('--ice-width', host.offsetWidth + 'px');
     // A text is a part of a pixel wide, which would blur every button beside it.
     for (const cell of host.querySelectorAll<HTMLElement>(':scope > .ice-cell[data-text]')) {
       cell.style.minWidth = '';

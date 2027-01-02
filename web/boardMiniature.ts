@@ -155,7 +155,7 @@ export async function drawMiniature({ markup, width, height }: Miniature, ratio:
   const root = document.documentElement;
   // A photo is a blob, which an image cannot load: its soft copy stands in for it.
   const soft = root.style.getPropertyValue('--backdrop-soft');
-  const look = ['data-theme', 'data-backdrop', 'data-glint', 'class', 'style'].filter((name) => root.hasAttribute(name)).map((name) => {
+  const look = ['data-theme', 'data-backdrop-drawn', 'data-glint', 'class', 'style'].filter((name) => root.hasAttribute(name)).map((name) => {
     let value = root.getAttribute(name)!;
     if (name === 'style') value = value.replace(/url\("blob:[^"]*"\)/g, () => soft);
     return `${name}="${escaped(value)}"`;

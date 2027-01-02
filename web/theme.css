@@ -165,24 +165,24 @@
   --veil: rgb(10 14 24 / 56%);
 }
 /* A photo is not soft by itself: it is veiled more. */
-:root[data-backdrop='own'] {
+:root[data-backdrop-drawn^='own'] {
   --veil: rgb(252 252 253 / 72%);
 }
-:root[data-theme='dark'][data-backdrop='own'] {
+:root[data-theme='dark'][data-backdrop-drawn^='own'] {
   --veil: rgb(10 14 24 / 70%);
 }
-:root[data-backdrop='none'] {
+:root[data-backdrop-drawn^='none'] {
   --veil: var(--paper);
   --widget-edge: var(--line);
 }
-:root:not([data-backdrop='none']) .widget-grid > .timeline {
+:root:not([data-backdrop-drawn^='none']) .widget-grid > .timeline {
   --grid: rgb(247 249 253 / 45%);
 }
-:root[data-theme='dark']:not([data-backdrop='none']) .widget-grid > .timeline {
+:root[data-theme='dark']:not([data-backdrop-drawn^='none']) .widget-grid > .timeline {
   --grid: rgb(8 12 21 / 45%);
 }
 /* The widget itself has the fill that lets the picture through. */
-:root:not([data-backdrop='none']) .widget-grid > .panel :is(.time-track, .note-stage, .note-actions) {
+:root:not([data-backdrop-drawn^='none']) .widget-grid > .panel :is(.time-track, .note-stage, .note-actions) {
   background: none;
 }
 
@@ -225,6 +225,15 @@
     rgb(0 0 0 / 2%) calc(var(--assist-theme-radius) + 52px),
     transparent calc(var(--assist-theme-radius) + 72px)
   );
+}
+
+/* Another background: one page melts into the other, see `background.ts`. */
+:root[data-theme-transition='fade']::view-transition-new(root) {
+  animation: melt-in 460ms ease-in-out both;
+  mask-image: none;
+}
+@keyframes melt-in {
+  from { opacity: 0; }
 }
 
 @keyframes reveal-theme {

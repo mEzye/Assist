@@ -30,6 +30,12 @@
   backdrop-filter: var(--ice-frost);
 }
 [data-solid] > .frost { box-shadow: 0 10px 16px -4px var(--ice-float); }
+/* So a floating group fades by its parts, and what it stands in only moves: then it is glass from the first frame. */
+[data-solid] > * { animation: part-in var(--motion-quick) var(--motion-ease) backwards; }
+[data-solid] > :not(.frost) { animation: part-in var(--motion-quick) var(--motion-ease) backwards, motion-blur-in var(--motion-quick) linear; }
+[data-closing] > [data-solid] > * { animation: part-out var(--motion-quick) var(--motion-ease) both; }
+@keyframes part-in { from { opacity: 0; } }
+@keyframes part-out { to { opacity: 0; } }
 /* The still copies of boards are many and large: nothing is blurred in them. */
 [data-board-copy] .frost {
   -webkit-backdrop-filter: none;

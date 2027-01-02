@@ -124,7 +124,7 @@ button,
   background: var(--backdrop) center / cover;
 }
 /* A bright picture must not swallow the top bar. */
-:root:is([data-backdrop='hills'], [data-backdrop='own']) .board-surface {
+:root:is([data-backdrop-drawn^='hills'], [data-backdrop-drawn^='own']) .board-surface {
   background: linear-gradient(var(--canvas), transparent 90px), var(--backdrop) center / cover;
 }
 .workspace-controls {
@@ -293,7 +293,7 @@ h1 {
 }
 /* Switching boards, see `boardTransition.ts`. Each board has its grain and frame directly above it, and the closer
    (larger) board is on top. The opaque canvas under them (below the header) lets the grain blend with real colours. */
-:root[data-board-transition][data-backdrop='none'] .board-surface {
+:root[data-board-transition][data-backdrop-drawn^='none'] .board-surface {
   background: linear-gradient(var(--canvas) 0 0) 0 var(--work-top) / 100% calc(100% - var(--work-top)) no-repeat;
 }
 /* Always a layer of its own, so that it can move without being drawn again. */
@@ -374,9 +374,13 @@ h1 {
 }
 /* The view transition overlay paints above the live page, so an expanding widget would cover the dock.
    Capturing the dock as its own group lets it stack above the widget groups. It shows its new state at once:
-   no morph and no old image, which would be stretched between the expanded and collapsed dock. */
-:root:not([data-theme-transition], [data-note-transition], [data-board-transition]) .widget-dock-zone {
+   no morph and no old image, which would be stretched between the expanded and collapsed dock.
+   A captured element sees nothing under it to blur, so its panes are filled meanwhile. */
+:root[data-layout-transition] .widget-dock-zone {
   view-transition-name: assist-dock;
+}
+:root[data-layout-transition] .widget-dock > .frost {
+  background: var(--float-fill);
 }
 ::view-transition-group(assist-timeline),
 ::view-transition-group(assist-notes) {
@@ -1030,15 +1034,20 @@ h1 {
   pointer-events: none;
 }
 .widget-dock-zone:is(:hover, :focus-within) { pointer-events: auto; }
-/* At rest a grip at the edge of the screen, out of which the list grows: only 8px of it are let through. */
+/* At rest a grip at the edge of the screen, out of which the list grows: only 8px of it are let through.
+   Each part has the clip, not the list: a clipped list could not blur what is under it. */
+@property --dock-grown {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
 .widget-dock[data-ice] {
   display: flex;
-  pointer-events: auto;
   max-width: 230px;
   /* The round corners of this side stay behind the edge. */
   margin-left: -12px;
-  clip-path: inset(0 calc(100% - 20px) 0 0 round 0 8px 8px 0);
-  transition: clip-path 260ms var(--motion-ease);
+  --dock-grown: 0;
+  transition: --dock-grown 260ms var(--motion-ease);
 }
 .widget-dock::after {
   content: '';
@@ -1046,17 +1055,33 @@ h1 {
   z-index: 2;
   inset: 0;
   background: var(--dock-grip);
-  pointer-events: none;
+  pointer-events: auto;
   transition: opacity 200ms var(--motion-ease);
 }
-.widget-dock-zone:is(:hover, :focus-within) > .widget-dock {
-  clip-path: inset(-20px -40px -50px 0 round 0 8px 8px 0);
+.widget-dock > *,
+.widget-dock::after {
+  clip-path: inset(calc(-20px * var(--dock-grown)) calc(100% - 20px - var(--beside, 0px) - (var(--ice-width) + 20px) * var(--dock-grown))
+    calc(-50px * var(--dock-grown)) 0 round 0 var(--grip-corner, 0) var(--grip-corner, 0) 0);
 }
-.widget-dock-zone:is(:hover, :focus-within) > .widget-dock::after { opacity: 0; }
+.widget-dock::after { --grip-corner: 8px; }
+/* The canvas begins 6px before the list. */
+.widget-dock > canvas { --beside: 6px; }
+/* A clip of its own would stop the blur as well, so a pane is as wide as the list is open. */
+.widget-dock > .frost {
+  clip-path: none;
+  width: min(var(--ice-width), 20px + (var(--ice-width) + 20px) * var(--dock-grown)) !important;
+}
+/* Behind the grip there is nothing to draw. */
+.widget-dock > * { opacity: min(1, var(--dock-grown) * 12) !important; }
+.widget-dock-zone:is(:hover, :focus-within) > .widget-dock {
+  --dock-grown: 1;
+  pointer-events: auto;
+}
+.widget-dock-zone:is(:hover, :focus-within) > .widget-dock::after {
+  opacity: 0;
+  pointer-events: none;
+}
 .widget-dock > .ice-cell { padding-left: 24px; }
-/* Its clip-path leaves nothing to blur, so it stays opaque. */
-.widget-dock { --ice-clear: var(--ice-solid); }
-.widget-dock > .frost { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .widget-preview {
   position: absolute;
   left: calc(100% + 8px);
@@ -1066,7 +1091,9 @@ h1 {
   max-height: 55dvh;
   overflow: clip;
   border-radius: 16px;
-  background: var(--ice-solid);
+  background: var(--float-fill);
+  -webkit-backdrop-filter: var(--ice-frost);
+  backdrop-filter: var(--ice-frost);
   --enter-x: -8px;
   animation: surface-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
 }
@@ -1082,7 +1109,8 @@ h1 {
   position: fixed;
   z-index: 12;
   min-width: 184px;
-  animation: widget-menu-in var(--motion-quick) var(--motion-ease) backwards, motion-blur-in var(--motion-quick) linear;
+  /* Its groups fade by themselves, see `ice.css`. */
+  animation: grow-in var(--motion-quick) var(--motion-ease) backwards;
 }
 .widget-context-menu > [data-ice] { display: flex; }
 .sub-menu {
@@ -1098,10 +1126,13 @@ h1 {
   -webkit-backdrop-filter: var(--ice-frost);
   backdrop-filter: var(--ice-frost);
   box-shadow: 0 0 0 1px var(--line), 0 10px 16px var(--ice-float);
+  animation: popover-in var(--motion-quick) var(--motion-ease) backwards, motion-blur-in var(--motion-quick) linear;
 }
-@keyframes widget-menu-in {
-  from { opacity: 0; transform: scale(.96); }
-  to { opacity: 1; transform: none; }
+@keyframes grow-in {
+  from { transform: scale(0.96); }
+}
+@keyframes grow-out {
+  to { transform: scale(0.96); }
 }
 .overlay {
   position: fixed;
@@ -1164,9 +1195,13 @@ h1 {
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  animation: grow-in var(--motion-panel) var(--motion-ease) backwards;
 }
 .popover[data-closing] {
   animation: popover-out var(--motion-quick) var(--motion-ease) both, motion-blur-out var(--motion-quick) linear;
+}
+.popover[data-compact][data-closing]:has(> [data-solid]) {
+  animation: grow-out var(--motion-quick) var(--motion-ease) both;
 }
 @keyframes popover-in {
   from { opacity: 0; transform: scale(0.96); }
@@ -1707,7 +1742,7 @@ textarea {
     pointer-events: auto;
   }
   /* Touch: the icons of the dock are always there. */
-  .widget-dock[data-ice] { clip-path: none; }
+  .widget-dock[data-ice] { --dock-grown: 1; pointer-events: auto; }
   .widget-dock > .ice-cell { height: 44px; padding: 0 14px 0 26px; }
   .widget-dock::after,
   .widget-dock .ice-text { display: none; }

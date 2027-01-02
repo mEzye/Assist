@@ -1,7 +1,7 @@
 // What the settings popover holds: Obsidian pairing, notifications, widgets and the account.
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Bell, CircleUser, FileText, Image, Images, LayoutGrid, LogOut, Plus, Shapes, Sparkles, Wind } from 'lucide-react';
-import { backdrop, backdrops, glint, hasOwnBackdrop, takeOwnBackdrop } from './background';
+import { backdrop, backdrops, glint, hasOwnBackdrop, prepareBackdrops, setGlint, takeOwnBackdrop } from './background';
 import { useT } from './i18n';
 import { Button, Switch } from './ice/Button';
 import { ice, squareButtons } from './ice/ice';
@@ -42,6 +42,7 @@ export function SettingsContent({
   const square = squareButtons.use();
   const behind = backdrop.use();
   const glinting = glint.use();
+  useEffect(prepareBackdrops, []);
   const file = useRef<HTMLInputElement>(null);
   const names = { none: 'settings.backgroundNone', assist: 'settings.backgroundAssist', hills: 'settings.backgroundHills', own: 'settings.backgroundOwn' } as const;
   return (
@@ -179,7 +180,7 @@ export function SettingsContent({
           <strong>{t('settings.glint')}</strong>
           <p>{t('settings.glintFor')}</p>
         </div>
-        <Switch checked={glinting} label={t('settings.glint')} onChange={() => glint.set(!glinting)} />
+        <Switch checked={glinting} label={t('settings.glint')} onChange={() => setGlint(!glinting)} />
       </div>
       <div className="integration">
         <span className="tile-icon blue">

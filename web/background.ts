@@ -1,5 +1,6 @@
 // The picture behind the widgets. It is drawn once for each theme, with a soft copy that shines through the widgets
 // and a bright one for their edges: the page itself never blurs anything for it.
+import { whenIdle } from './idle';
 import { rootChoice, rootSetting } from './rootSetting';
 
 export type Backdrop = 'assist' | 'none' | 'hills' | 'own';
@@ -8,6 +9,7 @@ export const backdrops: Backdrop[] = ['none', 'assist', 'hills', 'own'];
 export const backdrop = rootChoice<Backdrop>('backdrop', 'assist', backdrops);
 /** The edges of the widgets catch the light of the picture. */
 export const glint = rootSetting('glint', 'on');
+export const setGlint = (on: boolean) => void fade(() => glint.set(on));
 
 const root = document.documentElement;
 /** Everything but a photo is soft, and small pixels are enough for it. */
@@ -83,55 +85,103 @@ const blurred = (from: HTMLCanvasElement, by: number, colours: string, over = ''
   g.fillRect(0, 0, w, h);
 });
 
-let looks: Look[] = [];
 let photo: { url: string; image: HTMLImageElement } | undefined;
-/** The photo before this one, let go once it is off the screen. */
+/** The address of the last photo, freed once the next one is on the page. */
 let old: string | undefined;
 let turn = 0;
 
-/** Puts the pictures of the theme on the page. They are drawn already, so a change of the theme has them at once. */
-function show() {
-  const look = looks[root.dataset.theme === 'dark' ? 1 : 0];
-  if (look) for (const [name, value] of Object.entries(look)) root.style.setProperty(name, value);
+/** Every picture is made once for a size of the window: the next choice of it is there at once. */
+const made = new Map<string, Promise<Look>>();
+function lookOf(kind: Backdrop, dark: boolean) {
+  const key = [kind, dark, innerWidth, innerHeight, kind === 'own' && photo?.url].join();
+  let look = made.get(key);
+  if (!look) made.set(key, look = make(kind, dark));
+  return look;
+}
+async function make(kind: Backdrop, dark: boolean): Promise<Look> {
+  const images = await signs, w = innerWidth * small, h = innerHeight * small, own = kind === 'own' && photo;
+  const paint = own ? cover(own.image) : kind === 'hills' ? hills : sign(images);
+  const from = sheet(w, h, (g) => paint(g, w, h, dark));
+  // A sharp picture of the hills, a photo as it is, everything else small.
+  const sharp = own ? `url("${own.url}")` : kind === 'none' ? 'none'
+    : kind === 'hills' ? css(sheet(innerWidth, innerHeight, (g) => hills(g, innerWidth, innerHeight, dark))) : css(from);
+  const blue = kind === 'assist' || kind === 'none';
+  const look: Look = {
+    '--backdrop': sharp,
+    // A photo may be as dark as night by day: a veil of the page keeps the text readable.
+    '--backdrop-soft': kind === 'none' ? 'none'
+      : css(blurred(from, 30, dark ? 'saturate(1.05)' : 'saturate(1.3)', own ? dark ? 'rgb(4 6 11 / 45%)' : 'rgb(238 240 244 / 55%)' : '')),
+    '--backdrop-glint': css(dark ? blurred(from, 16, 'saturate(1.1) brightness(1.9)')
+      : blurred(from, 12, 'saturate(1.6) brightness(1.12)', blue ? 'rgb(150 180 255 / 42%)' : 'rgb(255 255 255 / 20%)')),
+  };
+  // Decoded before they are used, so that nothing blinks.
+  await Promise.all(Object.values(look).filter((value) => value.startsWith('url'))
+    .map((value) => picture(value.slice(5, -2)).catch(() => {})));
+  return look;
+}
+const isDark = () => root.dataset.theme === 'dark';
+
+/** While the settings are open: the pictures to choose from, one at a time when the browser is free. */
+export function prepareBackdrops() {
+  const waiting: Backdrop[] = ['hills', 'none', 'assist'];
+  let cancel = () => {};
+  (function next() {
+    const kind = waiting.shift();
+    if (kind) cancel = whenIdle(() => void lookOf(kind, isDark()).then(next));
+  })();
+  return () => { waiting.length = 0; cancel(); };
 }
 
-async function draw() {
-  const mine = ++turn, images = await signs;
-  let kind = backdrop.get();
+let fading: Promise<unknown> | undefined;
+/** The page before the change melts into the page after it, see `theme.css`. */
+function fade(change: () => void) {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    root.matches('[data-theme-transition], [data-note-transition], [data-board-transition]')) return change();
+  root.dataset.themeTransition = 'fade';
+  const transition = document.startViewTransition(change);
+  const finish = () => { delete root.dataset.themeTransition; };
+  transition.ready.catch(() => {});
+  fading = transition.finished.then(finish, finish);
+}
+
+/** What is on the page, by day and at night. */
+let drawn: Look[] = [];
+function show() {
+  for (const [name, value] of Object.entries(drawn[isDark() ? 1 : 0] ?? {})) root.style.setProperty(name, value);
+}
+
+/** `softly` for a choice of the user, which must not jump. */
+async function draw(softly = false) {
+  const mine = ++turn;
+  const kind = backdrop.get();
   if (kind === 'own' && !photo) {
     const blob = await saved().catch(() => undefined);
     if (blob) await hold(blob).catch(() => {});
     // The choice is kept, the photo is not: back to the default.
     if (!photo) return backdrop.set('assist');
   }
+  const dark = isDark(), looks: Look[] = [];
+  looks[dark ? 1 : 0] = await lookOf(kind, dark);
+  // Quick clicks: the page fades once more, straight to the last choice.
+  if (softly) await fading;
+  // The other theme is made meanwhile, or it would hold this one back.
+  else looks[dark ? 0 : 1] = await lookOf(kind, !dark);
   if (mine !== turn) return;
-  const w = innerWidth * small, h = innerHeight * small, own = kind === 'own' && photo;
-  // A sharp picture of the hills, a photo as it is, everything else small.
-  const made = [false, true].map((dark): Look => {
-    const paint = own ? cover(own.image) : kind === 'hills' ? hills : sign(images);
-    const from = sheet(w, h, (g) => paint(g, w, h, dark));
-    const sharp = own ? `url("${own.url}")` : kind === 'none' ? 'none'
-      : kind === 'hills' ? css(sheet(innerWidth, innerHeight, (g) => hills(g, innerWidth, innerHeight, dark))) : css(from);
-    const blue = kind === 'assist' || kind === 'none';
-    return {
-      '--backdrop': sharp,
-      // A photo may be as dark as night by day: a veil of the page keeps the text readable.
-      '--backdrop-soft': kind === 'none' ? 'none'
-        : css(blurred(from, 30, dark ? 'saturate(1.05)' : 'saturate(1.3)', own ? dark ? 'rgb(4 6 11 / 45%)' : 'rgb(238 240 244 / 55%)' : '')),
-      '--backdrop-glint': css(dark ? blurred(from, 16, 'saturate(1.1) brightness(1.9)')
-        : blurred(from, 12, 'saturate(1.6) brightness(1.12)', blue ? 'rgb(150 180 255 / 42%)' : 'rgb(255 255 255 / 20%)')),
-    };
-  });
-  // Decoded before they are used, so that nothing blinks.
-  await Promise.all(made.flatMap((look) => Object.values(look)).filter((value) => value.startsWith('url'))
-    .map((value) => picture(value.slice(5, -2)).catch(() => {})));
-  if (mine !== turn) return;
-  looks = made;
-  show();
+  const put = () => {
+    drawn = looks;
+    show();
+    // Style sheets read the kind here and not in the setting: it changes together with the pictures.
+    // The number is for what copies them, like the boards above the switcher.
+    root.dataset.backdropDrawn = `${kind} ${mine}`;
+  };
+  if (softly) fade(put);
+  else put();
   if (old) URL.revokeObjectURL(old);
   old = undefined;
-  // For what copies the pictures, like the boards above the switcher.
-  root.dataset.backdropDrawn = String(mine);
+  await fading;
+  looks[dark ? 0 : 1] = await lookOf(kind, !dark);
+  // The theme may have changed before its look was ready.
+  if (mine === turn) show();
 }
 
 /** The photo stays in this browser. It is too large for the plain storage. */
@@ -167,7 +217,7 @@ export async function takeOwnBackdrop(file: File) {
   await hold(blob);
   // Without the storage it holds until the page is closed.
   await store('readwrite', (files) => files.put(blob, 'backdrop')).catch(() => {});
-  if (backdrop.get() === 'own') void draw();
+  if (backdrop.get() === 'own') void draw(true);
   else backdrop.set('own');
 }
 
@@ -176,11 +226,14 @@ export const hasOwnBackdrop = async () => Boolean(photo || await saved().catch((
 
 export function startBackdrop() {
   void draw();
-  backdrop.listen(() => void draw());
+  backdrop.listen(() => void draw(true));
   new MutationObserver(show).observe(root, { attributeFilter: ['data-theme'] });
   let timer = 0;
   addEventListener('resize', () => {
     clearTimeout(timer);
-    timer = window.setTimeout(() => void draw(), 200);
+    timer = window.setTimeout(() => {
+      made.clear();
+      void draw();
+    }, 200);
   });
 }

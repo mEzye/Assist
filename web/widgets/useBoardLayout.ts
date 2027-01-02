@@ -62,8 +62,14 @@ export function useBoardLayout({ board, dialogOpen, setWorkspace, clearPreview, 
       document.startViewTransition &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
+      // Only meanwhile the tabs of collapsed widgets are a layer of their own, see `style.css`.
+      const turn = document.documentElement.dataset.layoutTransition = String(performance.now());
       const transition = document.startViewTransition(update);
       void transition.ready.catch(() => {});
+      const finish = () => {
+        if (document.documentElement.dataset.layoutTransition === turn) delete document.documentElement.dataset.layoutTransition;
+      };
+      void transition.finished.then(finish, finish);
       trailViewTransition(transition);
       applied = transition.updateCallbackDone;
     } else {
