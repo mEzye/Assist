@@ -311,7 +311,16 @@ function make(host: HTMLElement) {
     const cell = list[edges(list).findIndex(([a, b]) => point >= a && point < b)] as HTMLElement | undefined;
     if (cell) go('still' in cell.dataset || (cell as HTMLButtonElement).disabled ? undefined : cell);
   }, { signal });
-  host.addEventListener('pointerleave', () => go(undefined), { signal });
+  host.addEventListener('pointerleave', () => {
+    if (!root.matches(changing)) return go(undefined);
+    // The browser takes the pointer from the page while the theme or the board changes. It may never have moved.
+    const settled = new MutationObserver(() => {
+      if (root.matches(changing)) return;
+      settled.disconnect();
+      if (!host.contains(document.elementFromPoint(...pointer))) go(undefined);
+    });
+    settled.observe(root, { attributes: true });
+  }, { signal });
   host.addEventListener('focusin', (event) => {
     const target = event.target as HTMLElement;
     if (target.matches(':focus-visible')) go(one || knob ? cells()[0] : target.closest<HTMLElement>('.ice-cell') ?? undefined);
@@ -347,6 +356,11 @@ function make(host: HTMLElement) {
     canvas.remove();
   };
 }
+
+/** A view transition runs. */
+const changing = '[data-theme-transition], [data-note-transition], [data-board-transition]';
+let pointer: [number, number] = [-1, -1];
+addEventListener('pointermove', (event) => { pointer = [event.clientX, event.clientY]; }, { capture: true, passive: true });
 
 /** Every group on the page, to be drawn again when the theme, the shape or the screen changes. */
 const live = new Set<() => void>();
