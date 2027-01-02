@@ -5,7 +5,7 @@ Assist: boards with tiled widgets (day timeline, notes, pictures and custom ones
 ## Startup
 
 - Blank screen while the session is unknown. `web/main.tsx`, `App`, `let screen`
-- Center, full screen: dot-mark loader while the workspace loads after sign-in. `web/Loader.tsx`, `Loader`; `web/loader.css`, `.loader`
+- Center, full screen: dot-mark loader while the workspace loads after sign-in. `web/Loader.tsx`, `Loader`; its dots are drawn in their own thread by `web/loader.worker.ts`, times `web/loaderTimes.ts`; `web/loader.css`, `.loader`
 - Theme is applied before first paint from `localStorage` `assist-theme`. `index.html`; tokens `web/theme.css`
 
 ## Sign-in screen `/`
