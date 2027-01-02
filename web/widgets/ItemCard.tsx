@@ -119,6 +119,7 @@ export function ItemCard({ cardKey, item, upload, fields, check, place, query, w
   const done = check && item ? item.data[check.key] === true : false;
   const saying = caption || name;
 
+  const top = Math.round(place.y);
   const art = source ? (
     <img src={source} alt="" loading="lazy" decoding="async" draggable={false}
       style={image && local.current ? { backgroundImage: `url("${local.current}")` } : undefined}
@@ -137,7 +138,8 @@ export function ItemCard({ cardKey, item, upload, fields, check, place, query, w
     <li className={'item-card' + (place.spine ? ' spine' : '') + (place.open ? ' open' : '') + (done ? ' done' : '') + (landing ? ' landing' : '')}
       onAnimationEnd={landing ? landed : undefined}
       data-key={cardKey} data-dragging={dragging || undefined} data-failed={upload?.error ? true : undefined}
-      style={{ transform: `translate(${place.x}px, ${place.y}px)`, width: place.w, height: place.h,
+      style={{ transform: `translate(${Math.round(place.x)}px, ${top}px)`, width: Math.round(place.w),
+        height: Math.round(place.y + place.h) - top,
         ...tint, '--spine-font': place.font && place.font + 'px' } as CSSProperties}
       onPointerEnter={place.spine ? peek : undefined} onFocus={place.spine ? peek : undefined}
       onPointerDown={item && !compact ? (event) => actions.dragStart(cardKey, event) : undefined}>
@@ -169,9 +171,9 @@ export function ItemCard({ cardKey, item, upload, fields, check, place, query, w
           <div className="item-error" role="alert">
             <p>{upload.error}</p>
             {!upload.hopeless && (
-              <button type="button" onClick={() => actions.retry(cardKey)}><RotateCw size={13} />{t('items.retry')}</button>
+              <button type="button" onClick={() => actions.retry(cardKey)}><RotateCw size={14} />{t('items.retry')}</button>
             )}
-            <button type="button" onClick={() => actions.dismiss(cardKey)}><X size={13} />{t('items.dismiss')}</button>
+            <button type="button" onClick={() => actions.dismiss(cardKey)}><X size={14} />{t('items.dismiss')}</button>
           </div>
         )}
         {upload && !upload.error && <span className="item-busy" role="status" aria-label={t('items.uploading', { name: upload.name })} />}

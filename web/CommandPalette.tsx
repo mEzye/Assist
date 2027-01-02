@@ -156,7 +156,7 @@ export function CommandPalette({
     if (!board) return null;
     return (
       <span className="palette-board" style={{ '--board-color': board.color } as CSSProperties}>
-        {id === HOME_BOARD ? <House size={11} /> : <i />}
+        {id === HOME_BOARD ? <House size={12} /> : <i />}
         <span>{board.title}</span>
       </span>
     );
@@ -197,7 +197,7 @@ export function CommandPalette({
   } else if (text) {
     const create: Row[] = [
       {
-        key: 'create-task', group: 'create', icon: <Plus size={17} />,
+        key: 'create-task', group: 'create', icon: <Plus size={18} />,
         title: quick.title ? t('palette.createTask', { title: quick.title }) : t('palette.needTitle'),
         disabled: !quick.title, run: createTask,
       },
@@ -217,11 +217,11 @@ export function CommandPalette({
       key, group: 'actions', icon, title, side: hint && <span className="palette-keys"><kbd>{hint}</kbd></span>, run,
     });
     rows = [
-      action('new-task', <Plus size={17} />, t('palette.newTask'), 'N', then(onNewTask)),
+      action('new-task', <Plus size={18} />, t('palette.newTask'), 'N', then(onNewTask)),
       action('new-note', <SquarePen size={16} />, t('palette.newNote'), 'M', then(onNewNote)),
       action('today', <LocateFixed size={16} />, t('palette.today'), 'T', then(onToday)),
       ...(onEditBoard ? [action('edit-board', <Palette size={16} />, t('board.edit'), '', then(onEditBoard))] : []),
-      action('help', <Keyboard size={17} />, t('palette.shortcuts'), '?', () => setHelp(true)),
+      action('help', <Keyboard size={18} />, t('palette.shortcuts'), '?', () => setHelp(true)),
     ];
   }
   const selected = Math.min(active, rows.length - 1);
@@ -279,12 +279,12 @@ export function CommandPalette({
   const chips = !idea && text && (writing || rows[selected]?.key === 'create-task') && (
     <div className="palette-chips" id="palette-understood">
       <span className="palette-chip" data-empty={!quick.date || undefined}>
-        <CalendarDays size={13} /> {quick.date ? dateLabel(quick.date) : t('palette.noDate')}
+        <CalendarDays size={14} /> {quick.date ? dateLabel(quick.date) : t('palette.noDate')}
       </span>
       {quick.start !== null && (
-        <span className="palette-chip"><Clock3 size={13} /> {timeText(quick.start, quick.end)}</span>
+        <span className="palette-chip"><Clock3 size={14} /> {timeText(quick.start, quick.end)}</span>
       )}
-      {tied && <span className="palette-chip"><Link2 size={13} /> {tied.word} {tied.name}</span>}
+      {tied && <span className="palette-chip"><Link2 size={14} /> {tied.word} {tied.name}</span>}
       <span className="palette-chip">{boardChip(targetId)}</span>
     </div>
   );
@@ -331,7 +331,7 @@ export function CommandPalette({
       <section className="palette" role="dialog" aria-modal="true" aria-label={t('palette.label')} tabIndex={-1}
         onKeyDown={keyDown}>
         <div className="palette-head">
-          <Search size={19} aria-hidden="true" />
+          <Search size={18} aria-hidden="true" />
           <input
             ref={input}
             className="palette-input"

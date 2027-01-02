@@ -48,8 +48,9 @@ export function Popover({
       const node = panel.current;
       if (!node) return;
       let rect = anchor.getBoundingClientRect();
-      // Something large, like a widget: the panel opens where it was clicked.
-      if (compact && rect.height > 120 && from) rect = new DOMRect(from.x, from.y);
+      // Something large, like a widget, or a button that has gone with its panel: this one opens where it was clicked.
+      if (compact && (rect.height > 120 && from || !rect.width))
+        rect = new DOMRect(from?.x ?? innerWidth / 2, from?.y ?? innerHeight / 4);
       const width = node.offsetWidth;
       const middle = rect.left + rect.width / 2;
       const preferred = compact ? middle - width / 2 : rect.left + rect.width / 2 > innerWidth / 2 ? rect.right - width : rect.left;

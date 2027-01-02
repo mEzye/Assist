@@ -590,7 +590,7 @@ export function Timeline({
               aria-keyshortcuts="ArrowLeft"
               onClick={() => setDate(moveDay(date, -1))}
             >
-              <ChevronLeft size={17} />
+              <ChevronLeft size={18} />
             </button>
             <button
               type="button"
@@ -600,7 +600,7 @@ export function Timeline({
               aria-keyshortcuts="ArrowRight"
               onClick={() => setDate(moveDay(date, 1))}
             >
-              <ChevronRight size={17} />
+              <ChevronRight size={18} />
             </button>
             <button
               type="button"
@@ -616,7 +616,7 @@ export function Timeline({
                 center(minutes);
               }}
             >
-              <LocateFixed size={15} /> <span>{t('timeline.now')}</span>
+              <LocateFixed size={16} /> <span>{t('timeline.now')}</span>
             </button>
             <button
               type="button"
@@ -875,7 +875,7 @@ export function Timeline({
                     <span className="overdue-day">{dateLabel(task.date!)}</span>
                     {tieOf(task)}
                   </>,
-                  <Button small className="to-today" onClick={() => onMove(task, today, null, null)}>
+                  <Button small data-hover="" className="to-today" onClick={() => onMove(task, today, null, null)}>
                     {t('timeline.toToday')}
                   </Button>,
                 ))}

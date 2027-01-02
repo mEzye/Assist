@@ -80,7 +80,7 @@ function spines(places: Shelves['places'], list: ShelfEntry[], x0: number, y0: n
   let plan: { per: number; h: number; o: number; s: number; R: number } | undefined;
   for (let R = 1; R <= n && !plan; R++) {
     const h = Math.min(H / R - tail, max, W * 0.55 / ratio);
-    if (h < 92) break;
+    if (h < 74) break;
     const o = h * ratio, per = Math.ceil(n / R), s = per > 1 ? (W - o - thin * (per - 1)) / (per - 1) : 40;
     if (s >= 24) plan = { R, per, h, o, s: Math.min(s, 46) };
   }

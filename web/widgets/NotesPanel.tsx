@@ -56,7 +56,7 @@ export function NotesPanel({
       heading={note && (
         <div className="notes-back" data-ice="group" data-hover="" data-from="left" ref={ice}>
           <button type="button" className="ice-cell" data-text="" onClick={onBack} aria-label={t('notes.backToList')}>
-            <ChevronLeft size={17} /> {t('widget.notes')}
+            <ChevronLeft size={18} /> {t('widget.notes')}
           </button>
         </div>
       )}
@@ -73,7 +73,7 @@ export function NotesPanel({
               aria-keyshortcuts="M"
               disabled={busy}
             >
-              <Plus size={19} />
+              <Plus size={18} />
             </button>
           </div>
         ) : null}
@@ -109,7 +109,7 @@ export function NotesPanel({
                       </span>
                     )}
                   </span>
-                  <ChevronRight size={15} className="note-row-arrow" />
+                  <ChevronRight size={16} className="note-row-arrow" />
                 </button>
               );
             })}
@@ -125,7 +125,7 @@ export function NotesPanel({
         )}
         {!compact && !note && boardId !== HOME_BOARD && (
           <button className="notes-footer" onClick={onAllNotes}>
-            <Layers3 size={15} />
+            <Layers3 size={16} />
             {allNotes ? t('notes.thisBoard') : t('notes.all')}
           </button>
         )}

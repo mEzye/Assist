@@ -42,7 +42,7 @@ export function SettingsContent({
     <>
       <div className="integration">
         <span className="tile-icon lavender">
-          <FileText size={17} />
+          <FileText size={18} />
         </span>
         <div>
           <strong>Obsidian</strong>
@@ -71,7 +71,7 @@ export function SettingsContent({
       {canUsePush && (
         <div className="integration">
           <span className="tile-icon mint">
-            <Bell size={17} />
+            <Bell size={18} />
           </span>
           <div>
             <strong>{t('settings.notifications')}</strong>
@@ -82,19 +82,19 @@ export function SettingsContent({
       )}
       <div className="integration">
         <span className="tile-icon lavender">
-          <Images size={17} />
+          <Images size={18} />
         </span>
         <div>
           <strong>{t('widget.add')}</strong>
           <p>{t('widgets.openHint')}</p>
         </div>
         <Button disabled={!board} onClick={(event) => onAddWidget(event.currentTarget)}>
-          <Plus size={15} /> {t('widgets.open')}
+          <Plus size={16} /> {t('widgets.open')}
         </Button>
       </div>
       {pair && <div className="integration">
         <span className="tile-icon lavender">
-          <LayoutGrid size={17} />
+          <LayoutGrid size={18} />
         </span>
         <div>
           <strong>{t('settings.layout')}</strong>
@@ -113,7 +113,7 @@ export function SettingsContent({
       </div>}
       <div className="integration">
         <span className="tile-icon mint">
-          <Wind size={17} />
+          <Wind size={18} />
         </span>
         <div>
           <strong>{t('settings.motionBlur')}</strong>
@@ -123,7 +123,7 @@ export function SettingsContent({
       </div>
       <div className="integration">
         <span className="tile-icon blue">
-          <Shapes size={17} />
+          <Shapes size={18} />
         </span>
         <div>
           <strong>{t('settings.buttons')}</strong>
@@ -140,7 +140,7 @@ export function SettingsContent({
       </div>
       <div className="integration">
         <span className="tile-icon blue">
-          <CircleUser size={17} />
+          <CircleUser size={18} />
         </span>
         <div>
           <strong>{user.name}</strong>
@@ -156,7 +156,7 @@ export function SettingsContent({
             }
           }}
         >
-          <LogOut size={15} /> {t('settings.signOut')}
+          <LogOut size={16} /> {t('settings.signOut')}
         </Button>
       </div>
     </>

@@ -106,7 +106,7 @@ export default function WeatherWidget({ widget, tile, compact, onCollapse }: Wid
         <div data-ice="group" data-hover="" ref={ice}>
           <button type="button" className="ice-cell" aria-label={t('weather.change')} title={t('weather.change')}
             onClick={() => { setWrong(undefined); setChanging(true); }}>
-            <MapPin size={17} />
+            <MapPin size={18} />
           </button>
         </div>
       )}>

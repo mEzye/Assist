@@ -477,7 +477,7 @@ export function TaskEditor({
       list: () => menu(boards.map((item) => row(item.id, item.title, item.id === board, () => { setBoard(item.id); done_(); }, dot(item.id)))),
     },
     !placed && {
-      key: 'day', label: t('task.date'), value: day ? dateLabel(day) : t('timeline.noDate'), icon: <Calendar size={15} />,
+      key: 'day', label: t('task.date'), value: day ? dateLabel(day) : t('timeline.noDate'), icon: <Calendar size={16} />,
       set: day !== date,
       list: () => <>
         {menu([dateKey(), moveDay(dateKey(), 1), ...(date === dateKey() ? [] : [date]), ''].map((item) =>
@@ -487,7 +487,7 @@ export function TaskEditor({
       </>,
     },
     !placed && {
-      key: 'time', label: t('task.time'), value: timeText, icon: <Clock size={15} />,
+      key: 'time', label: t('task.time'), value: timeText, icon: <Clock size={16} />,
       list: () => <>
         {menu([['day', allDay], ['range', t('task.range')], ['point', t('task.point')]].map(([item, label]) =>
           row(item, label, item === kind, () => {
@@ -501,7 +501,7 @@ export function TaskEditor({
       </>,
     },
     !task?.noteId && link === 'none' && {
-      key: 'repeat', label: t('repeat.label'), value: t(`repeat.${preset}`), icon: <RepeatIcon size={15} />,
+      key: 'repeat', label: t('repeat.label'), value: t(`repeat.${preset}`), icon: <RepeatIcon size={16} />,
       set: preset !== 'none',
       list: () => <>
         {menu((Object.keys(presets) as Preset[]).map((item) => row(item, t(`repeat.${item}`), item === preset, () => {
@@ -545,12 +545,12 @@ export function TaskEditor({
       </>,
     },
     timeKind !== 'day' && remindersAvailable && {
-      key: 'remind', label: t('task.reminder'), value: reminderText(reminder), icon: <Bell size={15} />, set: reminder !== 'off',
+      key: 'remind', label: t('task.reminder'), value: reminderText(reminder), icon: <Bell size={16} />, set: reminder !== 'off',
       list: () => menu((['off', ...reminderLeads] as const).map((lead) =>
         row(lead, reminderText(lead), lead === reminder, () => { setPicked(lead); done_(); }))),
     },
     linkable && {
-      key: 'tie', label: t('ties.field'), icon: <Link2 size={15} />, set: link !== 'none',
+      key: 'tie', label: t('ties.field'), icon: <Link2 size={16} />, set: link !== 'none',
       value: tiedTo && link !== 'none' ? t(link === 'before' ? 'ties.wordBefore' : 'ties.wordAfter') + ' ' + withoutMarks(tiedTo.title) : t('ties.none'),
       list: () => <>
         {menu((['none', 'before', 'after'] as const).map((item) => row(item,
@@ -605,7 +605,7 @@ export function TaskEditor({
       </p>}
       {asking ? (
         <div key="ask" {...group}>
-          {tool('back', t('repeat.back'), <ArrowLeft size={15} />, undefined, { onClick: () => setAsking(null) })}
+          {tool('back', t('repeat.back'), <ArrowLeft size={16} />, undefined, { onClick: () => setAsking(null) })}
           {occurrence ? <>
             <button type="button" className="ice-cell" data-text disabled={asking.allOnly}
               data-main={!asking.allOnly || undefined} data-danger={asking.action === 'delete' || undefined}
@@ -623,12 +623,12 @@ export function TaskEditor({
             'data-set': item.set || undefined,
             onClick: () => fold?.key === item.key && !fold.out ? done_() : setFold({ key: item.key }),
           }))}
-          {task && tool('note', t('eventNote.button'), <Paperclip size={15} />, undefined, { onClick: openNote })}
-          {task && (!rule || occurrence) && tool('done', t('task.done'), <CircleCheck size={15} />, undefined,
+          {task && tool('note', t('eventNote.button'), <Paperclip size={16} />, undefined, { onClick: openNote })}
+          {task && (!rule || occurrence) && tool('done', t('task.done'), <CircleCheck size={16} />, undefined,
             { 'aria-pressed': done, onClick: () => setDone(!done) })}
-          {tool('save', task ? t('common.save') : t('task.add'), <Check size={15} />, undefined,
+          {tool('save', task ? t('common.save') : t('task.add'), <Check size={16} />, undefined,
             { 'data-main': true, onClick: () => submit() })}
-          {task && tool('delete', t('common.delete'), <Trash2 size={15} />, undefined, {
+          {task && tool('delete', t('common.delete'), <Trash2 size={16} />, undefined, {
             'data-danger': true,
             onClick: () => {
               setFold(undefined);

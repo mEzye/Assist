@@ -216,7 +216,8 @@ export function layoutTiles(tree: Tile, collapsed: WidgetId[], size: Size, min: 
       ? limits(span, minimumWidth(tile.first, min), minimumWidth(tile.second, min))
       : limits(span, minimumHeight(tile.first, rect.width), minimumHeight(tile.second, rect.width));
     const ratio = clampTileRatio(compact ? tile.split.compactRatio ?? 0.5 : tile.split.ratio, range.min, range.max);
-    const cut = span * ratio;
+    // Whole pixels, or everything inside is blurred.
+    const cut = Math.round(span * ratio);
     const rest = span - cut;
     const boundary = (across ? rect.left : rect.top) + cut;
     dividers.push({ path: tile.path, axis, compact, ratio, min: range.min, max: range.max, span, rect: across

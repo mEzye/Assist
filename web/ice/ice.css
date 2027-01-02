@@ -3,9 +3,10 @@
   position: relative;
   display: inline-flex;
   flex: none;
-  gap: 4px;
+  /* As wide as the ice parts, or an icon would not stand in the middle of its piece. */
+  gap: 5px;
   max-width: 100%;
-  padding: 2px;
+  padding: 2px 0;
   text-align: left;
   /* The canvas is bigger than the group; it must not add a scrollbar. */
   overflow: clip;
@@ -51,19 +52,19 @@ select.ice-cell { width: auto; min-height: 0; border: 0; background: none; box-s
 .ice-cell[data-main], [data-main] > .ice-cell { color: var(--cta-ink); }
 .ice-cell[hidden] { display: none; }
 .ice-cell:focus-visible, [data-ice]:focus-visible { outline: none; }
-[data-size='s'] > .ice-cell { height: 28px; min-width: 30px; padding: 0 6px; font-size: 12.5px; }
+[data-size='s'] { gap: 3px; }
+[data-size='s'] > .ice-cell { height: 28px; min-width: 32px; padding: 0 6px; font-size: 12.5px; }
 [data-size='s'] > .ice-cell[data-text], [data-size='s'][data-ice='one'] > .ice-cell { padding: 0 11px; }
-[data-ice='group'] > .ice-cell:only-of-type:not([data-text]) { min-width: 34px; padding: 0; }
-[data-ice='group'][data-size='s'] > .ice-cell:only-of-type:not([data-text]) { min-width: 28px; }
 [data-column] > .ice-cell { width: 34px; min-width: 0; padding: 0; }
-[data-ice='menu'], [data-column][data-ice] { flex-direction: column; }
+[data-ice='menu'], [data-column][data-ice] { flex-direction: column; padding: 0 2px; }
+[data-ice='menu'] { gap: 3px; }
 [data-ice='menu'] > .ice-cell { justify-content: flex-start; gap: 10px; width: 100%; height: 31px; padding: 0 11px; }
 [data-ice='menu'] > .ice-cell > :last-child:not(:first-child, .ice-text) { margin-left: auto; }
-[data-ice='switch'] { gap: 0; }
+[data-ice='switch'] { gap: 0; padding: 2px; }
 [data-ice='switch'] > .ice-cell { width: 21px; min-width: 0; height: 22px; padding: 0; }
 /* The button under the pointer widens to one common width, so that it never slips away from the pointer. */
 [data-names] > .ice-cell { justify-content: flex-start; gap: 0; padding: 0 10px; }
-[data-names][data-size='s'] > .ice-cell { padding: 0 7.5px; }
+[data-names][data-size='s'] > .ice-cell { padding: 0 8px; }
 .ice-name { width: 0; overflow: hidden; text-align: left; opacity: 0; transition: width 240ms var(--motion-ease), opacity 120ms; }
 .ice-name > span { display: inline-block; padding-left: 8px; color: var(--muted); font-weight: 540; }
 .ice-name b { color: var(--ink); font-weight: 650; }
@@ -93,6 +94,7 @@ select.ice-cell { width: auto; min-height: 0; border: 0; background: none; box-s
   display: grid;
   place-items: center;
   border-radius: 50%;
+  corner-shape: round;
   color: #fff;
   background: rgb(6 9 16 / 62%);
   -webkit-backdrop-filter: blur(10px);

@@ -31,7 +31,7 @@ export function LinkValue({ field, value }: { field: Field; value: FieldValue | 
     <a className="item-link" href={value} target="_blank" rel="noopener noreferrer" title={value}
       aria-label={t('items.openLink', { name: `${field.label}, ${linkName(value)}` })}>
       <span>{linkName(value)}</span>
-      <ArrowUpRight size={13} aria-hidden />
+      <ArrowUpRight size={14} aria-hidden />
     </a>
   );
 }

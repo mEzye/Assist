@@ -1,5 +1,6 @@
 // The tabs of collapsed widgets at the left edge, with a preview on hover.
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
+import { ice } from '../ice/ice';
 import { useT } from '../i18n';
 import type { WidgetId } from '../tiles';
 import type { describeWidget } from './registry';
@@ -18,8 +19,12 @@ export function WidgetDock({ collapsed, describe, preview, setPreview, renderPre
   const t = useT();
   return (
     <div className="widget-dock-zone" onPointerLeave={() => setPreview(undefined)}>
+      <div className="dock-grip" />
       <div
         className="widget-dock"
+        data-ice="menu"
+        data-solid=""
+        ref={ice}
         role="group"
         inert={inert}
         aria-label={t('widget.dockLabel')}
@@ -30,7 +35,7 @@ export function WidgetDock({ collapsed, describe, preview, setPreview, renderPre
           return (
             <button
               key={id}
-              className="dock-item"
+              className="ice-cell dock-item"
               data-widget={id}
               aria-label={expandLabel}
               onPointerEnter={(event) => {
@@ -42,7 +47,7 @@ export function WidgetDock({ collapsed, describe, preview, setPreview, renderPre
               onBlur={() => setPreview(undefined)}
               onClick={() => onExpand(id)}
             >
-              <Icon size={17} />
+              <Icon size={16} />
               <span>{title}</span>
             </button>
           );

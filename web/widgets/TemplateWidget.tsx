@@ -260,14 +260,14 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
       <button type="button" className="ice-cell" title={t(searching ? 'items.searchClose' : 'items.search')}
         aria-label={t(searching ? 'items.searchClose' : 'items.search')}
         onClick={() => setSearch(searching ? undefined : '')}>
-        {searching ? <X size={15} /> : <Search size={15} />}
+        {searching ? <X size={16} /> : <Search size={16} />}
       </button>
       <button type="button" className="ice-cell" title={t('items.more')} aria-label={t('items.more')} onClick={openMenu}>
-        <Ellipsis size={15} />
+        <Ellipsis size={16} />
       </button>
       {!thoughts && template && (
         <button type="button" className="ice-cell" title={t('items.add')} aria-label={t('items.add')} onClick={addNew}>
-          <Plus size={15} />
+          <Plus size={16} />
         </button>
       )}
     </div>

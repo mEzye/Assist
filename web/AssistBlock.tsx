@@ -40,12 +40,12 @@ export function AssistBlock({ block, boardId, tasks, onTask, renderTimeline }: {
     clockText(task.start) + (task.end !== null && task.end > task.start ? '–' + clockText(task.end) : '');
   return (
     <button type="button" className="note-task-card" data-done={task.done || undefined} title={t('noteTasks.openTask')} onClick={() => onTask(stored)}>
-      <span className="note-task-mark">{task.done ? <Check size={15} /> : <Clock3 size={15} />}</span>
+      <span className="note-task-mark">{task.done ? <Check size={16} /> : <Clock3 size={16} />}</span>
       <span className="note-task-text">
         <strong>{withoutMarks(task.title)}</strong>
         <small>{task.date ? dateLabel(task.date) + (time && ' · ' + time) : t('noteTasks.noDate')}</small>
       </span>
-      <ArrowUpRight className="note-task-go" size={15} />
+      <ArrowUpRight className="note-task-go" size={16} />
     </button>
   );
 }

@@ -153,20 +153,6 @@ button.note-task-card:hover { transform: translateY(-1px); background: var(--acc
   height: 135px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-/* A long list makes the standard thumb tiny; here it stays big enough to grab, without arrows. */
-@supports selector(::-webkit-scrollbar) {
-  .note-fields-times { scrollbar-width: auto; scrollbar-color: auto; }
-  .note-fields-times::-webkit-scrollbar { width: 8px; }
-  .note-fields-times::-webkit-scrollbar-track { background: none; }
-  .note-fields-times::-webkit-scrollbar-thumb {
-    min-height: 32px;
-    border: 2px solid transparent;
-    border-radius: 8px;
-    background: var(--scrollbar) content-box;
-  }
-  .note-fields-times::-webkit-scrollbar-thumb:hover { background-color: var(--accent-line); }
 }
 /* The system date picker hangs on this input; the selector outweighs the form's input styles. */
 .note-fields input.note-date-input { position: absolute; width: 1px; min-height: 0; height: 1px; padding: 0; opacity: 0; pointer-events: none; }
@@ -180,6 +166,6 @@ button.note-task-card:hover { transform: translateY(-1px); background: var(--acc
 .note-date-chip svg { flex: none; }
 .note-date-chip[data-gone] .note-chip-name { text-decoration: line-through; }
 .note-date-chip .note-chip-tie { display: inline-flex; gap: 3px; }
-.note-fields-events { position: relative; display: flex; flex-direction: column; max-height: 160px; overflow-y: auto; scrollbar-width: thin; }
+.note-fields-events { position: relative; display: flex; flex-direction: column; max-height: 160px; overflow-y: auto; }
 .note-fields-events button > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; font-size: inherit; }
 .note-fields-events button > span:last-child { flex: none; }

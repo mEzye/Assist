@@ -48,7 +48,7 @@ export function Shelf({ entries, films, ratio, column, plain, dragging, children
   return (
     // An empty one keeps room for what is said about it.
     <ul ref={list} className="shelf" style={{ height: entries.length || !column ? shelves.height : 120 }}>
-      {shelves.lines.map((y, index) => <li key={'line' + index} className="shelf-line" style={{ top: y }} aria-hidden />)}
+      {shelves.lines.map((y, index) => <li key={'line' + index} className="shelf-line" style={{ top: Math.round(y) }} aria-hidden />)}
       {shelves.label && (
         <li className="shelf-label" style={{ translate: `${shelves.label.x}px ${shelves.label.y}px` }}>
           {t('items.watched', { count: watched })}

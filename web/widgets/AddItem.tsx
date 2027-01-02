@@ -172,7 +172,7 @@ export function AddItem({ anchor, title, fields, film, add, several, close }: {
                 </button>
                 <button type="button" className="adding-now ice-glass" disabled={saving} title={t('add.now', { name: item.title })}
                   aria-label={t('add.now', { name: item.title })} onClick={() => void save(item, false)}>
-                  <Plus size={15} />
+                  <Plus size={16} />
                 </button>
               </li>
             ))}
@@ -182,7 +182,7 @@ export function AddItem({ anchor, title, fields, film, add, several, close }: {
 
         {!picked && (
           <Button className="adding-own" onClick={() => picker.current?.click()}>
-            <Image size={15} />
+            <Image size={16} />
             {t('add.own')}
             <small>{t('add.ownHint')}</small>
           </Button>
@@ -213,7 +213,7 @@ function Card({ item, film, saving, back, save, rename, picture }: {
   return (
     <div className="adding-card" data-trailer={trailer || undefined} data-playing={playing || undefined}>
       <button type="button" className="adding-back ice-glass" aria-label={t('add.back')} onClick={back}>
-        <ChevronLeft size={17} />
+        <ChevronLeft size={18} />
       </button>
       {trailer && (
         <div className="adding-tv" style={item.trailer ? { backgroundImage: `url(https://i.ytimg.com/vi/${item.trailer}/hqdefault.jpg)` } : undefined}>

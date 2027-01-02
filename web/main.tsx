@@ -794,11 +794,25 @@ function App() {
       ...items,
     });
   }
+  const addWidget = (close: () => void) => (
+    <AddWidget
+      removed={removed}
+      templates={widgets.templates}
+      onRestore={(id) => {
+        flushSync(close);
+        widgets.setRemoved(id, false, true);
+      }}
+      onAdd={(template) => widgets.add(template, close)}
+      onCreated={widgets.addTemplate}
+      onDelete={widgets.removeTemplate}
+      onError={report}
+    />
+  );
   function openAddWidget(anchor: HTMLElement) {
     setAddingAt(anchor);
     setDialog('widget');
   }
-  function widgetActions({ widget, keyboard, anchor }: WidgetMenu): MenuAction[] {
+  function widgetActions({ widget, keyboard }: WidgetMenu): MenuAction[] {
     // A column has no sides to swap or turn.
     const beside = widgets.column || collapsed.includes(widget) ? undefined : widgets.beside(widget);
     const folded = collapsed.includes(widget);
@@ -813,7 +827,7 @@ function App() {
         icon: beside.vertical ? Columns2 : Rows2,
         run: beside.turn,
       }] : []),
-      { label: t('widget.add'), icon: Plus, run: () => openAddWidget(anchor) },
+      { label: t('widget.add'), icon: Plus, sub: addWidget(() => setWidgetMenu(undefined)) },
       ...(isSingleWidget(widget) ? [] : [{
         label: t('widgets.rename'), icon: PencilLine, run: () => {
           // The name is typed in the heading, so a widget in the dock comes out.
@@ -1563,18 +1577,7 @@ function App() {
       )}
       {addingAt && dialog === 'widget' && board && (
         <Popover title={t('widget.add')} compact anchor={addingAt} close={() => setDialog(null)}>
-          <AddWidget
-            removed={removed}
-            templates={widgets.templates}
-            onRestore={(id) => {
-              flushSync(() => setDialog(null));
-              widgets.setRemoved(id, false, true);
-            }}
-            onAdd={(template) => widgets.add(template, () => setDialog(null))}
-            onCreated={widgets.addTemplate}
-            onDelete={widgets.removeTemplate}
-            onError={report}
-          />
+          {addWidget(() => setDialog(null))}
         </Popover>
       )}
       {dialog === 'editBoard' && editedBoard && (!editedBoard.id || boards.some((item) => item.id === editedBoard.id)) && (

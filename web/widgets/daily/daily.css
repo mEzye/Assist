@@ -1,6 +1,5 @@
 /* The widgets of Daily, inside the usual widget frame. */
 .daily-body {
-  scrollbar-width: thin;
   padding-inline: 8px;
 }
 .daily-empty {
@@ -157,7 +156,6 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
   padding: 1px;
 }
 

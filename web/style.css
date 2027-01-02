@@ -1,8 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400..800;1,400..800&display=swap');
 
 :root {
-  /* Inherited: every scrollbar is a quiet thumb with no track. */
-  scrollbar-color: var(--scrollbar) transparent;
   font-family:
     Inter,
     -apple-system,
@@ -84,6 +82,20 @@ h2,
 p {
   margin: 0;
 }
+/* Every scrollbar is a quiet thumb with no track and no arrows. */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: none; }
+::-webkit-scrollbar-thumb {
+  min-width: 32px;
+  min-height: 32px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--scrollbar) content-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--accent-line); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
+}
 button,
 .tile-icon,
 .board-switcher,
@@ -94,7 +106,8 @@ button,
   corner-shape: squircle;
 }
 .app {
-  --edge: clamp(10px, 1.4vw, 24px);
+  /* Whole pixels, or everything inside is blurred. */
+  --edge: clamp(10px, round(1.4vw, 1px), 24px);
   --board-edge-height: 20px;
   --work-top: calc(48px + env(safe-area-inset-top));
   position: relative;
@@ -528,8 +541,8 @@ h1 {
   z-index: 3;
 }
 .checkbox {
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
   border: 1px solid var(--checkbox-border);
   background: var(--glass-well);
   border-radius: 5px;
@@ -553,11 +566,11 @@ h1 {
   overflow: auto;
   overscroll-behavior-x: contain;
   background: var(--grid);
-  scrollbar-width: thin;
 }
 .widget-grid > .timeline > .timeline-view {
   flex: 1;
-  min-height: 0;
+  /* A whole row of cards under the hours, before the lists below get their room. */
+  min-height: min(108px, 50%);
   cursor: grab;
   user-select: none;
 }
@@ -701,7 +714,6 @@ h1 {
   max-height: 28%;
   overflow: auto;
   align-items: start;
-  scrollbar-width: thin;
 }
 /* One row height (a task chip is 25px) so the label, chips and the empty text share a centre line. */
 .widget-grid > .timeline > .all-day > .section-label {
@@ -736,7 +748,6 @@ h1 {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  scrollbar-width: thin;
   padding: 6px;
 }
 .note-row {
@@ -995,104 +1006,44 @@ h1 {
   background: var(--line);
 }
 .widget-dock-zone {
-  --dock-open-width: 156px;
-  --dock-gap: 8px;
-  --dock-pad: 6px;
-  --dock-item-height: 40px;
   position: fixed;
   left: 0;
   top: 36%;
   z-index: 6;
+  padding-left: 12px;
+  /* Until it opens only the grip feels the pointer. */
+  pointer-events: none;
 }
-.widget-dock {
-  position: relative;
-  display: grid;
+.dock-grip {
+  position: absolute;
+  inset: 0 auto 0 0;
   width: 8px;
-  /* Collapsed: a grip attached to the screen edge. */
-  corner-shape: round;
-  background: var(--dock-grip);
-  border: 1px solid var(--glass-edge);
-  border-left-width: 0;
   border-radius: 0 8px 8px 0;
-  box-shadow: var(--glass-ring);
-  transition: width var(--motion-quick) var(--motion-ease), padding var(--motion-quick) var(--motion-ease), background var(--motion-quick) var(--motion-ease), border-radius var(--motion-quick) var(--motion-ease);
-  --enter-x: -7px;
-  animation: surface-in var(--motion-quick) var(--motion-ease) both;
+  background: var(--dock-grip);
+  pointer-events: auto;
 }
-.widget-dock-zone:hover .widget-dock,
-.widget-dock:focus-within {
-  width: var(--dock-open-width);
-  /* Equal padding on all sides: item radius = dock radius - padding (20 - 6 = 14). */
-  padding: var(--dock-pad);
-  border-radius: 0 var(--radius) var(--radius) 0;
-  /* Squircle like its items, so the hovered item sits concentric in it. backdrop-filter and box-shadow
-     ignore corner-shape, so the dock uses a near-opaque fill and a drop-shadow that follows the shape. */
-  corner-shape: squircle;
-  background: color-mix(in srgb, var(--paper) 94%, transparent);
-  box-shadow: none;
-  filter: drop-shadow(0 16px 22px var(--glass-shadow));
-}
-.dock-item {
+.widget-dock-zone:is(:hover, :focus-within) { pointer-events: auto; }
+.widget-dock[data-ice] {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--dock-item-height);
-  text-align: left;
-  padding: 8px 0;
-  /* The fill has no backdrop-filter, so it can take the app's squircle corners. */
-  border-radius: calc(var(--radius) - 6px);
-  corner-shape: squircle;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 600;
-  min-width: 0;
-  overflow: hidden;
+  max-width: 220px;
+  opacity: 0;
+  translate: -8px;
+  transition: opacity var(--motion-quick) var(--motion-ease), translate var(--motion-quick) var(--motion-ease);
 }
-.dock-item > svg {
-  flex: none;
-  visibility: hidden;
-}
-.widget-dock-zone:hover .dock-item,
-.widget-dock:focus-within .dock-item {
-  padding-inline: 12px;
-}
-.widget-dock-zone:hover .dock-item > svg,
-.widget-dock:focus-within .dock-item > svg {
-  visibility: visible;
-}
-.dock-item:hover,
-.dock-item:focus-visible {
-  background: var(--tint-fill-hover);
-  box-shadow: 0 0 0 1px var(--tint-outline);
-  color: var(--ice-hot);
-}
-/* Keyboard focus only; the outline follows the item's own shape. */
-.dock-item:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-.dock-item span {
-  display: none;
-  white-space: nowrap;
-}
-.widget-dock-zone:hover .dock-item span,
-.widget-dock:focus-within .dock-item span {
-  display: inline;
-  --enter-x: -4px;
-  animation: surface-in var(--motion-quick) var(--motion-ease) both;
+.widget-dock-zone:is(:hover, :focus-within) > .widget-dock {
+  opacity: 1;
+  translate: 0;
 }
 .widget-preview {
-  --header-half: 37px;
   position: absolute;
-  left: calc(var(--dock-open-width) + var(--dock-gap));
-  /* The preview header's centre line sits on the hovered item's centre. It is computed from the item's index,
-     not measured: on the first hover the dock is still collapsed, so a measured offset would be too high. */
-  top: calc(1px + var(--dock-pad) + (var(--item-index, 0) + 0.5) * var(--dock-item-height) - var(--header-half));
-  width: min(440px, calc(100vw - 176px));
+  left: calc(100% + 8px);
+  /* The heading of the preview stands at the row it belongs to. */
+  top: calc(var(--item-index) * 34px - 12px);
+  width: min(440px, calc(100vw - 250px));
   max-height: 55dvh;
   overflow: clip;
-  pointer-events: none;
-  border-radius: var(--radius);
+  border-radius: 16px;
+  background: var(--ice-solid);
   --enter-x: -8px;
   animation: surface-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
 }
@@ -1102,11 +1053,26 @@ h1 {
   border-radius: 0;
   box-shadow: none;
 }
-.widget-context-menu[data-ice] {
+/* Shelves take the size they are given. */
+.widget-preview:has(.shelf) > .panel { display: flex; flex-direction: column; height: 260px; }
+.widget-context-menu {
   position: fixed;
   z-index: 12;
   min-width: 184px;
   animation: widget-menu-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
+}
+.widget-context-menu > [data-ice] { display: flex; }
+.sub-menu {
+  position: absolute;
+  animation: inherit;
+}
+/* Its own template is typed in a panel. */
+.sub-menu:has(> .add-own) {
+  width: 300px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--ice-solid);
+  box-shadow: 0 0 0 1px var(--line), 0 10px 16px var(--ice-float);
 }
 @keyframes widget-menu-in {
   from { opacity: 0; transform: scale(.96); }
@@ -1360,7 +1326,6 @@ textarea {
   padding: 14px clamp(10px, 4cqi, 24px) 0;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
   display: flex;
   flex-direction: column;
   cursor: text;
@@ -1441,6 +1406,11 @@ textarea {
   margin-bottom: 0;
   --enter-y: 4px;
   animation: surface-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
+}
+.note-inserts > select { flex: 0 1 auto; text-overflow: ellipsis; }
+@container (max-width: 340px) {
+  .note-inserts > [data-text] { padding: 0 11px; }
+  .note-inserts span { display: none; }
 }
 .note-conflict {
   padding: 10px 12px;
@@ -1709,29 +1679,12 @@ textarea {
   .board-options {
     pointer-events: auto;
   }
-  /* Touch: the dock is always the floating glass capsule, the same shape as the expanded desktop dock. */
-  .widget-dock,
-  .widget-dock-zone:hover .widget-dock,
-  .widget-dock:focus-within {
-    width: 56px;
-    padding: 6px;
-    border-radius: 0 var(--radius) var(--radius) 0;
-    corner-shape: squircle;
-    background: color-mix(in srgb, var(--paper) 94%, transparent);
-    box-shadow: none;
-    filter: drop-shadow(0 16px 22px var(--glass-shadow));
-  }
-  .widget-dock .dock-item {
-    justify-content: center;
-    min-height: 44px;
-    padding-inline: 0;
-  }
-  .widget-dock .dock-item > svg {
-    visibility: visible;
-  }
-  .widget-dock .dock-item span {
-    display: none;
-  }
+  /* Touch: the icons of the dock are always there. */
+  .widget-dock-zone { padding-left: 4px; pointer-events: auto; }
+  .widget-dock-zone > .widget-dock { opacity: 1; translate: 0; }
+  .widget-dock > .ice-cell { height: 44px; padding: 0 14px; }
+  .dock-grip,
+  .widget-dock span { display: none; }
   .widget-preview {
     display: none;
   }

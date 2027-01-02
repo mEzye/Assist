@@ -131,14 +131,14 @@ export function ItemView({ item, fields, close, previous, next, change, remove, 
           <div className="item-view-head">
             <div data-ice="group" data-hover="" ref={ice}>
               <button type="button" className="ice-cell" aria-label={t('items.previous')} disabled={!previous} onClick={previous}>
-                <ChevronLeft size={19} />
+                <ChevronLeft size={18} />
               </button>
               <button type="button" className="ice-cell" aria-label={t('items.next')} disabled={!next} onClick={next}>
-                <ChevronRight size={19} />
+                <ChevronRight size={18} />
               </button>
             </div>
             <Button className="item-view-close" aria-label={t('common.close')} onClick={close}>
-              <X size={19} />
+              <X size={18} />
             </Button>
           </div>
           {fields.map((field) => field.type === 'image' ? null : field.type === 'check' ? (
@@ -157,7 +157,7 @@ export function ItemView({ item, fields, close, previous, next, change, remove, 
             )}
             <button type="button" className="ice-cell" data-danger="" aria-label={t('items.delete')} title={t('items.delete')}
               onClick={() => remove(item.id)}>
-              <Trash2 size={17} />
+              <Trash2 size={18} />
             </button>
           </div>
           {imageField && (

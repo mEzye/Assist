@@ -95,7 +95,7 @@ export function NewBoardForm({ color: first, templates, onCreated, onError }: {
               return (
                 <button type="button" className="ice-cell" key={id} aria-pressed={on} title={name}
                   onClick={() => setPicked(on ? picked.filter((item) => item !== id) : [...picked, id])}>
-                  <Icon size={17} /><span>{name}</span>
+                  <Icon size={18} /><span>{name}</span>
                 </button>
               );
             })}

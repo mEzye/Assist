@@ -106,10 +106,11 @@ const video = /(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=)|youtu\.be\/)
 
 /** What a page says about itself: its JSON-LD first, then the og tags. */
 export function readPage(html: string, url: URL): LinkInfo | null {
-  // The list of found videos: the first one is the trailer.
+  // The list of found videos: the trailer is the first one that is not in Russian.
   if (/(^|\.)youtube\.com$/.test(url.hostname) && url.pathname === '/results') {
-    const found = html.match(/"videoId":"([\w-]{11})"/)?.[1];
-    return found ? { title: '', trailer: found } : null;
+    for (const [, trailer, title] of html.matchAll(/"videoRenderer":\{"videoId":"([\w-]{11})".*?"title":\{"runs":\[\{"text":"(.*?)"\}/g))
+      if (!/russian/i.test(title) && (!/[а-я]/i.test(title) || /[іїєґ]/i.test(title))) return { title: '', trailer };
+    return null;
   }
   const meta = (name: string) => {
     const tag = html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*>`, 'i'))?.[0];

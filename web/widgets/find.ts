@@ -2,7 +2,8 @@
 // through our server. Nothing is stored here.
 import type { LinkInfo } from '../../server/link';
 
-export type Found = Partial<LinkInfo> & { title: string; link?: string };
+/** `original` is the English name, by which a trailer is looked for. */
+export type Found = Partial<LinkInfo> & { title: string; original?: string; link?: string };
 
 async function json(url: string, signal: AbortSignal) {
   const response = await fetch(url, { signal });
@@ -12,11 +13,14 @@ async function json(url: string, signal: AbortSignal) {
 
 const through = (url: string) => '/api/link?url=' + encodeURIComponent(url);
 
+/** Without the note in brackets that tells articles apart. */
+const bare = (title: string) => title.replace(/ \([^)]*\)$/, '');
+
 export async function findFilms(query: string, signal: AbortSignal): Promise<Found[]> {
   const uk = /[а-яіїєґ]/i.test(query);
   const answer = await json(`https://${uk ? 'uk' : 'en'}.wikipedia.org/w/api.php?` + new URLSearchParams({
     action: 'query', format: 'json', origin: '*', generator: 'search', gsrsearch: query + (uk ? ' фільм' : ' film'),
-    gsrlimit: '14', prop: 'pageimages|description|extracts', exintro: '1', explaintext: '1', exsentences: '3',
+    gsrlimit: '14', prop: 'pageimages|description|extracts|langlinks', lllang: 'en', lllimit: '14', exintro: '1', explaintext: '1', exsentences: '3',
     exlimit: '14', piprop: 'thumbnail', pithumbsize: '500', pilicense: 'any',
   }), signal);
   return Object.values<any>(answer.query?.pages ?? {}).sort((a, b) => a.index - b.index).filter((page) => {
@@ -26,7 +30,8 @@ export async function findFilms(query: string, signal: AbortSignal): Promise<Fou
       /фільм|film|трилер|драма|комедія|мультф|екраніз|короткометр/i.test(about + ' ' + (page.extract ?? '').slice(0, 160)) &&
       !/soundtrack|саундтрек|роман |відеогра|video game|^list of|^список/i.test(about);
   }).slice(0, 8).map((page) => ({
-    title: page.title.replace(/ \([^)]*\)$/, ''),
+    title: bare(page.title),
+    original: page.langlinks && bare(page.langlinks[0]['*']),
     year: [page.title, page.description, page.extract].join(' ').match(/\b(19|20)\d\d\b/)?.[0],
     by: page.description?.match(/by (.+)$/)?.[1],
     image: page.thumbnail.source,
@@ -60,7 +65,7 @@ export const readLink = async (link: string, signal: AbortSignal): Promise<Found
 
 /** The first video YouTube shows for the name, when it can be read. */
 export async function findTrailer(item: Found, signal: AbortSignal): Promise<string | undefined> {
-  const query = [item.title, item.year, 'trailer'].filter(Boolean).join(' ');
+  const query = [item.original ?? item.title, item.year, 'official trailer'].filter(Boolean).join(' ');
   const page = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query);
   return json(through(page), signal).then((info) => info.trailer, () => undefined);
 }

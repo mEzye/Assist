@@ -43,7 +43,7 @@ export default function DayNotesWidget({ widget, tile, compact, onCollapse }: Wi
                   {board && <span className="board-tag" style={{ '--board-color': board.color } as CSSProperties}>{board.title}</span>}
                 </span>
               </span>
-              <ChevronRight size={15} className="note-row-arrow" />
+              <ChevronRight size={16} className="note-row-arrow" />
             </button>
           );
         })}

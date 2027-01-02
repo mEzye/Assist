@@ -284,6 +284,12 @@ function make(host: HTMLElement) {
     wake(names ? 340 : 0);
   }
   function measure() {
+    // A text is a part of a pixel wide, which would blur every button beside it.
+    for (const cell of host.querySelectorAll<HTMLElement>(':scope > .ice-cell[data-text]')) {
+      cell.style.minWidth = '';
+      const { width, flexGrow } = getComputedStyle(cell);
+      if (flexGrow === '0') cell.style.minWidth = Math.ceil(parseFloat(width)) + 'px';
+    }
     if (!names) return;
     const texts = host.querySelectorAll(':scope > .ice-cell:not([hidden]) .ice-name > span');
     host.style.setProperty('--ice-name', Math.ceil(Math.max(0, ...Array.from(texts, (text) => text.getBoundingClientRect().width))) + 'px');

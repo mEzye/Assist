@@ -86,7 +86,7 @@ export default function TodayWidget({ widget, tile, compact, onCollapse }: Widge
             {(board || task.repeat) && (
               <span className="day-meta">
                 {board && <span className="board-tag" style={{ '--board-color': board.color } as CSSProperties}>{board.title}</span>}
-                {task.repeat && <Repeat size={11} className="day-repeat" aria-label={t('repeat.mark')} />}
+                {task.repeat && <Repeat size={12} className="day-repeat" aria-label={t('repeat.mark')} />}
               </span>
             )}
           </span>

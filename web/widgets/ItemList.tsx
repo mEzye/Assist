@@ -123,10 +123,10 @@ export function ItemList({ items, fields, compact, dragging, actions, add, pick,
           <div data-ice="group" data-hover="" ref={ice}>
             {pick && (
               <button type="button" className="ice-cell" aria-label={t('items.addPictures')} onClick={pick}>
-                <ImagePlus size={17} />
+                <ImagePlus size={18} />
               </button>
             )}
-            <button type="submit" className="ice-cell" aria-label={t('items.addRow')}><Plus size={17} /></button>
+            <button type="submit" className="ice-cell" aria-label={t('items.addRow')}><Plus size={18} /></button>
           </div>
           {wrong && typed.find((field) => field.key === wrong)?.type === 'link' && (
             <p className="form-error" role="alert">{t('items.badLink')}</p>

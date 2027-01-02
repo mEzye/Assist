@@ -51,7 +51,7 @@ export function AddWidget({ removed, templates, onRestore, onAdd, onCreated, onD
       <div className="add-own-head">
         <div data-ice="group" data-hover data-size="s" ref={ice}>
           <button type="button" className="ice-cell" aria-label={t('repeat.back')} onClick={() => setOwn(false)}>
-            <ChevronLeft size={17} />
+            <ChevronLeft size={18} />
           </button>
         </div>
         {t('widgets.own')}
@@ -77,7 +77,7 @@ export function AddWidget({ removed, templates, onRestore, onAdd, onCreated, onD
         return (
           <button type="button" className="ice-cell" key={id} disabled={busy}
             onClick={() => typeof item === 'string' ? onRestore(item) : void run(() => onAdd(id))}>
-            <Icon size={17} /> {t(name!)}
+            <Icon size={18} /> {t(name!)}
           </button>
         );
       })}
@@ -86,7 +86,7 @@ export function AddWidget({ removed, templates, onRestore, onAdd, onCreated, onD
         const remove = () => void run(() => onDelete(template.id));
         return (
           <div className="ice-cell" key={template.id} data-danger={ask || undefined} onPointerLeave={() => setAsked(undefined)}>
-            <Icon size={17} />
+            <Icon size={18} />
             <button type="button" className="add-row" disabled={busy}
               onClick={ask ? remove : () => void run(() => onAdd(template.id))}>
               {ask ? t('widgets.askDeleteTemplate') : templateName(template)}
@@ -94,7 +94,7 @@ export function AddWidget({ removed, templates, onRestore, onAdd, onCreated, onD
             <button type="button" className="add-bin" disabled={busy} title={t('widgets.deleteTemplate', { name: template.name })}
               aria-label={t('widgets.deleteTemplate', { name: template.name })}
               onClick={ask ? remove : () => setAsked(template.id)}>
-              <Trash2 size={15} />
+              <Trash2 size={16} />
             </button>
           </div>
         );
