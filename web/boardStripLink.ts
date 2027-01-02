@@ -94,7 +94,7 @@ export function openBoardStrip(canvas: HTMLCanvasElement, { capsule, onUnder }: 
   const resized = () => visible && place();
   addEventListener('resize', resized);
   const theme = new MutationObserver(() => redraw());
-  theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-glint', 'data-backdrop-drawn'] });
 
   return {
     setBoards(next: string[]) {

@@ -10,6 +10,7 @@
            switch  on and off: use <Switch>
    Group:  data-from="left" (where the ice comes from; else the right), data-size="s", data-hover (no ice at rest), data-dots (three dots at rest), data-column,
            data-solid (floats over a page), data-names (a button widens and shows its .ice-name).
+           A solid group, and one with data-glass, is see-through: what is under it shows blurred.
    Button: aria-pressed, aria-current or aria-expanded "true" is chosen; data-main, data-danger, data-still (a heading).
    The side comes from the group, else from a parent with the same attribute; the shape from the settings. */
 import { rootSetting } from '../rootSetting';
@@ -33,6 +34,12 @@ function make(host: HTMLElement) {
   const down = kind === 'menu' || 'column' in host.dataset;
   const rises = 'hover' in host.dataset || 'dots' in host.dataset;
   const solid = 'solid' in host.dataset, names = 'names' in host.dataset;
+  // The browser blurs inside round corners, but not inside a path: every piece of the ice gets a pane of its own.
+  const glass = solid || 'glass' in host.dataset;
+  const panes: HTMLElement[] = [];
+  const born = performance.now();
+  /** From 0, opaque, to 1: a menu that still fades in could not see through to the page. */
+  let clear = 0;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const canvas = document.createElement('canvas');
   const g = canvas.getContext('2d')!;
@@ -91,6 +98,7 @@ function make(host: HTMLElement) {
     if (on) red = ease(red, alarming(on), time, 16);
     press = ease(press, pressed ? 1 : 0, time, pressed ? 40 : 9);
     shape = ease(shape, round, time, 14);
+    if (solid) clear = ease(clear, performance.now() - born > 240 ? 1 : 0, time, 12);
     const apart = (cell: HTMLElement) => cell === on || chosen(cell) || main(cell);
     list.forEach((cell, i) => {
       const cellNow = state(cell);
@@ -108,6 +116,29 @@ function make(host: HTMLElement) {
     if (picked >= 0) place = travel(place, at[picked], 16);
   }
 
+  /** Lays a pane under every piece; a style is written only when it changes. */
+  function frost(pieces: { start: number; end: number; first: number; last: number }[], across: number) {
+    for (let i = 0; i < Math.max(pieces.length, panes.length); i++) {
+      let style = 'display: none';
+      if (i < pieces.length) {
+        const { start: a, end: b, first, last: second } = pieces[i];
+        const fits = Math.min(1, (b - a) / (first + second || 1)), p = first * fits + 'px', q = second * fits + 'px';
+        const [left, top, width, height] = down ? [0, a, across, b - a] : [a, 0, b - a, across];
+        style = `left: ${left}px; top: ${top}px; width: ${width}px; height: ${height}px; opacity: ${Math.min(1, open * 1.6)}; ` +
+          `border-radius: ${down ? `${p} ${p} ${q} ${q}` : `${p} ${q} ${q} ${p}`}`;
+      }
+      let pane = panes[i];
+      if (!pane) {
+        pane = panes[i] = document.createElement('i');
+        pane.className = 'frost';
+        pane.ariaHidden = 'true';
+        host.insertBefore(pane, canvas);
+      }
+      // Compared as written here: the browser rewrites what it reads back.
+      if (pane.dataset.at !== style) pane.style.cssText = pane.dataset.at = style;
+    }
+  }
+
   function paint(list: HTMLElement[], at: [number, number][]) {
     const width = host.offsetWidth, height = host.offsetHeight, ratio = Math.max(1, devicePixelRatio || 1);
     // In steps, so that a group that widens does not make a new canvas in every frame.
@@ -120,7 +151,7 @@ function make(host: HTMLElement) {
     }
     g.setTransform(ratio, 0, 0, ratio, around * ratio, around * ratio);
     g.clearRect(-around, -around, room[0], room[1]);
-    if (open < 0.02 || !list.length) return;
+    if (open < 0.02 || !list.length) return frost([], 0);
 
     const css = getComputedStyle(host);
     const all = length(), across = down ? width : height;
@@ -153,6 +184,7 @@ function make(host: HTMLElement) {
       if (down) g.roundRect(0.5, a + 0.5, across - 1, b - a - 1, [r, r, s, s]);
       else g.roundRect(a + 0.5, 0.5, b - a - 1, across - 1, [r, s, s, r]);
     };
+    if (glass) frost(pieces, across);
     const outline = (some = pieces) => { g.beginPath(); some.forEach(trace); };
     const gradient = (line: [number, number, number, number], stops: Stop[]) => {
       const made = g.createLinearGradient(...line);
@@ -184,12 +216,21 @@ function make(host: HTMLElement) {
       g.restore();
     }
     outline();
-    if (solid) fill(css.getPropertyValue('--ice-solid'));
+    if (solid) {
+      fill(css.getPropertyValue('--ice-clear'));
+      g.globalAlpha *= 1 - clear;
+      fill(css.getPropertyValue('--ice-solid'));
+      g.globalAlpha = Math.min(1, open * 1.6);
+    }
     if (!day) {
       fill(gradient([0, -10, width, height + 10], [[0, 'rgba(214,230,255,.2)'], [0.45, 'rgba(190,215,255,.085)'],
         [0.65, 'rgba(190,215,255,.075)'], [1, 'rgba(190,218,255,.16)']]));
       fill(gradient([0, height - Math.min(13, height * 0.4), 0, height], [[0, 'rgba(150,196,255,0)'], [1, 'rgba(150,196,255,.18)']]));
-    } else if (!solid) fill('rgba(20,28,44,.045)');
+    } else if (!solid) {
+      // Without a pane there is nothing to brighten what is under, so the ice is whiter itself.
+      const [top, bottom] = glass ? [0.34, 0.14] : [0.85, 0.6];
+      fill(gradient([0, 0, 0, height], [[0, `rgba(255,255,255,${top})`], [1, `rgba(255,255,255,${bottom})`]]));
+    }
 
     const plain = day ? [20, 28, 44] : [206, 222, 250], alarm = day ? [196, 38, 66] : [255, 120, 135];
     const chosenLight = day ? 0.075 : 0.2;
@@ -244,6 +285,7 @@ function make(host: HTMLElement) {
     const on = now(), hovered = on ? list.indexOf(on) : -1, picked = pick ? list.findIndex(chosen) : -1;
     return near(open, rises && !on ? 0 : 1, 0.004) && near(lit, on ? 1 : 0) && (!on || near(red, alarming(on))) &&
       near(press, pressed ? 1 : 0) && near(shape, round, 0.004) &&
+      (!solid || near(clear, 1, 0.005)) &&
       list.every((cell) => {
         const { gap, speed, chosen: bright, hover } = state(cell);
         return Math.abs(speed) < 0.03 && (near(gap, 0) || near(gap, 1)) && near(bright, chosen(cell) ? 1 : 0) &&
@@ -354,6 +396,7 @@ function make(host: HTMLElement) {
     cancelAnimationFrame(frame);
     live.delete(restyled);
     canvas.remove();
+    for (const pane of panes) pane.remove();
   };
 }
 

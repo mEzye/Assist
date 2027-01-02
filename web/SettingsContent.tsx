@@ -1,5 +1,7 @@
 // What the settings popover holds: Obsidian pairing, notifications, widgets and the account.
-import { Bell, CircleUser, FileText, Images, LayoutGrid, LogOut, Plus, Shapes, Wind } from 'lucide-react';
+import { useRef } from 'react';
+import { Bell, CircleUser, FileText, Image, Images, LayoutGrid, LogOut, Plus, Shapes, Sparkles, Wind } from 'lucide-react';
+import { backdrop, backdrops, glint, hasOwnBackdrop, takeOwnBackdrop } from './background';
 import { useT } from './i18n';
 import { Button, Switch } from './ice/Button';
 import { ice, squareButtons } from './ice/ice';
@@ -38,6 +40,10 @@ export function SettingsContent({
   const t = useT();
   const blurOff = motionBlurOff.use();
   const square = squareButtons.use();
+  const behind = backdrop.use();
+  const glinting = glint.use();
+  const file = useRef<HTMLInputElement>(null);
+  const names = { none: 'settings.backgroundNone', assist: 'settings.backgroundAssist', hills: 'settings.backgroundHills', own: 'settings.backgroundOwn' } as const;
   return (
     <>
       <div className="integration">
@@ -137,6 +143,43 @@ export function SettingsContent({
             </button>
           ))}
         </div>
+      </div>
+      <div className="integration">
+        <span className="tile-icon lavender">
+          <Image size={18} />
+        </span>
+        <div>
+          <strong>{t('settings.background')}</strong>
+          <p>{t('settings.backgroundFor')}</p>
+        </div>
+        <div data-ice="pick" role="group" aria-label={t('settings.background')} ref={ice}>
+          {backdrops.map((value) => (
+            <button type="button" className="ice-cell" data-text key={value} aria-pressed={behind === value}
+              onClick={async () => {
+                if (value !== 'own') return backdrop.set(value);
+                // A saved photo is one click away; a click on the chosen one asks for another.
+                if (behind !== 'own' && await hasOwnBackdrop()) backdrop.set('own');
+                else file.current?.click();
+              }}>
+              {t(names[value])}
+            </button>
+          ))}
+        </div>
+        <input ref={file} type="file" accept="image/*" hidden onChange={(event) => {
+          const chosen = event.target.files?.[0];
+          event.target.value = '';
+          if (chosen) void takeOwnBackdrop(chosen).catch(() => onError(new Error(t('settings.backgroundFailed'))));
+        }} />
+      </div>
+      <div className="integration">
+        <span className="tile-icon mint">
+          <Sparkles size={18} />
+        </span>
+        <div>
+          <strong>{t('settings.glint')}</strong>
+          <p>{t('settings.glintFor')}</p>
+        </div>
+        <Switch checked={glinting} label={t('settings.glint')} onChange={() => glint.set(!glinting)} />
       </div>
       <div className="integration">
         <span className="tile-icon blue">

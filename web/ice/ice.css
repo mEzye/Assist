@@ -19,9 +19,21 @@
   max-width: none;
   pointer-events: none;
 }
-[data-solid] { overflow-clip-margin: 40px; }
-[data-solid] > canvas {
-  filter: drop-shadow(0 10px 16px var(--ice-float));
+[data-solid] { overflow-clip-margin: 40px; --ice-ink: var(--ink); }
+/* What is under a floating group shows through it, blurred: a pane under every piece of its ice. An ancestor with
+   opacity, a filter, a clip-path or a backdrop-filter of its own leaves them nothing to blur. */
+.frost {
+  position: absolute;
+  corner-shape: round;
+  pointer-events: none;
+  -webkit-backdrop-filter: var(--ice-frost);
+  backdrop-filter: var(--ice-frost);
+}
+[data-solid] > .frost { box-shadow: 0 10px 16px -4px var(--ice-float); }
+/* The still copies of boards are many and large: nothing is blurred in them. */
+[data-board-copy] .frost {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .ice-cell {
   position: relative;

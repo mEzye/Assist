@@ -85,6 +85,7 @@ import {
 import type { Board, Note, Session, Task, Workspace } from './model';
 import { googleAuthMessages, type GoogleAuthResult } from '../shared/googleAuth';
 import { Loader } from './Loader';
+import { backdrop, glint, startBackdrop } from './background';
 import { isOverdue } from '../shared/overdue';
 import { defaultLead } from '../shared/reminders';
 import { withDateHeading } from './eventNote';
@@ -305,7 +306,7 @@ function App() {
   useEffect(() => {
     if (signedIn) api('/preferences', 'PATCH', { timeZone: zone, lang }).catch(() => {});
   }, [signedIn, lang]);
-  const look = `${darkTheme} ${squareButtons.use()}`;
+  const look = `${darkTheme} ${squareButtons.use()} ${backdrop.use()} ${glint.use()}`;
   const boardPictures = useBoardPictures({
     surface: boardSurface,
     boardId: signedIn ? boardId : '',
@@ -1307,10 +1308,10 @@ function App() {
         {...homeClick.stripHandlers}
       >
         <header className="workspace-controls">
-          <h1 className="board-title">
+          <h1 className="board-title" data-ice="group" data-glass data-hover data-from="left" ref={ice}>
             <button
               ref={boardTrigger}
-              className="board-trigger"
+              className="ice-cell board-trigger"
               data-home={visibleBoardId === HOME_BOARD ? '' : undefined}
               aria-controls="board-options"
               aria-expanded={Boolean(boardsOpen)}
@@ -1323,7 +1324,7 @@ function App() {
               <span>{visibleBoard?.title ?? t('board.workspace')}</span>
             </button>
           </h1>
-          <div className="workspace-actions" data-ice="group" data-hover data-dots={widgets.column || undefined}
+          <div className="workspace-actions" data-ice="group" data-glass data-hover data-dots={widgets.column || undefined}
             key={String(widgets.column)} ref={ice}>
             <button
               type="button"
@@ -1691,4 +1692,5 @@ function App() {
   );
 }
 
+startBackdrop();
 createRoot(document.getElementById('root')!).render(<App />);

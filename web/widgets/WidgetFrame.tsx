@@ -58,7 +58,13 @@ export function WidgetFrame({
       className={'panel' + (className ? ' ' + className : '')}
       data-widget={id}
       data-placed={own || undefined}
-      style={own && tile ? { ...tile, ['--widget-transition' as string]: `assist-widget-${id}` } : tile}
+      style={tile && {
+        ...tile,
+        // Where the soft picture behind the widget starts, see `style.css`.
+        ['--x' as string]: `${tile.left}px`,
+        ['--y' as string]: `${tile.top}px`,
+        ...(own && { ['--widget-transition' as string]: `assist-widget-${id}` }),
+      }}
     >
       {onCollapse && !column && <WidgetCollapseStrip label={collapseLabel!} onCollapse={onCollapse} />}
       <div className="panel-head">

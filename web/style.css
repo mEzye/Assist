@@ -121,6 +121,11 @@ button,
   position: relative;
   z-index: 0;
   height: 100%;
+  background: var(--backdrop) center / cover;
+}
+/* A bright picture must not swallow the top bar. */
+:root:is([data-backdrop='hills'], [data-backdrop='own']) .board-surface {
+  background: linear-gradient(var(--canvas), transparent 90px), var(--backdrop) center / cover;
 }
 .workspace-controls {
   position: absolute;
@@ -134,7 +139,7 @@ button,
   pointer-events: none;
 }
 /* The group too: the space between two of its buttons is still the group. */
-.workspace-controls :is(button, .workspace-actions) {
+.workspace-controls :is(button, .workspace-actions, .board-title) {
   pointer-events: auto;
 }
 .workspace-actions,
@@ -193,6 +198,22 @@ h1 {
   flex-direction: column;
   border-radius: var(--radius);
   container-type: inline-size;
+  /* The soft copy of the picture lies exactly over the one behind, wherever the widget is. */
+  --soft-at: calc(-1px - var(--edge) - var(--x, 0px) - var(--drag-x, 0px)) calc(-1px - var(--work-top) - var(--y, 0px) - var(--drag-y, 0px)) / 100vw 100dvh;
+  background: linear-gradient(var(--veil) 0 0), var(--backdrop-soft, none) var(--soft-at);
+  border-color: var(--widget-edge);
+}
+/* The edge catches the light of the picture: its layers reach under a clear border. */
+:root[data-glint='on'] .widget-grid > .panel {
+  --edge-light: linear-gradient(#fff, rgb(255 255 255 / 70%) 45%, rgb(255 255 255 / 20%));
+  border-color: transparent;
+  background: linear-gradient(var(--veil) 0 0) padding-box, var(--backdrop-soft, none) var(--soft-at) padding-box,
+    var(--edge-light) border-box, var(--backdrop-glint, none) var(--soft-at) padding-box border-box;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 50%), var(--panel-shadow);
+}
+:root[data-theme='dark'][data-glint='on'] .widget-grid > .panel {
+  --edge-light: linear-gradient(172deg, rgb(226 234 250 / 30%), rgb(214 226 248 / 13%) 38%, rgb(214 226 248 / 7%) 72%, rgb(214 226 248 / 12%));
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--panel-shadow);
 }
 .widget-grid > [data-widget='timeline'] {
   view-transition-name: assist-timeline;
@@ -272,7 +293,7 @@ h1 {
 }
 /* Switching boards, see `boardTransition.ts`. Each board has its grain and frame directly above it, and the closer
    (larger) board is on top. The opaque canvas under them (below the header) lets the grain blend with real colours. */
-:root[data-board-transition] .board-surface {
+:root[data-board-transition][data-backdrop='none'] .board-surface {
   background: linear-gradient(var(--canvas) 0 0) 0 var(--work-top) / 100% calc(100% - var(--work-top)) no-repeat;
 }
 /* Always a layer of its own, so that it can move without being drawn again. */
@@ -835,31 +856,23 @@ h1 {
   inset: auto 0 0;
   height: var(--board-edge-height);
 }
-.board-title {
+/* A group of one button, which is ice only under the pointer and while the list of boards is open. */
+.board-title[data-ice] {
+  flex: 0 1 auto;
   min-width: 0;
+  /* The name moves past its place during a switch of boards. */
+  overflow: visible;
+  --ice-ink: var(--muted);
   font-size: 13px;
   font-weight: 650;
   letter-spacing: normal;
 }
-.board-trigger {
-  display: flex;
+.board-title > .board-trigger {
+  justify-content: flex-start;
   gap: 7px;
-  align-items: center;
-  min-height: 34px;
-  max-width: 100%;
-  padding: 5px 8px;
-  border-radius: 11px;
-  color: var(--muted);
-  transition: var(--transition-colors);
-}
-.board-trigger:hover,
-.board-trigger[aria-expanded='true'] {
-  background: var(--tint-fill);
-  box-shadow: 0 0 0 1px var(--tint-outline);
-  color: var(--ice-hot);
-}
-.board-trigger svg {
-  flex: none;
+  min-width: 0;
+  padding: 0 8px;
+  font-weight: inherit;
 }
 .board-trigger[data-home] .lucide-layout-grid,
 .board-trigger:not([data-home]) .lucide-house {
@@ -1041,6 +1054,9 @@ h1 {
 }
 .widget-dock-zone:is(:hover, :focus-within) > .widget-dock::after { opacity: 0; }
 .widget-dock > .ice-cell { padding-left: 24px; }
+/* Its clip-path leaves nothing to blur, so it stays opaque. */
+.widget-dock { --ice-clear: var(--ice-solid); }
+.widget-dock > .frost { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .widget-preview {
   position: absolute;
   left: calc(100% + 8px);
@@ -1066,7 +1082,7 @@ h1 {
   position: fixed;
   z-index: 12;
   min-width: 184px;
-  animation: widget-menu-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
+  animation: widget-menu-in var(--motion-quick) var(--motion-ease) backwards, motion-blur-in var(--motion-quick) linear;
 }
 .widget-context-menu > [data-ice] { display: flex; }
 .sub-menu {
@@ -1078,7 +1094,9 @@ h1 {
   width: 300px;
   padding: 10px;
   border-radius: 12px;
-  background: var(--ice-solid);
+  background: var(--ice-clear);
+  -webkit-backdrop-filter: var(--ice-frost);
+  backdrop-filter: var(--ice-frost);
   box-shadow: 0 0 0 1px var(--line), 0 10px 16px var(--ice-float);
 }
 @keyframes widget-menu-in {
@@ -1122,7 +1140,7 @@ h1 {
   width: min(485px, calc(100vw - 32px));
   border-radius: 24px;
   overscroll-behavior: contain;
-  animation: popover-in var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
+  animation: popover-in var(--motion-panel) var(--motion-ease) backwards, motion-blur-in var(--motion-panel) linear;
 }
 .popover:focus-visible {
   outline: none;
@@ -1133,6 +1151,9 @@ h1 {
   padding: 10px;
   overflow: visible;
   border-radius: 18px;
+  background: var(--ice-clear);
+  -webkit-backdrop-filter: var(--ice-frost);
+  backdrop-filter: var(--ice-frost);
 }
 /* A menu is its own panel. */
 .popover[data-compact]:has(> [data-solid]) {

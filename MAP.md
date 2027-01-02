@@ -66,6 +66,7 @@ Assist: boards with tiled widgets (day timeline, notes, pictures and custom ones
   - Obsidian link code, "Отримати код", `.pair-code`;
   - browser notifications switch, when push is available, `.switch`, `web/usePush.ts`;
   - "Motion blur" switch, `web/motionBlur.ts` (`motionBlurOn`, `data-motion-blur="off"` on `<html>`): turns off `--motion-blur` in `web/style.css`, the blur along the way of dragged and moved things (`web/motionTrail.ts`, `trail`) and the blur of the board previews;
+  - "Background" choice and "Glint on the edges" switch (off by default), `web/background.ts` (`backdrop`, `glint`, `data-backdrop` and `data-glint` on `<html>`): draws the picture once for each theme and sets `--backdrop`, `--backdrop-soft`, `--backdrop-glint`; `.widget-grid > .panel` in `web/style.css` lays the soft copy under the veil (`--veil` in `web/theme.css`). An own photo is kept in IndexedDB. Settings on `<html>` in general: `web/rootSetting.ts`
   - widget layout and "Додати віджет";
   - account with the email blurred until a click (`web/PrivateText.tsx`) and "Вийти".
   - Code: `web/SettingsContent.tsx`, `.integration`; `web/Popover.tsx`; `web/main.tsx`, `openSettings`.
@@ -87,7 +88,7 @@ Assist: boards with tiled widgets (day timeline, notes, pictures and custom ones
 - API client, types and date helpers. `web/model.ts`, `api`, `ApiError`, `Board`, `Task`, `Note`, `Workspace`
 - Styles: layout and components `web/style.css`; theme tokens `web/theme.css`
 - Service worker for Web Push notifications. `public/sw.js`
-- Buttons: one layer of "ice" drawn on a canvas under a group of neighbours, parting around the pointed and the chosen one. `web/ice/ice.ts` (`ice`, a ref for an element with `data-ice="group|pick|menu|one|switch"`, children `.ice-cell`), `web/ice/Button.tsx`, `web/ice/ice.css`; round or square is a setting
+- Buttons: one layer of "ice" drawn on a canvas under a group of neighbours, parting around the pointed and the chosen one. `web/ice/ice.ts` (`ice`, a ref for an element with `data-ice="group|pick|menu|one|switch"`, children `.ice-cell`), `web/ice/Button.tsx`, `web/ice/ice.css`; round or square is a setting Groups with `data-solid` or `data-glass` are see-through: a `.frost` pane with a blur under every piece.
 - Dev server proxying `/api` and `/auth` to port 3001. `vite.config.ts`
 
 - Titles and excerpts without Markdown marks, for everything that cannot show formatting. `shared/plainText.ts`, `withoutMarks`

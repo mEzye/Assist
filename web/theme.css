@@ -65,6 +65,8 @@
   --ice-ink: var(--control-ink);
   --ice-hot: #0d1320;
   --ice-solid: #fcfcfd;
+  --ice-clear: rgb(252 252 253 / 46%);
+  --ice-frost: blur(11px) saturate(180%) brightness(1.06);
   --ice-float: rgb(24 32 50 / 20%);
   --cta: #0b1020;
   --cta-ink: #fff;
@@ -76,6 +78,11 @@
   --panel-shadow: 0 1px 2px rgb(20 32 70 / 6%), 0 22px 44px -28px var(--glass-shadow);
 }
 
+/* A picture behind the widgets, see `background.ts`: the veil of a widget over the soft copy of it, and its edge. */
+:root {
+  --veil: rgb(252 252 253 / 58%);
+  --widget-edge: var(--glass-edge);
+}
 :root[data-theme='dark'] {
   color-scheme: dark;
   --canvas: var(--entry-canvas);
@@ -141,6 +148,8 @@
   --mark-glow: rgb(34 95 255 / 0%);
   --ice-hot: #fff;
   --ice-solid: #131a29;
+  --ice-clear: rgb(13 19 33 / 42%);
+  --ice-frost: blur(11px) saturate(135%) brightness(1.08);
   --ice-float: rgb(0 0 0 / 55%);
   --cta: #f3f5fa;
   --cta-ink: #05070c;
@@ -150,6 +159,31 @@
   --tint-fill-hover: linear-gradient(180deg, rgb(214 230 255 / 20%), rgb(190 215 255 / 11%));
   --float-fill: rgb(12 17 29 / 78%);
   --panel-shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 22px 44px -26px var(--glass-shadow);
+}
+
+:root[data-theme='dark'] {
+  --veil: rgb(10 14 24 / 56%);
+}
+/* A photo is not soft by itself: it is veiled more. */
+:root[data-backdrop='own'] {
+  --veil: rgb(252 252 253 / 72%);
+}
+:root[data-theme='dark'][data-backdrop='own'] {
+  --veil: rgb(10 14 24 / 70%);
+}
+:root[data-backdrop='none'] {
+  --veil: var(--paper);
+  --widget-edge: var(--line);
+}
+:root:not([data-backdrop='none']) .widget-grid > .timeline {
+  --grid: rgb(247 249 253 / 45%);
+}
+:root[data-theme='dark']:not([data-backdrop='none']) .widget-grid > .timeline {
+  --grid: rgb(8 12 21 / 45%);
+}
+/* The widget itself has the fill that lets the picture through. */
+:root:not([data-backdrop='none']) .widget-grid > .panel :is(.time-track, .note-stage, .note-actions) {
+  background: none;
 }
 
 @property --assist-theme-radius {

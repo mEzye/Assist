@@ -84,7 +84,18 @@ function clearDrag(drag: Drag, returnToSlot = false) {
       duration: 160,
       easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
     });
-  if (animateReturn) trail(drag.panel);
+  if (animateReturn) {
+    // The picture behind the widget stays in place while the widget returns over it.
+    const [veil, soft] = getComputedStyle(drag.panel).backgroundPosition.split(', ');
+    const [x, y] = (soft ?? '').split(' ').map(parseFloat);
+    const [fromX, fromY = 0] = offset.split(' ').map(parseFloat);
+    if (Number.isFinite(x + y + fromX))
+      drag.panel.animate([{ backgroundPosition: `${veil}, ${x - fromX}px ${y - fromY}px` }, { backgroundPosition: `${veil}, ${x}px ${y}px` }], {
+        duration: 160,
+        easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
+      });
+    trail(drag.panel);
+  }
 }
 
 export function useWidgetDrag(
