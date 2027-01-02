@@ -8,6 +8,7 @@ import {
 import { validWeatherSettings } from '../shared/place.js';
 import { get, id, list, put, remove } from './store.js';
 import { media } from './media.js';
+import { registerLink } from './link.js';
 import { fail } from './messages.js';
 
 const itemLimit = 1000;
@@ -60,6 +61,8 @@ async function ownFiles(userId: string, data: WidgetItem['data'], known: string[
 type RequireUser = (req: any, reply: any) => Promise<{ id: string } | null>;
 
 export function registerWidgets(app: FastifyInstance, requireUser: RequireUser) {
+  // What the panel that adds to a widget reads from other sites.
+  registerLink(app, requireUser);
   /** A route of the signed-in user. */
   const route = (
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',

@@ -1,0 +1,185 @@
+/* A task written in its card (`TaskEditor.tsx`): the card, its grips, the strip under it and the lists. */
+[data-editing],
+[data-editing] + .event-clip {
+  visibility: hidden;
+}
+
+.time-task.task-draft {
+  z-index: 4;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-line) 40%, transparent);
+  transition: left 0.2s var(--motion-ease), width 0.2s var(--motion-ease);
+  animation: surface-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
+}
+.time-task.task-draft:hover {
+  filter: none;
+}
+.time-task.task-draft.float {
+  position: fixed;
+  z-index: 10;
+  height: auto;
+  min-height: 48px;
+}
+.task-draft > input:not([type='checkbox']) {
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 730;
+  line-height: 1.3;
+}
+.task-draft > input:not([type='checkbox']):focus-visible {
+  box-shadow: none;
+}
+.task-draft > input::placeholder {
+  color: inherit;
+  opacity: 0.6;
+}
+@media (pointer: coarse) {
+  /* A smaller font would make the phone zoom in. */
+  .task-draft > input:not([type='checkbox']) {
+    font-size: 16px;
+  }
+}
+.task-grip {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  width: 10px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.task-grip::after {
+  content: '';
+  position: absolute;
+  inset-block: 6px;
+  left: 3px;
+  width: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.task-grip[data-edge='start'] { left: -7px; }
+.task-grip[data-edge='end'] { right: -5px; }
+
+.task-tools {
+  position: fixed;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  max-width: calc(100vw - 16px);
+  animation: surface-in var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
+}
+.task-tools[data-up] {
+  flex-direction: column-reverse;
+}
+.task-line {
+  max-width: 300px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--ice-solid);
+  box-shadow: 0 10px 16px -8px var(--ice-float);
+  font-size: 12.5px;
+}
+.task-fold {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  animation: task-unfold 0.19s var(--motion-ease) both;
+}
+.task-fold.out {
+  animation: task-fold 0.16s var(--motion-ease) both;
+  pointer-events: none;
+}
+@keyframes task-unfold {
+  from { opacity: 0; clip-path: inset(0 0 100%); filter: blur(var(--motion-blur)); }
+  to { opacity: 1; clip-path: inset(0); }
+}
+@keyframes task-fold {
+  to { opacity: 0; clip-path: inset(0 0 100%); filter: blur(var(--motion-blur)); }
+}
+/* The list still ends its animation, which takes it away. */
+@media (prefers-reduced-motion: reduce) {
+  .time-task.task-draft,
+  .task-tools {
+    animation: none;
+    transition: none;
+  }
+  .task-fold,
+  .task-fold.out {
+    animation-duration: 1ms;
+  }
+}
+.task-fold > * {
+  flex: none;
+}
+.task-fold [data-ice='menu'] {
+  min-width: 168px;
+  max-width: min(280px, calc(100vw - 16px));
+}
+.task-fold [data-ice='menu'] > .ice-cell > span {
+  min-width: 0;
+  margin: 0 auto 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-fold small {
+  color: var(--muted);
+}
+.task-fold > label {
+  display: grid;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: var(--ice-solid);
+  color: var(--muted);
+  font-size: 12px;
+}
+.task-fold input:not([type='checkbox']) {
+  width: 168px;
+  min-height: 32px;
+  border-radius: 8px;
+  background: var(--ice-solid);
+}
+.task-columns {
+  display: flex;
+  gap: 5px;
+}
+.task-column {
+  display: grid;
+  gap: 5px;
+}
+.task-column input:not([type='checkbox']) {
+  width: 104px;
+}
+.task-scroll {
+  max-height: 160px;
+  overflow: hidden auto;
+  border-radius: 9px;
+  scrollbar-width: none;
+  position: relative;
+}
+.task-column [data-ice='menu'] {
+  min-width: 104px;
+  font-variant-numeric: tabular-nums;
+}
+.task-scroll canvas {
+  filter: none;
+}
+.task-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 2px;
+  border-radius: 50%;
+}

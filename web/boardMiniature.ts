@@ -79,6 +79,7 @@ export async function writeMiniature(picture: HTMLElement): Promise<Miniature | 
       if (from.type === 'checkbox') to.toggleAttribute('checked', from.checked);
       else to.setAttribute('value', from.value);
     } else if (from instanceof HTMLTextAreaElement) to.textContent = from.value;
+    else if (from instanceof HTMLCanvasElement) to.style.background = `url(${from.toDataURL()}) 0 / 100% 100%`;
   });
 
   // The styles of a board depend on what it lies in.

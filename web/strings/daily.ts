@@ -1,6 +1,5 @@
 // Strings of the Daily board: its ready set, today, the notes of the day and the weather.
 export const en = {
-  'daily.name': 'Daily',
   'daily.nothing': 'Nothing planned today.',
   'daily.noNotes': 'No notes for today.',
   'weather.city': 'City',
@@ -22,7 +21,6 @@ export const en = {
 };
 
 export const uk: Record<keyof typeof en, string> = {
-  'daily.name': 'Daily',
   'daily.nothing': 'На сьогодні нічого не заплановано.',
   'daily.noNotes': 'Заміток на сьогодні немає.',
   'weather.city': 'Місто',

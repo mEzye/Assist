@@ -6,6 +6,10 @@ const popoverGutter = 16;
 /** Above a button of the capsule it must clear the capsule too. */
 const popoverLift = 14;
 
+let click: { x: number; y: number } | undefined;
+addEventListener('pointerdown', ({ clientX: x, clientY: y }) => { click = { x, y }; }, true);
+addEventListener('keydown', () => { click = undefined; }, true);
+
 // A dialog anchored under the button that opened it, aligned to the button's edge nearest the viewport
 // edge and clamped to the viewport; above the button where there is no room under it. It scales in from the button; there is no scrim. A click outside,
 // Esc or a click on a trigger (the anchor, or `toggle`) dismisses it after the close animation.
@@ -21,20 +25,21 @@ export function Popover({
   title: string;
   anchor: HTMLElement;
   toggle?: HTMLElement | null;
-  /** A small panel without a heading. The focus goes to its first field. */
+  /** A small panel without a heading. The focus goes to its first field, or to what has `data-first`. */
   compact?: boolean;
   close: () => void;
-  onClosing: () => void;
+  onClosing?: () => void;
   children: ReactNode | ((dismiss: () => void) => ReactNode);
 }) {
   const panel = useRef<HTMLElement>(null);
+  const [from] = useState(click);
   const [place, setPlace] = useState<CSSProperties>();
   const [closing, setClosing] = useState(false);
   const dismiss = useCallback(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) close();
     else {
       setClosing(true);
-      onClosing();
+      onClosing?.();
     }
   }, [close, onClosing]);
 
@@ -42,13 +47,15 @@ export function Popover({
     function position() {
       const node = panel.current;
       if (!node) return;
-      const rect = anchor.getBoundingClientRect();
+      let rect = anchor.getBoundingClientRect();
+      // Something large, like a widget: the panel opens where it was clicked.
+      if (compact && rect.height > 120 && from) rect = new DOMRect(from.x, from.y);
       const width = node.offsetWidth;
       const middle = rect.left + rect.width / 2;
       const preferred = compact ? middle - width / 2 : rect.left + rect.width / 2 > innerWidth / 2 ? rect.right - width : rect.left;
       const left = Math.max(popoverGutter, Math.min(preferred, innerWidth - popoverGutter - width));
       const up = compact && rect.bottom + popoverGap + node.offsetHeight > innerHeight - popoverGutter;
-      const top = up ? rect.top - popoverLift - node.offsetHeight : rect.bottom + popoverGap;
+      const top = Math.max(popoverGutter, up ? rect.top - popoverLift - node.offsetHeight : rect.bottom + popoverGap);
       setPlace({
         left,
         top,
@@ -58,15 +65,20 @@ export function Popover({
       });
     }
     position();
+    const resized = new ResizeObserver(position);
+    resized.observe(panel.current!);
     addEventListener('resize', position);
-    return () => removeEventListener('resize', position);
+    return () => {
+      resized.disconnect();
+      removeEventListener('resize', position);
+    };
   }, [anchor, compact]);
 
   // The panel is hidden until it is placed, and a hidden element cannot take the focus.
   const placed = Boolean(place);
   useEffect(() => {
     if (!placed) return;
-    const field = compact ? panel.current?.querySelector('input') : undefined;
+    const field = compact ? panel.current?.querySelector<HTMLElement>('[data-first], input, textarea, button') : undefined;
     (field ?? panel.current)?.focus({ preventScroll: true });
   }, [placed]);
   // Only when it goes away: the listeners below are renewed on every render of the app.
@@ -106,11 +118,7 @@ export function Popover({
       style={place ?? { visibility: 'hidden' }}
       onAnimationEnd={(event) => closing && event.target === event.currentTarget && close()}
     >
-      {!compact && (
-        <div className="modal-head">
-          <h2>{title}</h2>
-        </div>
-      )}
+      {!compact && <h2>{title}</h2>}
       {typeof children === 'function' ? children(dismiss) : children}
     </section>
   );

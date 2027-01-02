@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { ice } from './ice/ice';
 
 export type MenuAction = { label: string; icon: LucideIcon; run: () => void; danger?: boolean };
 
@@ -16,6 +17,7 @@ export function WidgetContextMenu({ title, x, y, anchor, actions, onClose }: {
   const closing = useRef(false);
   const exit = useRef<Animation>(undefined);
 
+  useLayoutEffect(() => ice(menu.current), []);
   useLayoutEffect(() => {
     const panel = menu.current;
     if (!panel) return;
@@ -98,10 +100,10 @@ export function WidgetContextMenu({ title, x, y, anchor, actions, onClose }: {
   }
 
   return (
-    <div className="widget-context-menu" role="menu" aria-label={title} ref={menu} onKeyDown={navigate}>
+    <div className="widget-context-menu" data-ice="menu" data-solid="" role="menu" aria-label={title} ref={menu} onKeyDown={navigate}>
       {actions.map(({ label, icon: Icon, run, danger }) => (
-        <button type="button" role="menuitem" tabIndex={-1} key={label}
-          className={danger ? 'widget-menu-danger' : undefined} onClick={() => close(true, run)}>
+        <button type="button" role="menuitem" tabIndex={-1} key={label} className="ice-cell" data-danger={danger || undefined}
+          onClick={() => close(true, run)}>
           <Icon size={16} aria-hidden="true" /> {label}
         </button>
       ))}

@@ -1,12 +1,15 @@
-// A placed widget drawn from its template: pictures as covers on a shelf, or rows.
+// A placed widget drawn from its template: pictures on shelves, cards of words, or rows.
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties, DragEvent, KeyboardEvent } from 'react';
-import { ImagePlus, Undo2 } from 'lucide-react';
+import type { DragEvent, KeyboardEvent, MouseEvent } from 'react';
+import { Ellipsis, Plus, Search, Undo2, X } from 'lucide-react';
 import type { PlacedWidget, WidgetTemplate } from '../../shared/widgets';
-import { columnGap, gridColumns, ShowAll, useColumn, useFirstRows } from '../boardColumn';
+import { ShowAll, useColumn, useFirstRows } from '../boardColumn';
 import { useT } from '../i18n';
+import { ice } from '../ice/ice';
+import '../ice/ice.css';
 import type { TileRect } from '../tiles';
-import { fieldsOf } from './fields';
+import { AddItem } from './AddItem';
+import { asImage, asText, fieldsOf, nameOf } from './fields';
 import { isPicture, uploadImage } from './images';
 import { cellShapes, ItemCard, ThoughtCard } from './ItemCard';
 import type { CardActions } from './ItemCard';
@@ -15,6 +18,8 @@ import { ItemView } from './ItemView';
 import './items.css';
 import { orderBetween } from './layout';
 import { describeWidget } from './registry';
+import { Shelf } from './Shelf';
+import { Thoughts } from './Thoughts';
 import { useItems } from './useItems';
 import { useReorder } from './useReorder';
 import { cardKeys, useUploads } from './useUploads';
@@ -38,6 +43,8 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
   const fields = template ? fieldsOf(template) : { shown: [], all: [] };
   const imageField = fields.all.find((field) => field.type === 'image');
   const captionField = fields.shown.find((field) => field.type === 'text');
+  // A picture with a check is a film to watch or watched, whatever the template is called.
+  const checkField = imageField && fields.all.find((field) => field.type === 'check');
   const grid = view?.type === 'grid' && !!imageField;
   /** Cards of words: a grid without a picture, such as the ideas. */
   const thoughts = view?.type === 'grid' && !imageField && !!captionField;
@@ -53,6 +60,12 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
   const [moved, setMoved] = useState('');
   /** Where to put the focus after the next draw: the key of a card. */
   const refocus = useRef<string>(undefined);
+  const [search, setSearch] = useState<string>();
+  /** The button the panel that adds stands at. */
+  const [adding, setAdding] = useState<HTMLElement>();
+  /** The one just added by the panel, which lands on its shelf. */
+  const [landed, setLanded] = useState<string>();
+  const query = search?.trim().toLowerCase() ?? '';
 
   const entries = [
     ...(items ?? []).map((item) => ({ key: cardKeys.get(item.id) ?? item.id, order: item.order, item, upload: undefined })),
@@ -63,11 +76,10 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
   const writable = (key: string) => byKey.has(key) && !byKey.get(key)!.upload?.error;
   const writingNow = writing.find(writable);
 
-  const ratio = (view?.type === 'grid' && view.ratio) || 'portrait';
+  const ratio = cellShapes[(view?.type === 'grid' && view.ratio) || 'portrait'];
   const column = useColumn();
-  const columns = column ? gridColumns(column.width, ratio) : 0;
   // Two rows of covers, or four of a list.
-  const rows = useFirstRows(entries.length, grid ? columns * 2 : 4);
+  const rows = useFirstRows(entries.length, grid ? Math.max(3, Math.round((column?.width ?? 0) / 118)) * 2 : 4);
 
   function place(key: string, order: string[]) {
     const entry = byKey.get(key);
@@ -77,6 +89,9 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
     setMoved(t('items.moved', { place: at + 1, count: order.length }));
   }
   const reorder = useReorder(body, entries.map((entry) => entry.key), place);
+
+  const texts = (key: string) => Object.values(byKey.get(key)?.item?.data ?? {})
+    .some((value) => asText(value).toLowerCase().includes(query));
 
   /** A new thought goes first, right under the field it was written in. */
   async function think(field: HTMLTextAreaElement) {
@@ -91,7 +106,8 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
 
   useEffect(() => {
     if (!refocus.current) return;
-    body.current?.querySelector<HTMLElement>(`[data-key="${refocus.current}"] :is(.item-cover, .item-row-open, .item-thought-open)`)?.focus();
+    body.current?.querySelector<HTMLElement>(`[data-key="${refocus.current}"] :is(.item-cover, .item-row-open, .item-thought-open)`)
+      ?.focus({ preventScroll: true });
     refocus.current = undefined;
   });
 
@@ -204,73 +220,126 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
   };
 
   const pick = () => picker.current?.click();
-  const shownKeys = reorder.order.slice(0, compact ? previewCount : rows.shown);
-  const more = column && entries.length > 0 && (
-    <div className="column-more">
-      <ShowAll rows={rows} total={entries.length} />
-      {grid && takesPictures && (
-        <button type="button" className="column-add" onClick={pick}><ImagePlus size={16} />{t('items.addPictures')}</button>
+  const shownKeys = query ? reorder.order.filter(texts) : reorder.order.slice(0, compact ? previewCount : rows.shown);
+  const more = !query && column && rows.long && (
+    <div className="column-more"><ShowAll rows={rows} total={entries.length} /></div>
+  );
+
+  /** The menu of the widget, the same one a right click gives, under the button. */
+  function openMenu(event: MouseEvent<HTMLButtonElement>) {
+    const box = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.dispatchEvent(new window.MouseEvent('contextmenu',
+      { bubbles: true, cancelable: true, clientX: box.left, clientY: box.bottom }));
+  }
+  function addNew(event: MouseEvent<HTMLButtonElement>) {
+    if (grid) setAdding(adding ? undefined : event.currentTarget);
+    else body.current?.querySelector<HTMLInputElement>('.item-addrow input')?.focus();
+  }
+  const searching = search !== undefined;
+  const heading = compact ? undefined : (
+    <div className="items-head" data-searching={searching || undefined}>
+      <h2>{info.title}</h2>
+      {searching && (
+        <>
+          <input autoFocus spellCheck={false} aria-label={`${t('items.search')}: ${info.title}`} value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              event.stopPropagation();
+              setSearch(undefined);
+            }}
+            onBlur={(event) => !search.trim() &&
+              !event.currentTarget.closest('.panel-head')!.contains(event.relatedTarget) && setSearch(undefined)} />
+          {query && <span role="status">{t('items.found', { found: shownKeys.length, count: entries.length })}</span>}
+        </>
+      )}
+    </div>
+  );
+  const actionsBar = compact ? undefined : (
+    <div className="items-actions" data-ice="group" data-hover="" data-size="s" ref={ice}>
+      <button type="button" className="ice-cell" title={t(searching ? 'items.searchClose' : 'items.search')}
+        aria-label={t(searching ? 'items.searchClose' : 'items.search')}
+        onClick={() => setSearch(searching ? undefined : '')}>
+        {searching ? <X size={15} /> : <Search size={15} />}
+      </button>
+      <button type="button" className="ice-cell" title={t('items.more')} aria-label={t('items.more')} onClick={openMenu}>
+        <Ellipsis size={15} />
+      </button>
+      {!thoughts && template && (
+        <button type="button" className="ice-cell" title={t('items.add')} aria-label={t('items.add')} onClick={addNew}>
+          <Plus size={15} />
+        </button>
       )}
     </div>
   );
 
+  const shelfEntries = grid ? shownKeys.flatMap((key) => {
+    const entry = byKey.get(key);
+    if (!entry) return [];
+    const image = asImage(entry.item?.data[imageField.key]);
+    return [{
+      key, name: (entry.item ? nameOf(entry.item, fields.shown) : entry.upload!.caption) || t('items.untitled'),
+      done: !!checkField && entry.item?.data[checkField.key] === true, width: image?.width, height: image?.height,
+    }];
+  }) : [];
+  const empty = !entries.length ? (grid ? t('items.dropHint') : compact ? t('widgets.empty') : '')
+    : query && !shownKeys.length ? t('items.noneFound') : '';
+
   return (
-    <WidgetFrame id={widget.id} className="template-widget" title={info.title} aria-label={info.title} tile={tile}
+    <WidgetFrame id={widget.id} className="template-widget" title={info.title} heading={heading} actions={actionsBar}
+      aria-label={info.title} tile={tile}
       collapseLabel={info.collapseLabel} onCollapse={compact ? undefined : onCollapse} {...dropHandlers}>
+      {thoughts && !compact && items && (
+        <label className="item-think">
+          <textarea rows={1} maxLength={5000} enterKeyHint="enter" aria-label={t('ideas.field')} placeholder={t('ideas.new')}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.currentTarget.value = '';
+                event.currentTarget.blur();
+              }
+              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              void think(event.currentTarget);
+            }} />
+        </label>
+      )}
       <div className="widget-body items-body" ref={body} data-compact={compact || undefined}>
         {!template ? (
           <p className="widget-message">{t('widgets.templateGone')}</p>
         ) : !items ? null : thoughts ? (
           <>
-            {!compact && (
-              <textarea className="item-think" rows={1} maxLength={5000} enterKeyHint="enter"
-                aria-label={t('ideas.field')} placeholder={t('ideas.placeholder')}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
-                  event.preventDefault();
-                  void think(event.currentTarget);
-                }} />
-            )}
-            {!items.length && compact && <p className="widget-message">{t('widgets.empty')}</p>}
-            <ul className="item-thoughts">
+            <Thoughts>
               {shownKeys.map((key) => {
                 const item = byKey.get(key)?.item;
                 return item && (
-                  <ThoughtCard key={key} cardKey={key} item={item} field={captionField!}
+                  <ThoughtCard key={key} cardKey={key} item={item} field={captionField!} query={query}
                     dragging={reorder.dragging === key} compact={compact} actions={actions} />
                 );
               })}
-            </ul>
+            </Thoughts>
+            {empty && <p className="widget-message">{empty}</p>}
             {more}
           </>
         ) : grid ? (
           <>
-          <ul className="item-grid" data-ratio={ratio}
-            style={column ? { '--columns': columns, columnGap } as CSSProperties : undefined}>
-            {shownKeys.map((key) => {
-              const entry = byKey.get(key);
-              return entry && (
-                <ItemCard key={key} cardKey={key} item={entry.item} upload={entry.upload} fields={fields.shown}
-                  cell={cellShapes[ratio]} writing={writingNow === key} dragging={reorder.dragging === key} compact={compact} actions={actions} />
-              );
-            })}
-            {!compact && !(column && entries.length) && (
-              <li className="item-card item-new">
-                <div className="item-cell">
-                  <button type="button" className="item-cover" aria-label={t('items.addPictures')} title={t('items.dropHint')} onClick={pick}>
-                    <ImagePlus size={20} />
-                  </button>
-                </div>
-                {!entries.length && <p className="item-hint">{t('items.dropHint')}</p>}
-              </li>
-            )}
-            {compact && !entries.length && <li className="widget-message">{t('widgets.empty')}</li>}
-          </ul>
-          {more}
+            <Shelf entries={shelfEntries} films={!!checkField} ratio={ratio} column={!!column}
+              plain={!!writingNow || uploads.length > 0} dragging={!!reorder.dragging}>
+              {(key, spot, peek) => {
+                const entry = byKey.get(key)!;
+                return (
+                  <ItemCard key={key} cardKey={key} item={entry.item} upload={entry.upload} fields={fields.shown}
+                    check={checkField} place={spot} peek={peek} query={query} writing={writingNow === key}
+                    landing={landed === key} landed={() => setLanded(undefined)}
+                    dragging={reorder.dragging === key} compact={compact} actions={actions} />
+                );
+              }}
+            </Shelf>
+            {empty && <p className="shelf-empty">{empty}</p>}
+            {more}
           </>
         ) : (
           <>
-            {!items.length && compact && <p className="widget-message">{t('widgets.empty')}</p>}
+            {empty && <p className="widget-message">{empty}</p>}
             <ItemList items={shownKeys.flatMap((key) => byKey.get(key)?.item ? [{ key, item: byKey.get(key)!.item! }] : [])}
               fields={fields.shown} compact={compact} dragging={reorder.dragging} actions={actions}
               add={(data) => {
@@ -301,6 +370,17 @@ export function TemplateWidget({ widget, template, tile, compact, onCollapse, on
         </div>
       )}
       <span className="item-live" aria-live="polite">{moved}</span>
+
+      {adding && items && (
+        <AddItem anchor={adding} title={t('items.add')} fields={fields.all} film={!!checkField} several={addFiles}
+          close={() => setAdding(undefined)}
+          add={(data) => {
+            body.current!.scrollTop = 0;
+            rows.setOpen(true);
+            // First on the shelves, where it is seen landing.
+            return add(data, Math.min(1, ...items.map((item) => item.order)) - 1, setLanded);
+          }} />
+      )}
 
       {current && (
         <ItemView item={current.item!} fields={fields.all} onError={onError}

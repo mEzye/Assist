@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, ImagePlus, Trash2, X } from 'lucide-react';
 import type { FieldValue, WidgetItem } from '../../shared/widgets';
 import { useT } from '../i18n';
+import { Button } from '../ice/Button';
+import { ice } from '../ice/ice';
 import { asImage, asText, nameOf, readLink } from './fields';
 import type { Field } from './fields';
 import { CheckValue, LinkValue } from './FieldValues';
@@ -127,15 +129,17 @@ export function ItemView({ item, fields, close, previous, next, change, remove, 
         )}
         <div className="item-view-side">
           <div className="item-view-head">
-            <button type="button" className="icon-button quiet" aria-label={t('items.previous')} disabled={!previous} onClick={previous}>
-              <ChevronLeft size={19} />
-            </button>
-            <button type="button" className="icon-button quiet" aria-label={t('items.next')} disabled={!next} onClick={next}>
-              <ChevronRight size={19} />
-            </button>
-            <button type="button" className="icon-button quiet item-view-close" aria-label={t('common.close')} onClick={close}>
+            <div data-ice="group" data-hover="" ref={ice}>
+              <button type="button" className="ice-cell" aria-label={t('items.previous')} disabled={!previous} onClick={previous}>
+                <ChevronLeft size={19} />
+              </button>
+              <button type="button" className="ice-cell" aria-label={t('items.next')} disabled={!next} onClick={next}>
+                <ChevronRight size={19} />
+              </button>
+            </div>
+            <Button className="item-view-close" aria-label={t('common.close')} onClick={close}>
               <X size={19} />
-            </button>
+            </Button>
           </div>
           {fields.map((field) => field.type === 'image' ? null : field.type === 'check' ? (
             <CheckValue key={field.key} field={field} value={item.data[field.key]} name={name} labelled
@@ -144,25 +148,25 @@ export function ItemView({ item, fields, close, previous, next, change, remove, 
             <Editor key={item.id + field.key} field={field} value={item.data[field.key]}
               save={(value) => change(item.id, { [field.key]: value })} />
           ))}
-          <div className="item-view-actions">
+          <div className="item-view-actions" data-ice="group" ref={ice}>
             {imageField && (
-              <>
-                <button type="button" className="button subtle" disabled={uploading} onClick={() => file.current?.click()}>
-                  <ImagePlus size={16} />
-                  {t(image ? 'items.replacePicture' : 'items.addPicture')}
-                </button>
-                <input ref={file} type="file" accept="image/*" hidden
-                  onChange={(event) => {
-                    void setPicture(event.target.files?.[0]);
-                    event.target.value = '';
-                  }} />
-              </>
+              <button type="button" className="ice-cell" data-text="" disabled={uploading} onClick={() => file.current?.click()}>
+                <ImagePlus size={16} />
+                {t(image ? 'items.replacePicture' : 'items.addPicture')}
+              </button>
             )}
-            <button type="button" className="icon-button quiet item-delete" aria-label={t('items.delete')} title={t('items.delete')}
+            <button type="button" className="ice-cell" data-danger="" aria-label={t('items.delete')} title={t('items.delete')}
               onClick={() => remove(item.id)}>
               <Trash2 size={17} />
             </button>
           </div>
+          {imageField && (
+            <input ref={file} type="file" accept="image/*" hidden
+              onChange={(event) => {
+                void setPicture(event.target.files?.[0]);
+                event.target.value = '';
+              }} />
+          )}
         </div>
       </section>
     </div>,

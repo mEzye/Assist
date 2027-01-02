@@ -85,7 +85,6 @@ p {
   margin: 0;
 }
 button,
-.button,
 .tile-icon,
 .board-switcher,
 .time-task,
@@ -124,44 +123,13 @@ button,
 }
 .workspace-actions,
 .actions,
-.panel-title,
-.button,
-.icon-button {
+.panel-title {
   display: flex;
   align-items: center;
 }
 .workspace-actions {
   flex: none;
   gap: 4px;
-}
-.icon-button {
-  justify-content: center;
-  width: 37px;
-  height: 37px;
-  border-radius: 11px;
-  flex: none;
-}
-/* Shared blue-tinted glass for every regular (non-primary) button. */
-.icon-button,
-.button.subtle {
-  background: var(--tint-fill);
-  color: var(--accent-ink);
-  box-shadow: inset 0 1px 0 var(--tint-highlight), 0 0 0 1px var(--tint-outline), 0 6px 14px -8px var(--glass-shadow);
-  transition: var(--transition-colors), box-shadow var(--motion-quick) var(--motion-ease);
-}
-.icon-button:hover,
-.button.subtle:hover {
-  background: var(--tint-fill-hover);
-}
-/* Lighter variant for incidental icon buttons: no fill at rest, tint on hover. */
-.icon-button.quiet {
-  background: none;
-  box-shadow: none;
-  color: var(--muted);
-}
-.icon-button.quiet:hover {
-  background: var(--tint-fill-hover);
-  color: var(--accent-ink);
 }
 .workspace {
   height: 100%;
@@ -177,29 +145,6 @@ h1 {
   line-height: 1.04;
   font-weight: 720;
   letter-spacing: -0.035em;
-}
-.button {
-  justify-content: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 9px 14px;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 650;
-  white-space: nowrap;
-  transition: var(--transition-colors);
-}
-.button.primary {
-  background: var(--cta);
-  color: var(--cta-ink);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 10px 24px -12px var(--glass-shadow);
-}
-.button.primary:hover {
-  background: var(--cta-hover);
-}
-.button.danger {
-  color: var(--danger);
-  background: var(--danger-bg);
 }
 .tile-icon {
   display: inline-grid;
@@ -299,14 +244,8 @@ h1 {
 .tile-divider:focus-visible { outline: none; }
 .tile-divider:focus-visible::after { background: var(--tint-fill-hover); box-shadow: 0 0 0 2px var(--focus); }
 @container (max-width: 340px) {
-  .timeline .now-button {
-    font-size: 0;
-    gap: 0;
-    width: 32px;
-    padding: 0;
-  }
-  .timeline .actions { gap: 3px; }
-  .timeline .actions .icon-button { width: 28px; }
+  .timeline .now-button > span { display: none; }
+  .timeline-days > .ice-cell { min-width: 34px; padding: 0 6px; }
 }
 ::view-transition {
   pointer-events: none;
@@ -491,10 +430,6 @@ h1 {
 .actions {
   gap: 5px;
 }
-.actions .icon-button {
-  width: 32px;
-  height: 34px;
-}
 .collapse-widget {
   position: absolute;
   z-index: 2;
@@ -533,10 +468,6 @@ h1 {
 .collapse-widget:focus-visible {
   outline-offset: -2px;
 }
-.now-button {
-  min-height: 34px;
-  padding: 5px 9px;
-}
 .all-day {
   min-height: 36px;
   display: flex;
@@ -557,18 +488,19 @@ h1 {
   gap: 7px;
   flex-wrap: wrap;
 }
-.day-task,
 .note-row:hover,
 .note-empty:hover {
   background: var(--tint-fill);
   box-shadow: 0 0 0 1px var(--tint-outline);
 }
+/* Calm and neutral, as a card of an idea: the only colour on it is the dot of its board. */
 .day-task {
   display: flex;
   gap: 6px;
   align-items: center;
   padding: 4px 6px 4px 7px;
-  border-radius: 10px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--ink) 6%, var(--paper));
   font-size: 13px;
   font-weight: 550;
 }
@@ -604,6 +536,9 @@ h1 {
   display: grid;
   place-items: center;
   padding: 0;
+}
+.day-task > .checkbox:not(.checked) {
+  border-color: color-mix(in srgb, var(--ink) 28%, transparent);
 }
 .checkbox.checked {
   color: var(--on-solid);
@@ -876,13 +811,9 @@ h1 {
   border-top: 1px solid var(--line);
   text-align: left;
 }
-.notes-footer:hover,
-.notes-back:hover,
-.note-toolbar button:hover,
-.note-toolbar button[aria-pressed='true'],
-.note-toolbar button[aria-expanded='true'] {
+.notes-footer:hover {
   background: var(--tint-fill);
-  color: var(--accent-ink);
+  color: var(--ice-hot);
 }
 .board-switcher {
   position: fixed;
@@ -908,12 +839,10 @@ h1 {
   transition: var(--transition-colors);
 }
 .board-trigger:hover,
-.board-trigger[aria-expanded='true'],
-.widget-context-menu button:hover,
-.widget-context-menu button:focus-visible {
+.board-trigger[aria-expanded='true'] {
   background: var(--tint-fill);
   box-shadow: 0 0 0 1px var(--tint-outline);
-  color: var(--accent-ink);
+  color: var(--ice-hot);
 }
 .board-trigger svg {
   flex: none;
@@ -930,7 +859,6 @@ h1 {
 /* Floating glass. Plain round corners: backdrop-filter and box-shadow ignore corner-shape. */
 .board-options,
 .widget-preview,
-.widget-context-menu,
 .toast {
   corner-shape: round;
   background: var(--float-fill);
@@ -1136,7 +1064,7 @@ h1 {
 .dock-item:focus-visible {
   background: var(--tint-fill-hover);
   box-shadow: 0 0 0 1px var(--tint-outline);
-  color: var(--accent-ink);
+  color: var(--ice-hot);
 }
 /* Keyboard focus only; the outline follows the item's own shape. */
 .dock-item:focus-visible {
@@ -1174,51 +1102,11 @@ h1 {
   border-radius: 0;
   box-shadow: none;
 }
-.widget-context-menu {
+.widget-context-menu[data-ice] {
   position: fixed;
   z-index: 12;
-  display: grid;
-  gap: 2px;
-  width: max-content;
-  min-width: min(184px, calc(100vw - 16px));
-  max-width: calc(100vw - 16px);
-  max-height: calc(100dvh - 16px);
-  padding: 6px;
-  overflow: auto;
-  border-radius: 16px;
-  box-shadow: var(--glass-ring), 0 24px 48px -16px var(--glass-shadow);
+  min-width: 184px;
   animation: widget-menu-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
-}
-.widget-context-menu button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 34px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  text-align: left;
-  font-size: 13px;
-  font-weight: 560;
-}
-.widget-context-menu button svg {
-  flex: none;
-  color: var(--control-ink);
-}
-.widget-context-menu button:hover,
-.widget-context-menu button:focus-visible {
-  outline: none;
-}
-.widget-context-menu button:hover svg,
-.widget-context-menu button:focus-visible svg {
-  color: inherit;
-}
-.widget-context-menu .widget-menu-danger,
-.widget-context-menu .widget-menu-danger svg {
-  color: var(--danger);
-}
-.widget-context-menu .widget-menu-danger:hover,
-.widget-context-menu .widget-menu-danger:focus-visible {
-  background: var(--danger-bg);
 }
 @keyframes widget-menu-in {
   from { opacity: 0; transform: scale(.96); }
@@ -1276,6 +1164,16 @@ h1 {
   overflow: visible;
   border-radius: 18px;
 }
+/* A menu is its own panel. */
+.popover[data-compact]:has(> [data-solid]) {
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .popover[data-closing] {
   animation: popover-out var(--motion-quick) var(--motion-ease) both, motion-blur-out var(--motion-quick) linear;
 }
@@ -1285,11 +1183,7 @@ h1 {
 @keyframes popover-out {
   to { opacity: 0; transform: scale(0.96); }
 }
-.modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+.popover > h2 {
   margin-bottom: 16px;
 }
 .modal h2 {
@@ -1335,79 +1229,9 @@ textarea {
   min-height: 180px;
   padding: 10px 12px;
 }
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
-}
-.form .check-label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-height: 28px;
-}
-.check-label input {
-  width: auto;
-  accent-color: var(--cta);
-}
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 8px;
-}
 .form-error {
   color: var(--danger);
   font-size: 14px;
-}
-.repeat-options {
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--field-border);
-  border-radius: 16px;
-  corner-shape: squircle;
-  background: color-mix(in srgb, var(--subtle) 55%, transparent);
-}
-.weekdays {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 5px;
-}
-.weekdays button {
-  min-width: 0;
-  height: 36px;
-  padding: 0;
-  border-radius: 11px;
-  corner-shape: squircle;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--muted);
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--field-border);
-  transition: var(--transition-colors);
-}
-.weekdays button[aria-pressed='true'] {
-  color: var(--cta-ink);
-  background: var(--cta);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%);
-}
-.scope-ask {
-  display: grid;
-  gap: 4px;
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-  font-weight: 650;
-}
-.scope-note {
-  font-size: 13px;
-  font-weight: 450;
-  color: var(--muted);
-}
-.scope-ask .scope-back {
-  margin-right: auto;
 }
 .repeat-mark {
   display: inline-block;
@@ -1458,18 +1282,6 @@ textarea {
   padding: 8px 0;
   overflow-wrap: anywhere;
   font-size: 13px;
-}
-.notes-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px;
-  margin-inline-start: -5px;
-  border-radius: 10px;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 650;
-  white-space: nowrap;
 }
 .note-status {
   color: var(--muted);
@@ -1622,51 +1434,16 @@ textarea {
   border-top: 1px solid var(--line);
   background: var(--paper);
 }
-.note-toolbar {
-  display: flex;
-  gap: 2px;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  /* Bottom inset + button radius (11px) ~ the widget radius, so the buttons sit concentric with the corner. */
-  padding: 3px var(--widget-inset) 9px;
-}
-.note-toolbar button {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 11px;
-  color: var(--muted);
-}
-.note-toolbar button[aria-pressed='true'] {
-  background: var(--tint-fill-hover);
-  box-shadow: 0 0 0 1px var(--tint-outline);
-}
-.note-toolbar button:focus-visible { outline-offset: -2px; }
-@media (pointer: coarse) {
-  .note-toolbar button { width: 40px; height: 40px; }
-}
+.note-toolbar,
 .note-inserts {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px var(--widget-inset);
-  border-bottom: 1px solid var(--line);
+  margin: 4px calc(var(--widget-inset) - 4px) 8px;
+}
+.note-toolbar > .ice-cell { width: 38px; min-width: 0; padding: 0; }
+.note-inserts {
+  max-width: calc(100% - 2 * var(--widget-inset) + 8px);
+  margin-bottom: 0;
   --enter-y: 4px;
   animation: surface-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
-  font-size: 13px;
-}
-.note-inserts select {
-  width: auto;
-  max-width: 100%;
-}
-.note-inserts .button, .note-inserts select {
-  min-height: 34px;
-  padding: 6px 8px;
-  font-size: 12px;
 }
 .note-conflict {
   padding: 10px 12px;
@@ -1677,18 +1454,6 @@ textarea {
   font-size: 13px;
   --enter-y: 4px;
   animation: surface-in var(--motion-quick) var(--motion-ease) both, motion-blur-in var(--motion-quick) linear;
-}
-.note-conflict .button {
-  margin-top: 6px;
-}
-.note-delete {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: 6px;
-  padding: 6px 1px;
-  color: var(--danger);
-  font-size: 12px;
 }
 .note-preview {
   flex: none;
@@ -1852,8 +1617,7 @@ textarea {
   letter-spacing: -0.035em;
   margin-bottom: 6px;
 }
-.login-form,
-.login-alternative {
+.login-form {
   width: 100%;
 }
 .login .form {
@@ -1865,10 +1629,8 @@ textarea {
   border-radius: 14px;
   font-size: 16px;
 }
-.login .button.primary {
-  min-height: 46px;
-  margin-top: 6px;
-  border-radius: 14px;
+.login [data-ice] > .ice-cell {
+  height: 42px;
   font-size: 15px;
 }
 .login-switch {
@@ -1910,24 +1672,12 @@ textarea {
   .section-label {
     font-size: 10px;
   }
-  .form-row {
-    gap: 6px;
+  .timeline .now-button > span {
+    display: none;
   }
-  .now-button {
-    font-size: 0;
-    gap: 0;
-    width: 32px;
-    padding: 0;
-  }
-  .now-button svg {
-    width: 15px;
-    height: 15px;
-  }
-  .timeline .actions {
-    gap: 3px;
-  }
-  .timeline .actions .icon-button {
-    width: 28px;
+  .timeline-days > .ice-cell {
+    min-width: 34px;
+    padding: 0 6px;
   }
   .timeline .panel-title {
     gap: 6px;

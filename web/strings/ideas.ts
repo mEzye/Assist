@@ -2,7 +2,6 @@
 export const en = {
   'ideas.new': 'New idea',
   'ideas.field': 'New idea',
-  'ideas.placeholder': 'Write an idea, Enter adds it',
   'ideas.boardName': 'Ideas',
   'ideas.saved': 'Idea saved to "{board}"',
   'palette.createIdea': 'Idea: {title}',
@@ -13,7 +12,6 @@ export const en = {
 export const uk: Record<keyof typeof en, string> = {
   'ideas.new': 'Нова ідея',
   'ideas.field': 'Нова ідея',
-  'ideas.placeholder': 'Напиши ідею, Enter додасть',
   'ideas.boardName': 'Ідеї',
   'ideas.saved': 'Ідею збережено на дошку «{board}»',
   'palette.createIdea': 'Ідея: {title}',

@@ -38,6 +38,8 @@
   white-space: nowrap;
   transition: color 160ms;
 }
+/* A list of choices can be a cell too. */
+select.ice-cell { width: auto; min-height: 0; border: 0; background: none; box-shadow: none; }
 .ice-cell > svg { flex: none; }
 .ice-cell[data-text] { padding: 0 14px; }
 [data-ice='one'] > .ice-cell { flex: 1; padding: 0 15px; }
@@ -62,12 +64,14 @@
 /* The button under the pointer widens to one common width, so that it never slips away from the pointer. */
 [data-names] > .ice-cell { justify-content: flex-start; gap: 0; padding: 0 10px; }
 [data-names][data-size='s'] > .ice-cell { padding: 0 7.5px; }
-.ice-name { width: 0; overflow: hidden; opacity: 0; transition: width 240ms var(--motion-ease), opacity 120ms; }
+.ice-name { width: 0; overflow: hidden; text-align: left; opacity: 0; transition: width 240ms var(--motion-ease), opacity 120ms; }
 .ice-name > span { display: inline-block; padding-left: 8px; color: var(--muted); font-weight: 540; }
 .ice-name b { color: var(--ink); font-weight: 650; }
 [data-live] > .ice-name { width: var(--ice-name); opacity: 1; transition: width 240ms var(--motion-ease), opacity 200ms 50ms; }
 /* In a small window the icons wait inside three dots. */
 @media (hover: hover) {
+  /* The buttons cannot be pressed yet, so the group itself feels the pointer. */
+  [data-dots] { pointer-events: auto; }
   [data-dots] > .ice-cell { opacity: 0; transition: opacity 140ms, color 160ms; }
   [data-dots][data-on] > .ice-cell { opacity: 1; transition: opacity 200ms 50ms, color 160ms; }
   [data-dots]:not([data-on]) > .ice-cell { pointer-events: none; }
@@ -75,7 +79,7 @@
     content: '';
     position: absolute;
     inset: 0 12px 0 auto;
-    width: 22px;
+    width: 27px;
     margin-block: auto;
     height: 4px;
     background: radial-gradient(circle, var(--ice-ink) 2px, transparent 2.5px) 0 / 9px 4px space;

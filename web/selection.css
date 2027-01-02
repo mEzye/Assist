@@ -81,13 +81,8 @@
 .selection-bar select:disabled {
   opacity: 0.5;
 }
-.selection-bar .icon-button {
-  width: 32px;
-  height: 34px;
-}
-.selection-bar .selection-delete {
+.selection-bar > [data-ice] {
   margin-left: auto;
-  color: var(--danger);
 }
 
 /* Selected notes. */
@@ -97,30 +92,19 @@
 }
 
 /* The delete question. */
-.confirm-overlay {
-  z-index: 25;
-}
-.modal.confirm-delete {
-  width: 360px;
-}
-.confirm-delete h2 {
-  font-size: 17px;
+.confirm-delete {
+  display: grid;
+  gap: 6px;
+  padding: 2px 2px 0 6px;
   overflow-wrap: anywhere;
 }
 .confirm-delete p {
-  margin-top: 8px;
   font-size: 13px;
   color: var(--muted);
 }
-.confirm-delete:focus-visible {
-  outline: none;
-}
-.confirm-delete .modal-actions {
-  flex-wrap: wrap;
-  margin-top: 18px;
-}
-.confirm-delete .modal-actions > :first-child {
-  margin-right: auto;
+.confirm-delete > [data-ice] {
+  justify-self: end;
+  margin-top: 4px;
 }
 
 /* A double click on the board name or beside the boards goes Home. */

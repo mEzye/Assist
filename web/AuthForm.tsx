@@ -4,6 +4,7 @@ import { api } from './model';
 import type { Session } from './model';
 import { minimumPasswordLength } from '../shared/passwordPolicy';
 import { useT } from './i18n';
+import { Button } from './ice/Button';
 
 export function AuthForm({ googleEnabled, onLogin }: {
   googleEnabled: boolean;
@@ -59,11 +60,11 @@ export function AuthForm({ googleEnabled, onLogin }: {
           {registration && <small id="register-password-help" className="muted">{t('auth.passwordHelp', { count: minimumPasswordLength })}</small>}
         </label>
         {error && <p role="alert" className="form-error">{error}</p>}
-        <button className="button primary" type="submit" disabled={pending} aria-busy={pending}>
+        <Button main type="submit" disabled={pending} aria-busy={pending}>
           {pending ? registration ? t('auth.progress.register') : t('auth.progress.signIn') : action}
-        </button>
+        </Button>
       </form>
-      {googleEnabled && <a className="button subtle login-alternative" href="/auth/google">{t('auth.google')}</a>}
+      {googleEnabled && <a className="login-switch" href="/auth/google">{t('auth.google')}</a>}
       <button type="button" className="login-switch" disabled={pending} onClick={() => {
         setRegistration(!registration);
         setError('');

@@ -1,14 +1,13 @@
-// One card: the picture on the common line, its caption and the quiet rest.
-import { useRef } from 'react';
-import type { KeyboardEvent, PointerEvent } from 'react';
-import { RotateCw, Trash2, X } from 'lucide-react';
+// One card: a picture on its shelf, or a thought.
+import { useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import { Check, RotateCw, X } from 'lucide-react';
 import type { WidgetItem } from '../../shared/widgets';
 import { useT } from '../i18n';
 import { asImage, asText, nameOf } from './fields';
 import type { Field } from './fields';
-import { CheckValue, LinkValue } from './FieldValues';
 import { mediaUrl } from './images';
-import { coverBox } from './layout';
+import type { Place } from './shelfLayout';
 import type { Upload } from './useUploads';
 
 export const cellShapes = { portrait: 2 / 3, square: 1, landscape: 3 / 2 };
@@ -27,11 +26,19 @@ export type CardActions = {
   write: (key: string, text: string, next: 'next' | 'stop' | 'blur') => void;
 };
 
+/** What was searched for, marked inside a text. */
+export function marked(text: string, query: string) {
+  const at = query ? text.toLowerCase().indexOf(query) : -1;
+  return at < 0 ? text
+    : <>{text.slice(0, at)}<mark>{text.slice(at, at + query.length)}</mark>{text.slice(at + query.length)}</>;
+}
+
 /** An entry that is only words: a small card with the whole thought. */
-export function ThoughtCard({ cardKey, item, field, dragging, compact, actions }: {
+export function ThoughtCard({ cardKey, item, field, query, dragging, compact, actions }: {
   cardKey: string;
   item: WidgetItem;
   field: Field;
+  query: string;
   dragging: boolean;
   compact?: boolean;
   actions: CardActions;
@@ -40,8 +47,11 @@ export function ThoughtCard({ cardKey, item, field, dragging, compact, actions }
   const text = asText(item.data[field.key]);
   // Long thoughts would be read out whole as the name of each button.
   const name = text.length > 60 ? text.slice(0, 60) + '…' : text || t('items.untitled');
+  // Two tints, the same one for a thought wherever it stands.
+  const tinted = item.id.charCodeAt(item.id.length - 1) % 2 === 1;
   return (
-    <li className="item-thought" data-key={cardKey} data-dragging={dragging || undefined}
+    <li className="item-thought" data-key={cardKey} data-dragging={dragging || undefined} data-tinted={tinted || undefined}
+      data-length={text.length < 20 ? 'short' : text.length < 48 ? 'middle' : 'long'}
       onPointerDown={compact ? undefined : (event) => actions.dragStart(cardKey, event)}>
       {!compact && (
         <button type="button" className="item-thought-open" aria-label={t('items.open', { name })}
@@ -53,67 +63,85 @@ export function ThoughtCard({ cardKey, item, field, dragging, compact, actions }
             } else actions.keyMove(cardKey, event);
           }} />
       )}
-      <p>{text}</p>
+      <p>{marked(text, query)}</p>
       {!compact && (
         <button type="button" className="item-tool" data-no-drag aria-label={`${t('items.delete')}: ${name}`}
           onClick={() => actions.remove(item.id)}>
-          <Trash2 size={14} />
+          <X size={14} />
         </button>
       )}
     </li>
   );
 }
 
-export function ItemCard({ cardKey, item, upload, fields, cell, writing, dragging, compact, actions }: {
+/** The colour of the left edge of a cover, which its spine goes on with. */
+const tints = new Map<string, Record<string, string>>();
+
+function tintOf(image: HTMLImageElement) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const g = canvas.getContext('2d')!;
+  const { naturalWidth: w, naturalHeight: h } = image;
+  g.drawImage(image, 0, h * 0.04, w * 0.06, h * 0.36, 0, 0, 1, 1);
+  const [r, green, b] = g.getImageData(0, 0, 1, 1).data;
+  const light = r * 0.3 + green * 0.59 + b * 0.11 > 140;
+  return { '--tint': `rgb(${r} ${green} ${b})`, '--on-tint': light ? '#1a1d26' : '#f5f1e8' };
+}
+
+export function ItemCard({ cardKey, item, upload, fields, check, place, query, writing, dragging, compact, actions, peek, landing, landed }: {
   cardKey: string;
   item?: WidgetItem;
   upload?: Upload;
   fields: Field[];
-  cell: number;
+  /** The field that says a film was watched. */
+  check?: Field;
+  place: Place;
+  query: string;
   writing: boolean;
   dragging: boolean;
   compact?: boolean;
   actions: CardActions;
+  /** Opens a spine under the pointer or the keyboard. */
+  peek: () => void;
+  landing: boolean;
+  landed: () => void;
 }) {
   const t = useT();
   const imageField = fields.find((field) => field.type === 'image');
   const captionField = fields.find((field) => field.type === 'text');
   const image = imageField && item ? asImage(item.data[imageField.key]) : undefined;
-  const caption = captionField && item ? asText(item.data[captionField.key]) : '';
-  const name = (item && nameOf(item, fields)) || t('items.untitled');
+  const caption = captionField && item ? asText(item.data[captionField.key]) : upload?.caption ?? '';
+  const name = (item && nameOf(item, fields)) || upload?.caption || t('items.untitled');
   // The local file is shown until the stored copy has arrived, so an upload does not blink.
   const local = useRef(upload?.preview);
-  const box = image ? coverBox(image.width, image.height, cell) : undefined;
+  const source = image ? mediaUrl(image.small) : upload?.preview;
+  const [tint, setTint] = useState(() => source ? tints.get(source) : undefined);
+  const done = check && item ? item.data[check.key] === true : false;
+  const saying = caption || name;
 
-  const rest = item ? fields.filter((field) => field !== imageField && field !== captionField) : [];
-  const lines = rest.filter((field) => (field.type === 'text' || field.type === 'number') && asText(item!.data[field.key]));
-  const checks = rest.filter((field) => field.type === 'check');
-  const links = rest.filter((field) => field.type === 'link');
-  // A single check or link needs no name of its own: it stands beside the caption.
-  const check = checks.length === 1 ? checks[0] : undefined;
-  const link = links.length === 1 && item?.data[links[0].key] ? links[0] : undefined;
-  const tools = [...(check ? [] : checks), ...(links.length > 1 ? links.filter((field) => item!.data[field.key]) : [])];
-
-  const art = image ? (
-    <span className="item-art" style={{ width: box!.width + '%', height: box!.height + '%' }}>
-      <img src={mediaUrl(image.small)} alt="" width={image.width} height={image.height} loading="lazy" decoding="async"
-        draggable={false} style={local.current ? { backgroundImage: `url("${local.current}")` } : undefined} />
-    </span>
-  ) : upload ? (
-    <span className="item-art item-pending" style={{ width: '100%', height: '100%' }}>
-      <img src={upload.preview} alt="" draggable={false}
-        onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} />
-    </span>
+  const art = source ? (
+    <img src={source} alt="" loading="lazy" decoding="async" draggable={false}
+      style={image && local.current ? { backgroundImage: `url("${local.current}")` } : undefined}
+      onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }}
+      onLoad={(event) => {
+        const found = tints.get(source) ?? tintOf(event.currentTarget);
+        tints.set(source, found);
+        setTint(found);
+      }} />
   ) : (
     // Without a picture the name is the cover.
-    <span className="item-art item-blank" style={{ width: '100%', height: '100%' }}><span>{name}</span></span>
+    <span className="item-blank"><span>{marked(name, query)}</span></span>
   );
 
   return (
-    <li className="item-card" data-key={cardKey} data-dragging={dragging || undefined}
-      data-failed={upload?.error ? true : undefined}
+    <li className={'item-card' + (place.spine ? ' spine' : '') + (place.open ? ' open' : '') + (done ? ' done' : '') + (landing ? ' landing' : '')}
+      onAnimationEnd={landing ? landed : undefined}
+      data-key={cardKey} data-dragging={dragging || undefined} data-failed={upload?.error ? true : undefined}
+      style={{ transform: `translate(${place.x}px, ${place.y}px)`, width: place.w, height: place.h,
+        ...tint, '--spine-font': place.font && place.font + 'px' } as CSSProperties}
+      onPointerEnter={place.spine ? peek : undefined} onFocus={place.spine ? peek : undefined}
       onPointerDown={item && !compact ? (event) => actions.dragStart(cardKey, event) : undefined}>
-      <div className="item-cell">
+      <div className="item-cv">
         {upload?.error ? null : item && !compact ? (
           <button type="button" className="item-cover" aria-label={t('items.open', { name })}
             aria-description={t('items.moveHint')} onClick={() => actions.open(item.id)}
@@ -128,10 +156,13 @@ export function ItemCard({ cardKey, item, upload, fields, cell, writing, draggin
         ) : (
           <div className="item-cover">{art}</div>
         )}
-        {item && !compact && (
-          <button type="button" className="item-tool" data-no-drag aria-label={`${t('items.delete')}: ${name}`}
-            onClick={() => actions.remove(item.id)}>
-            <Trash2 size={14} />
+        {place.spine && <span className="item-spine" aria-hidden><span>{marked(saying, query)}</span></span>}
+        {place.open && <span className="item-over" aria-hidden>{marked(saying, query)}</span>}
+        {check && item && !compact && (
+          <button type="button" role="checkbox" aria-checked={done} className="item-tick ice-glass" data-no-drag
+            aria-label={`${check.label}: ${name}`} title={check.label}
+            onClick={() => actions.toggle(item.id, check.key, !done)}>
+            <Check size={14} strokeWidth={3} />
           </button>
         )}
         {upload?.error && (
@@ -146,8 +177,8 @@ export function ItemCard({ cardKey, item, upload, fields, cell, writing, draggin
         {upload && !upload.error && <span className="item-busy" role="status" aria-label={t('items.uploading', { name: upload.name })} />}
       </div>
 
-      {upload?.error ? null : writing && captionField ? (
-        <textarea className="item-write" autoFocus rows={2} maxLength={5000} defaultValue={upload?.caption ?? caption}
+      {upload?.error || place.spine ? null : writing && captionField ? (
+        <textarea className="item-write" autoFocus rows={1} maxLength={5000} defaultValue={upload?.caption ?? caption}
           aria-label={captionField.label} placeholder={captionField.label}
           onChange={(event) => actions.type(cardKey, event.target.value)}
           onBlur={(event) => actions.write(cardKey, event.target.value, 'blur')}
@@ -162,30 +193,9 @@ export function ItemCard({ cardKey, item, upload, fields, cell, writing, draggin
               actions.write(cardKey, event.currentTarget.value, 'stop');
             }
           }} />
-      ) : !compact && item && ((image && caption) || check || link) ? (
-        <div className="item-label">
-          {check && (
-            <CheckValue field={check} value={item.data[check.key]} name={name}
-              toggle={(next) => actions.toggle(item.id, check.key, next)} />
-          )}
-          {image && caption && <p className="item-caption">{caption}</p>}
-          {link && <LinkValue field={link} value={item.data[link.key]} icon />}
-        </div>
+      ) : caption ? (
+        <p className="item-name">{marked(caption, query)}</p>
       ) : null}
-
-      {!compact && lines.map((field) => (
-        <p key={field.key} className="item-line" title={field.label}>{asText(item!.data[field.key])}</p>
-      ))}
-      {!compact && tools.length > 0 && (
-        <div className="item-meta">
-          {tools.map((field) => field.type === 'check' ? (
-            <CheckValue key={field.key} field={field} value={item!.data[field.key]} name={name} labelled
-              toggle={(next) => actions.toggle(item!.id, field.key, next)} />
-          ) : (
-            <LinkValue key={field.key} field={field} value={item!.data[field.key]} short />
-          ))}
-        </div>
-      )}
     </li>
   );
 }

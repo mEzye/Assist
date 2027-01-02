@@ -18,16 +18,12 @@ export const langs: Lang[] = ['en', 'uk'];
 
 const core = {
   en: {
-    'lang.name': 'English',
     'lang.short': 'EN',
     'lang.switch': 'Switch to Ukrainian',
-    'lang.setting': 'Language',
   },
   uk: {
-    'lang.name': 'Українська',
     'lang.short': 'UK',
     'lang.switch': 'Перейти на англійську',
-    'lang.setting': 'Мова',
   },
 };
 

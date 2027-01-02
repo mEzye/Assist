@@ -8,6 +8,7 @@ import { readPlace } from '../../../shared/place';
 import type { PlacedWidget } from '../../../shared/widgets';
 import type { Weather } from '../../../server/weather';
 import { useT } from '../../i18n';
+import { ice } from '../../ice/ice';
 import type { StringKey } from '../../i18n';
 import { api, ApiError, clockText, dateKey } from '../../model';
 import { describeWidget } from '../registry';
@@ -102,8 +103,8 @@ export default function WeatherWidget({ widget, tile, compact, onCollapse }: Wid
     <WidgetFrame id={widget.id} title={title} subtitle={weather?.name ?? place ?? undefined} aria-label={title} tile={tile}
       collapseLabel={collapseLabel} onCollapse={compact ? undefined : onCollapse}
       actions={!compact && place && !changing && (
-        <div className="actions">
-          <button type="button" className="icon-button quiet" aria-label={t('weather.change')} title={t('weather.change')}
+        <div data-ice="group" data-hover="" ref={ice}>
+          <button type="button" className="ice-cell" aria-label={t('weather.change')} title={t('weather.change')}
             onClick={() => { setWrong(undefined); setChanging(true); }}>
             <MapPin size={17} />
           </button>

@@ -20,16 +20,6 @@ export type ColumnPlace = {
 export const ColumnContext = createContext<ColumnPlace | null>(null);
 export const useColumn = () => useContext(ColumnContext);
 
-const smallestCell = { portrait: 96, square: 96, landscape: 150 };
-export const columnGap = 12;
-
-/** How many covers stand side by side in a widget of a column. */
-export function gridColumns(width: number, ratio: keyof typeof smallestCell) {
-  // The widget's side insets and borders.
-  const inner = width - 28;
-  return Math.max(2, Math.floor((inner + columnGap) / (smallestCell[ratio] + columnGap)));
-}
-
 /** In a column a long collection shows its first `limit` entries until asked for all. */
 export function useFirstRows(total: number, limit: number) {
   const column = useColumn();

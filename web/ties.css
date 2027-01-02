@@ -1,4 +1,4 @@
-/* Tasks tied to an event: the quiet name of the event, the mark of its open tasks and the form's field. */
+/* Tasks tied to an event: the quiet name of the event, the mark of its open tasks. */
 .tie-of {
   display: inline-flex;
   gap: 3px;
@@ -57,29 +57,4 @@
 }
 .time-task-time .tie-name {
   max-width: none;
-}
-/* The event's name needs more room than "before" and "after". */
-.form-row.tie-row {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-}
-
-.tie-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-}
-.tie-note {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-.tie-switch {
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  color: var(--accent-ink);
-  font-size: 13px;
-  font-weight: 650;
 }

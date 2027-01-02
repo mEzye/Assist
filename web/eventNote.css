@@ -158,8 +158,3 @@
     transform: none;
   }
 }
-
-/* "Note" in the task form, apart from "Delete". */
-.button.task-note {
-  margin-left: auto;
-}

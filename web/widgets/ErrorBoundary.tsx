@@ -1,13 +1,14 @@
 import { Component } from 'react';
 import type { ReactNode } from 'react';
 import { useT } from '../i18n';
+import { Button } from '../ice/Button';
 
 function Broken({ retry }: { retry: () => void }) {
   const t = useT();
   return (
     <div className="widget-message" role="alert">
       <p>{t('widgets.broken')}</p>
-      <button type="button" className="button subtle" onClick={retry}>{t('widgets.retry')}</button>
+      <Button onClick={retry}>{t('widgets.retry')}</Button>
     </div>
   );
 }

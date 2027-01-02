@@ -37,6 +37,8 @@ import { TieOf, tieView } from './tieView';
 import { dateLabel } from './dateLabel';
 import { useLang, useT } from './i18n';
 import { blurStacks } from './motionTrail';
+import { ice } from './ice/ice';
+import { Button } from './ice/Button';
 
 // The height of a lane, and how far each next card of a folded stack sticks out. The CSS gets both.
 const LANE = 65;
@@ -579,9 +581,10 @@ export function Timeline({
       subtitle={dayFormat.format(localDate(date))}
       actions={<>
         {!compact && (
-          <div className="actions">
+          <div className="timeline-days" data-ice="group" ref={ice}>
             <button
-              className="icon-button"
+              type="button"
+              className="ice-cell"
               aria-label={t('timeline.previousDay')}
               title={`${t('timeline.previousDay')} (←)`}
               aria-keyshortcuts="ArrowLeft"
@@ -590,7 +593,8 @@ export function Timeline({
               <ChevronLeft size={17} />
             </button>
             <button
-              className="icon-button"
+              type="button"
+              className="ice-cell"
               aria-label={t('timeline.nextDay')}
               title={`${t('timeline.nextDay')} (→)`}
               aria-keyshortcuts="ArrowRight"
@@ -599,21 +603,24 @@ export function Timeline({
               <ChevronRight size={17} />
             </button>
             <button
-              className="button primary now-button"
+              type="button"
+              className="ice-cell now-button"
+              data-main
+              data-text
               aria-label={t('timeline.nowAria')}
               title={`${t('timeline.now')} (T)`}
               aria-keyshortcuts="T"
-              aria-pressed={follow && isToday}
               onClick={() => {
                 setDate(today);
                 setFollow(true);
                 center(minutes);
               }}
             >
-              <LocateFixed size={15} /> {t('timeline.now')}
+              <LocateFixed size={15} /> <span>{t('timeline.now')}</span>
             </button>
             <button
-              className="icon-button"
+              type="button"
+              className="ice-cell"
               aria-label={t('timeline.newTask')}
               title={`${t('timeline.newTask')} (N)`}
               aria-keyshortcuts="N"
@@ -868,9 +875,9 @@ export function Timeline({
                     <span className="overdue-day">{dateLabel(task.date!)}</span>
                     {tieOf(task)}
                   </>,
-                  <button type="button" className="to-today" onClick={() => onMove(task, today, null, null)}>
+                  <Button small className="to-today" onClick={() => onMove(task, today, null, null)}>
                     {t('timeline.toToday')}
-                  </button>,
+                  </Button>,
                 ))}
               </div>
             )}

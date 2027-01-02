@@ -1,4 +1,4 @@
-// The read and toggle forms of a value that cards and rows share.
+// The read and toggle forms of a value that rows and the large view share.
 import { ArrowUpRight, Check } from 'lucide-react';
 import { isWebLink } from '../../shared/widgets';
 import type { FieldValue } from '../../shared/widgets';
@@ -24,20 +24,13 @@ export function CheckValue({ field, value, name, labelled, toggle }: {
   );
 }
 
-export function LinkValue({ field, value, short, icon }: {
-  field: Field;
-  value: FieldValue | undefined;
-  /** Named by its field rather than its address. */
-  short?: boolean;
-  /** Only the arrow. */
-  icon?: boolean;
-}) {
+export function LinkValue({ field, value }: { field: Field; value: FieldValue | undefined }) {
   const t = useT();
   if (!isWebLink(value)) return null;
   return (
     <a className="item-link" href={value} target="_blank" rel="noopener noreferrer" title={value}
       aria-label={t('items.openLink', { name: `${field.label}, ${linkName(value)}` })}>
-      {!icon && <span>{short ? field.label : linkName(value)}</span>}
+      <span>{linkName(value)}</span>
       <ArrowUpRight size={13} aria-hidden />
     </a>
   );

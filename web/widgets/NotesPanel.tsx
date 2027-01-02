@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, FileText, Layers3, Plus, SquarePen } from 'l
 import { HOME_BOARD } from '../../shared/homeBoard';
 import { ShowAll, useFirstRows } from '../boardColumn';
 import { useT } from '../i18n';
+import { ice } from '../ice/ice';
 import type { Board, Note } from '../model';
 import { noteExcerpt } from '../notePresentation';
 import { pickMode } from '../selection';
@@ -53,17 +54,19 @@ export function NotesPanel({
       title={t('widget.notes')}
       subtitle={allNotes || boardId === HOME_BOARD ? t('notes.allBoards') : t('notes.currentBoard')}
       heading={note && (
-        <button type="button" className="notes-back" onClick={onBack} aria-label={t('notes.backToList')}>
-          <ChevronLeft size={17} /> {t('widget.notes')}
-        </button>
+        <div className="notes-back" data-ice="group" data-hover="" data-from="left" ref={ice}>
+          <button type="button" className="ice-cell" data-text="" onClick={onBack} aria-label={t('notes.backToList')}>
+            <ChevronLeft size={17} /> {t('widget.notes')}
+          </button>
+        </div>
       )}
       actions={<>
         {note ? (
           <span className="note-status" role="status">{status}</span>
         ) : !compact && notes.length > 0 ? (
-          <div className="actions">
+          <div data-ice="group" ref={ice}>
             <button
-              className="icon-button"
+              className="ice-cell"
               onClick={onNew}
               aria-label={t('notes.create')}
               title={`${t('notes.create')} (M)`}

@@ -12,6 +12,7 @@ import { findBoard, parseQuickAdd, type QuickTask } from '../shared/quickAdd';
 import { tieEvents } from '../shared/ties';
 import { dateLabel } from './dateLabel';
 import { useT } from './i18n';
+import { ice } from './ice/ice';
 import { tieView } from './tieView';
 import { clockText, dateKey, dayMinutes } from './model';
 import type { Board, Note, Task } from './model';
@@ -354,10 +355,11 @@ export function CommandPalette({
               setHelp(false);
             }}
           />
-          <button type="button" className="icon-button quiet" aria-label={t('common.close')} title="Esc"
-            onClick={() => onClose()}>
-            <X size={18} />
-          </button>
+          <div data-ice="group" data-hover="" ref={ice}>
+            <button type="button" className="ice-cell" aria-label={t('common.close')} title="Esc" onClick={() => onClose()}>
+              <X size={18} />
+            </button>
+          </div>
         </div>
         {chips}
         {chips && unused.length > 0 && (

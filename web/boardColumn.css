@@ -30,7 +30,7 @@
 
 /* Folding: the heading stays in its place. */
 .workspace[data-column] .panel[data-folded] > :not(.panel-head),
-.workspace[data-column] .panel[data-folded] > .panel-head > :is(.actions, .note-status, .selection-bar) {
+.workspace[data-column] .panel[data-folded] > .panel-head > :is([data-ice]:not(.column-fold), .note-status, .selection-bar) {
   display: none;
 }
 .workspace[data-column] .panel[data-folded] > .panel-head {
@@ -38,17 +38,15 @@
   border-bottom-color: transparent;
 }
 .panel-head > .column-fold {
-  width: 44px;
-  height: 44px;
-  margin: -6px -10px -4px -4px;
+  margin: -6px -6px -4px 0;
 }
 .workspace[data-column] .panel-head > :is(.panel-title, .notes-back) {
   margin-right: auto;
 }
-.column-fold > svg {
+.column-fold svg {
   transition: rotate var(--motion-panel) var(--motion-ease);
 }
-.column-fold[aria-expanded='false'] > svg {
+.column-fold > [data-folded] > svg {
   rotate: -90deg;
 }
 
@@ -93,33 +91,7 @@
   overscroll-behavior: auto;
 }
 
-/* Three covers side by side: the caption gets the whole width, what can be pressed goes under it. */
-.workspace[data-column] .item-grid {
-  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-  gap: 16px 12px;
-}
-.workspace[data-column] .item-label {
-  flex-wrap: wrap;
-  gap: 0 4px;
-  margin-top: 6px;
-}
-.workspace[data-column] .item-label > .item-caption {
-  order: -1;
-  flex: 0 0 100%;
-  overflow-wrap: break-word;
-}
-.workspace[data-column] .item-label > :is(.item-check, .item-link) {
-  justify-content: center;
-  min-width: 36px;
-  min-height: 32px;
-  margin: 0;
-  padding: 0;
-}
-.workspace[data-column] .item-line {
-  white-space: normal;
-}
-
-/* Under a collection: the rest of it, and a way to add. */
+/* Under a collection: the rest of it. */
 .column-more {
   display: flex;
   flex-wrap: wrap;
@@ -131,8 +103,7 @@
 .column-more:empty {
   display: none;
 }
-.column-all,
-.column-add {
+.column-all {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -143,10 +114,6 @@
   font-size: 13px;
   font-weight: 650;
   color: var(--accent-ink);
-}
-.column-add {
-  margin-left: auto;
-  color: var(--muted);
 }
 .workspace[data-column] .note-list > .column-all {
   justify-self: start;
@@ -161,16 +128,4 @@
   align-self: center;
   margin: -46px 0 8px;
   translate: none;
-}
-/* A finger leaves `:hover` behind on what it tapped. */
-@media (hover: none) {
-  .panel > .panel-head > .column-fold:hover {
-    background: none;
-    color: var(--muted);
-  }
-}
-
-/* The lifted copy leaves the column and its styles, so it takes the cover alone. */
-body:has(.workspace[data-column]) > .item-ghost .item-label {
-  visibility: hidden;
 }

@@ -30,7 +30,7 @@ export function SettingsContent({
   pushActive: boolean;
   pushBusy: boolean;
   onTogglePush: () => void;
-  onAddWidget: () => void;
+  onAddWidget: (from: HTMLElement) => void;
   /** How two widgets lie; unset when the board has another number of them. */
   pair?: { vertical: boolean; turn: () => void; swap: () => void };
   onError: (error: unknown) => void;
@@ -88,7 +88,7 @@ export function SettingsContent({
           <strong>{t('widget.add')}</strong>
           <p>{t('widgets.openHint')}</p>
         </div>
-        <Button disabled={!board} onClick={onAddWidget}>
+        <Button disabled={!board} onClick={(event) => onAddWidget(event.currentTarget)}>
           <Plus size={15} /> {t('widgets.open')}
         </Button>
       </div>

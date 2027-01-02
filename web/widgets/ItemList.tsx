@@ -4,6 +4,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import { ImagePlus, Plus, Trash2 } from 'lucide-react';
 import type { WidgetItem } from '../../shared/widgets';
 import { useT } from '../i18n';
+import { ice } from '../ice/ice';
+import '../ice/ice.css';
 import { asImage, asText, nameOf, readLink } from './fields';
 import type { Field } from './fields';
 import { CheckValue, LinkValue } from './FieldValues';
@@ -118,12 +120,14 @@ export function ItemList({ items, fields, compact, dragging, actions, add, pick,
               aria-label={field.label} aria-invalid={wrong === field.key || undefined} placeholder={field.label}
               onChange={() => wrong && setWrong(undefined)} />
           ))}
-          {pick && (
-            <button type="button" className="icon-button quiet" aria-label={t('items.addPictures')} onClick={pick}>
-              <ImagePlus size={17} />
-            </button>
-          )}
-          <button type="submit" className="icon-button quiet" aria-label={t('items.addRow')}><Plus size={17} /></button>
+          <div data-ice="group" data-hover="" ref={ice}>
+            {pick && (
+              <button type="button" className="ice-cell" aria-label={t('items.addPictures')} onClick={pick}>
+                <ImagePlus size={17} />
+              </button>
+            )}
+            <button type="submit" className="ice-cell" aria-label={t('items.addRow')}><Plus size={17} /></button>
+          </div>
           {wrong && typed.find((field) => field.key === wrong)?.type === 'link' && (
             <p className="form-error" role="alert">{t('items.badLink')}</p>
           )}

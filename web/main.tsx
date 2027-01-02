@@ -30,8 +30,7 @@ import { itemsVersion } from './widgets/useItems';
 import { warmBoards } from './widgets/warmBoards';
 import { warmEffects } from './warmEffects';
 import type { BoardPreviewsHandle } from './BoardPreview';
-import { TaskForm } from './TaskForm';
-import { Modal } from './Modal';
+import { TaskEditor } from './TaskEditor';
 import { Popover } from './Popover';
 import { SettingsContent } from './SettingsContent';
 import { useShortcuts } from './useShortcuts';
@@ -49,7 +48,7 @@ import { Timeline } from './Timeline';
 import { animateNoteClose } from './notePresentation';
 import { useNoteAutosave } from './useNoteAutosave';
 import { Button } from './ice/Button';
-import { ice } from './ice/ice';
+import { ice, squareButtons } from './ice/ice';
 import { ThemeToggle } from './ThemeToggle';
 import { LangToggle } from './LangToggle';
 import { useLang, useT } from './i18n';
@@ -63,7 +62,7 @@ import type { TileRect, TileResize, WidgetId } from './tiles';
 import { useWidgetDrag } from './useWidgetDrag';
 import { isSingleWidget } from '../shared/widgets';
 import { AddWidget } from './widgets/AddWidget';
-import { boardColors, EditBoardForm, NewBoardForm, RenameForm } from './widgets/BoardForms';
+import { boardColors, EditBoardForm, NewBoardForm } from './widgets/BoardForms';
 import { ErrorBoundary } from './widgets/ErrorBoundary';
 import { NotesPanel } from './widgets/NotesPanel';
 import { kindOf, templateName } from './widgets/registry';
@@ -74,7 +73,7 @@ import { addFirst } from './widgets/useItems';
 import type { PlacedWidget } from '../shared/widgets';
 import { WidgetDock } from './widgets/WidgetDock';
 import { DailyContext } from './widgets/daily/context';
-import { WidgetFrame } from './widgets/WidgetFrame';
+import { RenameContext, WidgetFrame } from './widgets/WidgetFrame';
 import { WidgetContextMenu } from './WidgetContextMenu';
 import type { MenuAction } from './WidgetContextMenu';
 import {
@@ -116,7 +115,7 @@ const NoteSheet = lazy(() => noteSheet
   : loadNoteSheet());
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const googleAuthKeys = { expired: 'google.expired', cancelled: 'google.cancelled', failed: 'google.failed' } as const;
-type DialogType = 'task' | 'board' | 'settings' | 'widget' | 'rename' | 'editBoard' | null;
+type DialogType = 'task' | 'settings' | 'widget' | 'editBoard' | null;
 type SettingsSource = 'settings' | 'avatar' | 'other';
 type WidgetMenu = {
   key: number;
@@ -251,7 +250,8 @@ function App() {
   }, [switcherOpen]);
   const [pairCode, setPairCode] = useState('');
   const [focusMinute, setFocusMinute] = useState<{ minute: number }>();
-  const [renaming, setRenaming] = useState('');
+  const [renaming, setRenaming] = useState<WidgetId>();
+  const [addingAt, setAddingAt] = useState<HTMLElement>();
   const [editedBoard, setEditedBoard] = useState<{ id: string; anchor: HTMLElement }>();
   const [tileResize, setTileResize] = useState<TileResize>();
   const { canvas, size: canvasSize } = useTileCanvas(visibleBoardId);
@@ -307,6 +307,7 @@ function App() {
   useEffect(() => {
     if (signedIn) api('/preferences', 'PATCH', { timeZone: zone, lang }).catch(() => {});
   }, [signedIn, lang]);
+  const look = `${darkTheme} ${squareButtons.use()}`;
   const boardPictures = useBoardPictures({
     surface: boardSurface,
     boardId: signedIn ? boardId : '',
@@ -316,7 +317,7 @@ function App() {
       const { boards: all = [], widgets: placed = [], templates, tasks = [], notes: written = [] } = workspace ?? {};
       const own = (item: { boardId: string }) => id === HOME_BOARD || item.boardId === id;
       return JSON.stringify([
-        lang, date, allNotes, innerWidth, innerHeight, all.find((item) => item.id === id), templates, tasks.filter(own),
+        look, lang, date, allNotes, innerWidth, innerHeight, all.find((item) => item.id === id), templates, tasks.filter(own),
         written.filter(own).map((item) => [item.id, item.title, item.revision]),
         placed.filter((item) => item.boardId === id).map((item) => [item, itemsVersion(item.id)]),
       ]);
@@ -324,7 +325,7 @@ function App() {
     onTaken: (id, picture) => void boardPreviews.current?.setPicture(id, picture),
     behind: boardBehind,
     showBehind: setBoardBehind,
-    changes: [workspace, lang, date, allNotes, canvasSize],
+    changes: [workspace, look, lang, date, allNotes, canvasSize],
   });
   useEffect(() => {
     if (!session?.user) {
@@ -795,7 +796,11 @@ function App() {
       ...items,
     });
   }
-  function widgetActions({ widget, keyboard }: WidgetMenu): MenuAction[] {
+  function openAddWidget(anchor: HTMLElement) {
+    setAddingAt(anchor);
+    setDialog('widget');
+  }
+  function widgetActions({ widget, keyboard, anchor }: WidgetMenu): MenuAction[] {
     // A column has no sides to swap or turn.
     const beside = widgets.column || collapsed.includes(widget) ? undefined : widgets.beside(widget);
     const folded = collapsed.includes(widget);
@@ -810,11 +815,12 @@ function App() {
         icon: beside.vertical ? Columns2 : Rows2,
         run: beside.turn,
       }] : []),
-      { label: t('widget.add'), icon: Plus, run: () => setDialog('widget') },
+      { label: t('widget.add'), icon: Plus, run: () => openAddWidget(anchor) },
       ...(isSingleWidget(widget) ? [] : [{
         label: t('widgets.rename'), icon: PencilLine, run: () => {
+          // The name is typed in the heading, so a widget in the dock comes out.
+          if (folded && !widgets.column) setCollapsed(widget, false);
           setRenaming(widget);
-          setDialog('rename');
         },
       }]),
       {
@@ -899,7 +905,7 @@ function App() {
         collapsed: idList(layout.collapsed).filter((item) => item !== 'notes'),
         removedWidgets: idList(layout.removedWidgets).filter((item) => item !== 'notes'),
       }), { animate: false, target });
-    if (!write) requestAnimationFrame(() => document.querySelector<HTMLElement>('.widget-grid .notes-back')?.focus());
+    if (!write) requestAnimationFrame(() => document.querySelector<HTMLElement>('.widget-grid .notes-back > button')?.focus());
   }
   /** Adds the heading of this date to the note of a repeating event. */
   function addDateHeading(note: Note, day: string) {
@@ -1250,10 +1256,16 @@ function App() {
     );
   }
 
-  function templateNameOf(id: WidgetId) {
-    const { template, title } = widgets.describe(id);
-    return template ? templateName(template) : title;
-  }
+  const renamed = renaming ? widgets.describe(renaming) : undefined;
+  const rename = renamed?.widget && {
+    id: renaming!,
+    name: renamed.widget.title,
+    placeholder: renamed.template ? templateName(renamed.template) : renamed.title,
+    done: (name: string) => {
+      setRenaming(undefined);
+      if (name !== renamed.widget!.title) widgets.rename(renaming!, name).catch(report);
+    },
+  };
 
   const loading = Boolean(session?.user) && !booted;
 
@@ -1339,6 +1351,7 @@ function App() {
 
         <main className="workspace" inert={Boolean(boardPreviewId)} data-column={widgets.column || undefined}>
           {visibleBoard && (
+            <RenameContext.Provider value={rename}>
             <div
               className="widget-grid"
               ref={canvas}
@@ -1364,12 +1377,11 @@ function App() {
               ))}
               {!widgets.present.length && (
                 <div className="empty-widget-grid">
-                  <button type="button" className="button subtle" onClick={() => setDialog('widget')}>
-                    <Plus size={16} /> {t('widget.add')}
-                  </button>
+                  <Button onClick={(event) => openAddWidget(event.currentTarget)}><Plus size={16} /> {t('widget.add')}</Button>
                 </div>
               )}
             </div>
+            </RenameContext.Provider>
           )}
         </main>
         {behindBoard && (
@@ -1517,10 +1529,7 @@ function App() {
             className="board-add"
             inert={!boardsOpen}
             aria-label={t('board.new')}
-            onClick={() => {
-              setBoardsOpen(undefined);
-              setDialog('board');
-            }}
+            onClick={(event) => editBoard('', event.currentTarget)}
           >
             <Plus size={18} />
           </button>
@@ -1528,85 +1537,53 @@ function App() {
       </nav>
 
       {dialog === 'task' && (
-        <Modal
-          title={task ? t('task.edit') : t('task.new')}
+        <TaskEditor
+          key={task ? task.id + ':' + (task.occurrence ?? '') : 'new:' + slot?.start}
+          task={task}
+          series={workspace?.tasks.find((item) => item.id === task?.id) ?? task}
+          tasks={workspace?.tasks ?? []}
+          date={date}
+          boardId={task?.boardId ?? boardId}
+          boards={boards}
+          slot={slot}
+          remindersAvailable={push.canUse && push.active}
           close={() => setDialog(null)}
-        >
-          <TaskForm
-            key={task ? task.id + ':' + (task.occurrence ?? '') : 'new'}
-            task={task}
-            series={workspace?.tasks.find((item) => item.id === task?.id) ?? task}
-            tasks={workspace?.tasks ?? []}
-            date={date}
-            boardId={task?.boardId ?? boardId}
-            boards={boards}
-            slot={slot}
-            remindersAvailable={push.canUse && push.active}
-            save={(draft, scope) => {
-              const series = workspace?.tasks.find((item) => item.id === task?.id) ?? task;
-              let saved: Task | undefined;
-              void act(async () => {
-                saved = await saveTask(series, task, draft, scope);
-              }).then((ok) => {
-                if (!ok) return;
-                setDialog(null);
-                if (saved) announceOverlaps(saved, series, draft.date ?? date);
-              });
-            }}
-            openNote={() => {
-              setDialog(null);
-              if (task) openEventNote(task);
-            }}
-            remove={(scope) => {
-              // With a scope the form has already asked.
-              if (!task) return;
-              const erase = () => act(() => deleteTask(task, scope)).then((ok) => {
-                if (ok) setDialog(null);
-              });
-              if (scope) return void erase();
-              setDeleting({
-                title: t('remove.askTask', { name: withoutMarks(task.title) }),
-                detail: task.noteId ? t('remove.lineToo') : undefined,
-                fallback: '.widget-grid .timeline-view',
-                run: erase,
-              });
-            }}
-          />
-        </Modal>
-      )}
-      {dialog === 'board' && (
-        <Modal title={t('board.new')} close={() => setDialog(null)}>
-          <NewBoardForm
-            // Home does not take a colour from the rotation.
-            color={boardColors[Math.max(0, boards.length - 1) % 4]}
-            templates={widgets.templates}
-            onCreated={async (id) => {
-              await refresh().catch(report);
-              selectBoard(id);
-              setDialog(null);
-            }}
-            onError={report}
-          />
-        </Modal>
-      )}
-      {dialog === 'widget' && board && (
-        <AddWidget
-          removed={removed}
-          templates={widgets.templates}
-          onRestore={(id) => {
-            flushSync(() => setDialog(null));
-            widgets.setRemoved(id, false, true);
+          save={async (draft, scope) => {
+            const series = workspace?.tasks.find((item) => item.id === task?.id) ?? task;
+            let saved: Task | undefined;
+            const ok = await act(async () => {
+              saved = await saveTask(series, task, draft, scope);
+            });
+            if (ok && saved) announceOverlaps(saved, series, draft.date ?? date);
+            return Boolean(ok);
           }}
-          onAdd={(template) => widgets.add(template, () => setDialog(null))}
-          onCreated={widgets.addTemplate}
-          onDelete={widgets.removeTemplate}
-          close={() => setDialog(null)}
+          openNote={() => {
+            setDialog(null);
+            if (task) openEventNote(task);
+          }}
+          remove={async (scope) => Boolean(await act(() => deleteTask(task!, scope)))}
         />
       )}
-      {dialog === 'editBoard' && editedBoard && boards.some((item) => item.id === editedBoard.id) && (
+      {addingAt && dialog === 'widget' && board && (
+        <Popover title={t('widget.add')} compact anchor={addingAt} close={() => setDialog(null)}>
+          <AddWidget
+            removed={removed}
+            templates={widgets.templates}
+            onRestore={(id) => {
+              flushSync(() => setDialog(null));
+              widgets.setRemoved(id, false, true);
+            }}
+            onAdd={(template) => widgets.add(template, () => setDialog(null))}
+            onCreated={widgets.addTemplate}
+            onDelete={widgets.removeTemplate}
+            onError={report}
+          />
+        </Popover>
+      )}
+      {dialog === 'editBoard' && editedBoard && (!editedBoard.id || boards.some((item) => item.id === editedBoard.id)) && (
         <Popover
           key={editedBoard.id}
-          title={t('board.edit')}
+          title={t(editedBoard.id ? 'board.edit' : 'board.new')}
           compact
           anchor={editedBoard.anchor}
           // A right click on another name changes the panel to that board.
@@ -1617,7 +1594,19 @@ function App() {
             setDialog(null);
           }}
         >
-          {(dismiss) => (
+          {(dismiss) => !editedBoard.id ? (
+            <NewBoardForm
+              // Home does not take a colour from the rotation.
+              color={boardColors[Math.max(0, boards.length - 1) % 4]}
+              templates={widgets.templates}
+              onCreated={async (id) => {
+                await refresh().catch(report);
+                selectBoard(id);
+                dismiss();
+              }}
+              onError={report}
+            />
+          ) : (
             <EditBoardForm
               board={boards.find((item) => item.id === editedBoard.id)!}
               save={(change) => api<Board>('/boards/' + editedBoard.id, 'PATCH', change).then((saved) => {
@@ -1629,16 +1618,6 @@ function App() {
             />
           )}
         </Popover>
-      )}
-      {dialog === 'rename' && widgets.describe(renaming).widget && (
-        <Modal title={t('widgets.renameTitle')} close={() => setDialog(null)}>
-          <RenameForm
-            title={widgets.describe(renaming).widget!.title}
-            placeholder={templateNameOf(renaming)}
-            save={(title) => widgets.rename(renaming, title).then(() => setDialog(null))}
-            onError={report}
-          />
-        </Modal>
       )}
       {dialog === 'settings' && settingsAnchor && (
         <Popover
@@ -1658,7 +1637,7 @@ function App() {
             pushActive={push.active}
             pushBusy={push.busy}
             onTogglePush={() => void push.toggle()}
-            onAddWidget={() => setDialog('widget')}
+            onAddWidget={openAddWidget}
             pair={pair}
             onError={report}
           />
@@ -1693,16 +1672,12 @@ function App() {
       {message && (
         <div className={'toast' + (overlapAt?.text === message ? ' overlap-toast' : '')} role="status">
           <span>{message}</span>
-          {overlapAt?.text === message && (
-            <button className="button subtle" onClick={showOverlap}>{t('overlap.show')}</button>
-          )}
-          <button
-            className="icon-button quiet"
-            aria-label={t('toast.close')}
-            onClick={() => setMessage('')}
-          >
-            <X size={16} />
-          </button>
+          <div data-ice="group" ref={ice}>
+            {overlapAt?.text === message && (
+              <button className="ice-cell" data-text onClick={showOverlap}>{t('overlap.show')}</button>
+            )}
+            <button className="ice-cell" aria-label={t('toast.close')} onClick={() => setMessage('')}><X size={16} /></button>
+          </div>
         </div>
       )}
     </div>
