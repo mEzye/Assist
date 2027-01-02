@@ -1,4 +1,4 @@
-// Cards of words in columns, their letters as large as the widget has room for. From `design/parts/5-widgets.js`.
+// Cards of words in columns, their letters as large as the widget has room for.
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 

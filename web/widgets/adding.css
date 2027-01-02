@@ -1,4 +1,4 @@
-/* The panel that adds a film or a book, from `design/parts/6-adding.js`. */
+/* The panel that adds a film or a book. */
 .popover[data-compact]:has(.adding) {
   width: min(384px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);

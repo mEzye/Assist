@@ -1,4 +1,4 @@
-/* The inside of a widget. The pictures are the design: everything else stays quiet. Looks from `design/parts/5-widgets.js`. */
+/* The inside of a widget. The pictures are the design: everything else stays quiet. */
 .items-body {
   container: items / inline-size;
   padding-top: 2px;

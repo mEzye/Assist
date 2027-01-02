@@ -1,4 +1,4 @@
-// Where pictures stand on the shelves of a widget of a given size. Ported from `design/parts/5-widgets.js`.
+// Where pictures stand on the shelves of a widget of a given size.
 import { coverBox } from './layout';
 
 export type ShelfEntry = { key: string; name: string; done?: boolean; width?: number; height?: number };

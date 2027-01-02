@@ -1,5 +1,4 @@
-// The small panel that adds a film or a book: one line for a name, a link or an own picture. From
-// `design/parts/6-adding.js`.
+// The small panel that adds a film or a book: one line for a name, a link or an own picture.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, Image, Play, Plus } from 'lucide-react';
