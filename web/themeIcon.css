@@ -65,6 +65,3 @@
   50.01% { transform: translate(-18.4px, 18.4px); animation-timing-function: cubic-bezier(0.1, 0.4, 0.55, 1); }
   100% { transform: translate(0, 0); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .theme-icon * { transition: none !important; animation: none !important; }
-}

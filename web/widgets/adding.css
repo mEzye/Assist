@@ -143,6 +143,3 @@
 .adding-actions { margin: 0 12px 12px; }
 .adding > .adding-card > .adding-actions { display: flex; }
 .adding-actions > .ice-cell { flex: 1; }
-@media (prefers-reduced-motion: reduce) {
-  .adding-card { animation: none; }
-}

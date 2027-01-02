@@ -108,18 +108,6 @@
 @keyframes task-fold {
   to { opacity: 0; clip-path: inset(0 0 100%); filter: blur(var(--motion-blur)); }
 }
-/* The list still ends its animation, which takes it away. */
-@media (prefers-reduced-motion: reduce) {
-  .time-task.task-draft,
-  .task-tools {
-    animation: none;
-    transition: none;
-  }
-  .task-fold,
-  .task-fold.out {
-    animation-duration: 1ms;
-  }
-}
 .task-fold > * {
   flex: none;
 }

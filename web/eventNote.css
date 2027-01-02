@@ -148,12 +148,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .time-track > .event-clip {
-    transition: none;
-  }
-  .event-clip svg {
-    transition: opacity 0.1s;
-  }
   .event-clip:is(:hover, :focus-visible, :active) svg {
     transform: none;
   }

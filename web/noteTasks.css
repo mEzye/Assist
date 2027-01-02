@@ -176,7 +176,6 @@ button.note-task-card:hover { transform: translateY(-1px); background: var(--acc
   .note-fields input.note-fields-name, .note-fields input.note-fields-when, .note-fields-choices button { height: 40px; }
   .note-fields-times { height: 180px; }
 }
-@media (prefers-reduced-motion: reduce) { .note-fields-choices { animation: none; } }
 .note-chip-name { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
 .note-date-chip svg { flex: none; }
 .note-date-chip[data-gone] .note-chip-name { text-decoration: line-through; }

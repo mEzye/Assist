@@ -108,7 +108,8 @@
   pointer-events: none;
 }
 :root[data-theme='dark'] .item-cv::after { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 9%); }
-.item-cover {
+.item-cover,
+.item-thought-open {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -422,14 +423,6 @@
   pointer-events: none;
 }
 .item-thought mark { color: #e0578f; }
-.item-thought-open {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border-radius: inherit;
-}
 .item-thought > .item-tool { position: absolute; top: 5px; right: 5px; }
 .item-thought[data-dragging] { opacity: 0.25; }
 li.item-ghost.item-thought { background: var(--paper); box-shadow: var(--panel-shadow); }
@@ -683,18 +676,4 @@ li.item-ghost.item-row {
   .item-view-picture { flex: none; }
   .item-view-picture img { max-width: 100%; max-height: 56dvh; }
   .item-view-side { flex: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .item-card,
-  .item-cv,
-  .item-tool,
-  .shelf-line,
-  .shelf-label { transition: none; }
-  .item-card.landing,
-  .item-thought,
-  .item-over,
-  .item-view,
-  .item-undo,
-  .item-busy::after { animation: none; }
 }

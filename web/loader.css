@@ -18,12 +18,6 @@
   height: 200px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .loader {
-    transition: opacity 140ms linear;
-  }
-}
-
 /* Above the loading screen, or the browser would skip drawing it. See `warmEffects.ts`. */
 .effects-sample {
   position: fixed;

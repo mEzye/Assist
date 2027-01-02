@@ -33,7 +33,3 @@
   filter: blur(5px);
 }
 :root[data-motion-blur='off'] .board-options[data-gone] { filter: none; }
-
-@media (prefers-reduced-motion: reduce) {
-  .board-options { transition: none; }
-}
