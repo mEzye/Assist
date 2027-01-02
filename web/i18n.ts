@@ -12,6 +12,7 @@ import * as widgets from './strings/widgets';
 import * as widgetItems from './strings/widgetItems';
 import * as daily from './strings/daily';
 import * as ideas from './strings/ideas';
+import * as backgrounds from './strings/backgrounds';
 
 export type Lang = 'en' | 'uk';
 
@@ -26,11 +27,11 @@ const core = {
   },
 };
 
-const en = { ...core.en, ...board.en, ...parts.en, ...repeat.en, ...noteTasks.en, ...eventNote.en, ...ties.en, ...home.en, ...palette.en, ...selection.en, ...widgets.en, ...widgetItems.en, ...ideas.en, ...daily.en };
+const en = { ...core.en, ...board.en, ...parts.en, ...repeat.en, ...noteTasks.en, ...eventNote.en, ...ties.en, ...home.en, ...palette.en, ...selection.en, ...widgets.en, ...widgetItems.en, ...ideas.en, ...daily.en, ...backgrounds.en };
 export type StringKey = keyof typeof en;
 const dictionaries: Record<Lang, Record<StringKey, string>> = {
   en,
-  uk: { ...core.uk, ...board.uk, ...parts.uk, ...repeat.uk, ...noteTasks.uk, ...eventNote.uk, ...ties.uk, ...home.uk, ...palette.uk, ...selection.uk, ...widgets.uk, ...widgetItems.uk, ...ideas.uk, ...daily.uk },
+  uk: { ...core.uk, ...board.uk, ...parts.uk, ...repeat.uk, ...noteTasks.uk, ...eventNote.uk, ...ties.uk, ...home.uk, ...palette.uk, ...selection.uk, ...widgets.uk, ...widgetItems.uk, ...ideas.uk, ...daily.uk, ...backgrounds.uk },
 };
 
 function stored(): Lang {

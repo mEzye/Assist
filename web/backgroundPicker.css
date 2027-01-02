@@ -1,0 +1,125 @@
+/* The list of backgrounds, see `BackgroundPicker.tsx`. */
+.popover[data-compact]:has(> .backdrop-picker) {
+  width: min(384px, calc(100vw - 32px));
+}
+.backdrop-picker {
+  display: flex;
+  flex-direction: column;
+  /* The window without the gutters of the popover, its padding and its border. */
+  max-height: calc(100dvh - 54px);
+}
+.backdrop-picker > h2 {
+  padding: 4px 8px 8px;
+}
+.backdrop-list {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  /* Room for the ring of the chosen one, which the scroll box would cut. */
+  padding: 5px 8px;
+}
+.backdrop-tile {
+  position: relative;
+  min-width: 0;
+}
+.backdrop-tile > button:first-child {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 620;
+  text-align: center;
+}
+.backdrop-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  corner-shape: round;
+  background: var(--subtle);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.backdrop-frame[data-kind='none'] {
+  background: var(--canvas);
+}
+.backdrop-frame[data-kind='empty'] {
+  border: 1.5px dashed var(--checkbox-border);
+  background: none;
+  box-shadow: none;
+}
+.backdrop-sample {
+  position: absolute;
+  inset: 0;
+  background: center / cover;
+  transition: transform var(--motion-panel) var(--motion-ease);
+  animation: backdrop-sample-in var(--motion-panel) var(--motion-ease) backwards;
+}
+@keyframes backdrop-sample-in {
+  from { opacity: 0; }
+}
+.backdrop-tile > button:hover .backdrop-sample {
+  transform: scale(1.08);
+}
+.backdrop-tile > button[aria-pressed='true'] {
+  color: var(--ink);
+}
+.backdrop-tile > button[aria-pressed='true'] > .backdrop-frame {
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink);
+}
+.backdrop-tile > button:focus-visible {
+  outline: none;
+}
+.backdrop-tile > button:focus-visible > .backdrop-frame {
+  outline: 2px solid var(--focus);
+  outline-offset: 5px;
+}
+.backdrop-name {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.backdrop-tile > .backdrop-change {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+}
+.backdrop-glint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 8px 0;
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--line);
+}
+.backdrop-glint strong {
+  font-size: 14px;
+}
+.backdrop-glint p {
+  color: var(--muted);
+  font-size: 13px;
+}
+/* The button of the settings that opens the list. */
+.backdrop-thumb {
+  flex: none;
+  width: 30px;
+  height: 20px;
+  border-radius: 5px;
+  corner-shape: round;
+  background: var(--canvas) center / cover;
+  box-shadow: inset 0 0 0 1px var(--line);
+}

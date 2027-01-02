@@ -62,6 +62,7 @@ import type { TileRect, TileResize, WidgetId } from './tiles';
 import { useWidgetDrag } from './useWidgetDrag';
 import { isSingleWidget } from '../shared/widgets';
 import { AddWidget } from './widgets/AddWidget';
+import { BackgroundPicker } from './BackgroundPicker';
 import { boardColors, EditBoardForm, NewBoardForm } from './widgets/BoardForms';
 import { ErrorBoundary } from './widgets/ErrorBoundary';
 import { NotesPanel } from './widgets/NotesPanel';
@@ -114,7 +115,7 @@ const NoteSheet = lazy(() => noteSheet
   : loadNoteSheet());
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const googleAuthKeys = { expired: 'google.expired', cancelled: 'google.cancelled', failed: 'google.failed' } as const;
-type DialogType = 'task' | 'settings' | 'widget' | 'editBoard' | null;
+type DialogType = 'task' | 'settings' | 'widget' | 'background' | 'editBoard' | null;
 type SettingsSource = 'settings' | 'avatar' | 'other';
 type WidgetMenu = {
   key: number;
@@ -251,6 +252,7 @@ function App() {
   const [focusMinute, setFocusMinute] = useState<{ minute: number }>();
   const [renaming, setRenaming] = useState<WidgetId>();
   const [addingAt, setAddingAt] = useState<HTMLElement>();
+  const [pickingAt, setPickingAt] = useState<HTMLElement>();
   const [editedBoard, setEditedBoard] = useState<{ id: string; anchor: HTMLElement }>();
   const [tileResize, setTileResize] = useState<TileResize>();
   const { canvas, size: canvasSize } = useTileCanvas(visibleBoardId);
@@ -812,6 +814,10 @@ function App() {
   function openAddWidget(anchor: HTMLElement) {
     setAddingAt(anchor);
     setDialog('widget');
+  }
+  function openBackgrounds(anchor: HTMLElement) {
+    setPickingAt(anchor);
+    setDialog('background');
   }
   function widgetActions({ widget, keyboard }: WidgetMenu): MenuAction[] {
     // A column has no sides to swap or turn.
@@ -1581,6 +1587,11 @@ function App() {
           {addWidget(() => setDialog(null))}
         </Popover>
       )}
+      {pickingAt && dialog === 'background' && (
+        <Popover title={t('settings.background')} compact anchor={pickingAt} close={() => setDialog(null)}>
+          <BackgroundPicker onError={report} />
+        </Popover>
+      )}
       {dialog === 'editBoard' && editedBoard && (!editedBoard.id || boards.some((item) => item.id === editedBoard.id)) && (
         <Popover
           key={editedBoard.id}
@@ -1639,6 +1650,7 @@ function App() {
             pushBusy={push.busy}
             onTogglePush={() => void push.toggle()}
             onAddWidget={openAddWidget}
+            onPickBackground={openBackgrounds}
             pair={pair}
             onError={report}
           />

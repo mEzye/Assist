@@ -153,11 +153,11 @@ export const blankCard = (ratio: number) => card(ratio);
 /** The pixels of the card in the theme of the page, `ratio` device pixels to a pixel of CSS. */
 export async function drawMiniature({ markup, width, height }: Miniature, ratio: number) {
   const root = document.documentElement;
-  // A photo is a blob, which an image cannot load: its soft copy stands in for it.
+  // An image loads nothing, a photo neither: its soft copy stands in for it.
   const soft = root.style.getPropertyValue('--backdrop-soft');
   const look = ['data-theme', 'data-backdrop-drawn', 'data-glint', 'class', 'style'].filter((name) => root.hasAttribute(name)).map((name) => {
     let value = root.getAttribute(name)!;
-    if (name === 'style') value = value.replace(/url\("blob:[^"]*"\)/g, () => soft);
+    if (name === 'style') value = value.replace(/url\("(?!data:)[^"]*"\)/g, () => soft);
     return `${name}="${escaped(value)}"`;
   }).join(' ');
   const image = new Image();

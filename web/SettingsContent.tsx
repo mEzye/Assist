@@ -1,7 +1,7 @@
 // What the settings popover holds: Obsidian pairing, notifications, widgets and the account.
-import { useEffect, useRef } from 'react';
-import { Bell, CircleUser, FileText, Image, Images, LayoutGrid, LogOut, Plus, Shapes, Sparkles, Wind } from 'lucide-react';
-import { backdrop, backdrops, glint, hasOwnBackdrop, prepareBackdrops, setGlint, takeOwnBackdrop } from './background';
+import { Bell, CircleUser, FileText, Image, Images, LayoutGrid, LogOut, Plus, Shapes, Wind } from 'lucide-react';
+import { backdrop } from './background';
+import { useBackdropName, useSamples } from './BackgroundPicker';
 import { useT } from './i18n';
 import { Button, Switch } from './ice/Button';
 import { ice, squareButtons } from './ice/ice';
@@ -20,6 +20,7 @@ export function SettingsContent({
   pushBusy,
   onTogglePush,
   onAddWidget,
+  onPickBackground,
   pair,
   onError,
 }: {
@@ -33,6 +34,7 @@ export function SettingsContent({
   pushBusy: boolean;
   onTogglePush: () => void;
   onAddWidget: (from: HTMLElement) => void;
+  onPickBackground: (from: HTMLElement) => void;
   /** How two widgets lie; unset when the board has another number of them. */
   pair?: { vertical: boolean; turn: () => void; swap: () => void };
   onError: (error: unknown) => void;
@@ -41,10 +43,8 @@ export function SettingsContent({
   const blurOff = motionBlurOff.use();
   const square = squareButtons.use();
   const behind = backdrop.use();
-  const glinting = glint.use();
-  useEffect(prepareBackdrops, []);
-  const file = useRef<HTMLInputElement>(null);
-  const names = { none: 'settings.backgroundNone', assist: 'settings.backgroundAssist', hills: 'settings.backgroundHills', own: 'settings.backgroundOwn' } as const;
+  const backdropName = useBackdropName();
+  const sample = useSamples([behind])[behind];
   return (
     <>
       <div className="integration">
@@ -153,34 +153,9 @@ export function SettingsContent({
           <strong>{t('settings.background')}</strong>
           <p>{t('settings.backgroundFor')}</p>
         </div>
-        <div data-ice="pick" role="group" aria-label={t('settings.background')} ref={ice}>
-          {backdrops.map((value) => (
-            <button type="button" className="ice-cell" data-text key={value} aria-pressed={behind === value}
-              onClick={async () => {
-                if (value !== 'own') return backdrop.set(value);
-                // A saved photo is one click away; a click on the chosen one asks for another.
-                if (behind !== 'own' && await hasOwnBackdrop()) backdrop.set('own');
-                else file.current?.click();
-              }}>
-              {t(names[value])}
-            </button>
-          ))}
-        </div>
-        <input ref={file} type="file" accept="image/*" hidden onChange={(event) => {
-          const chosen = event.target.files?.[0];
-          event.target.value = '';
-          if (chosen) void takeOwnBackdrop(chosen).catch(() => onError(new Error(t('settings.backgroundFailed'))));
-        }} />
-      </div>
-      <div className="integration">
-        <span className="tile-icon mint">
-          <Sparkles size={18} />
-        </span>
-        <div>
-          <strong>{t('settings.glint')}</strong>
-          <p>{t('settings.glintFor')}</p>
-        </div>
-        <Switch checked={glinting} label={t('settings.glint')} onChange={() => setGlint(!glinting)} />
+        <Button aria-haspopup="dialog" onClick={(event) => onPickBackground(event.currentTarget)}>
+          <span className="backdrop-thumb" style={{ backgroundImage: sample }} /> {backdropName(behind)}
+        </Button>
       </div>
       <div className="integration">
         <span className="tile-icon blue">

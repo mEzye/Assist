@@ -2,9 +2,18 @@
 // and a bright one for their edges: the page itself never blurs anything for it.
 import { whenIdle } from './idle';
 import { rootChoice, rootSetting } from './rootSetting';
+import { hills, paper, sea, shapes, silk } from './scenes';
+import type { Draw } from './scenes';
 
-export type Backdrop = 'assist' | 'none' | 'hills' | 'own';
-export const backdrops: Backdrop[] = ['none', 'assist', 'hills', 'own'];
+const scenes = { hills, sea, silk, paper, shapes };
+type Scene = keyof typeof scenes;
+/** Photos that come with the app, each one by day and at night, see `backdrops/SOURCES.md`. */
+const shipped = ['mountains', 'coast'] as const;
+export type Backdrop = 'none' | 'assist' | Scene | typeof shipped[number] | 'own';
+export const backdrops: Backdrop[] = ['none', 'assist', ...Object.keys(scenes) as Scene[], ...shipped, 'own'];
+const isShipped = (kind: Backdrop) => (shipped as readonly string[]).includes(kind);
+const fileOf = (kind: Backdrop, dark: boolean, size = '') =>
+  new URL(`./backdrops/${kind}-${dark ? 'night' : 'day'}${size}.webp`, import.meta.url).href;
 /** What is behind the widgets. */
 export const backdrop = rootChoice<Backdrop>('backdrop', 'assist', backdrops);
 /** The edges of the widgets catch the light of the picture. */
@@ -14,7 +23,6 @@ export const setGlint = (on: boolean) => void fade(() => glint.set(on));
 const root = document.documentElement;
 /** Everything but a photo is soft, and small pixels are enough for it. */
 const small = 1 / 3;
-type Draw = (g: CanvasRenderingContext2D, w: number, h: number, dark: boolean) => void;
 /** The values of the style sheet: the picture, what shines through a widget, and the light on the edges. */
 type Look = Record<'--backdrop' | '--backdrop-soft' | '--backdrop-glint', string>;
 
@@ -44,26 +52,6 @@ const sign = (images: HTMLImageElement[]): Draw => (g, w, h, dark) => {
   g.drawImage(images[dark ? 1 : 0], w * 0.47 - size * 0.55, size * -0.085, size, size * 0.9);
   g.globalAlpha = 1;
   g.filter = 'none';
-};
-
-const hills: Draw = (g, w, h, dark) => {
-  const sky = g.createLinearGradient(0, 0, 0, h);
-  (dark ? ['#0b1524', '#21374a', '#b4694a'] : ['#b9d2df', '#e4e3d8', '#f4c79b']).forEach((tone, i) => sky.addColorStop([0, 0.45, 0.85][i], tone));
-  g.fillStyle = sky;
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = dark ? '#f0c08a' : '#fff6e2';
-  g.beginPath();
-  g.arc(w * 0.68, h * 0.3, h * 0.05, 0, 7);
-  g.fill();
-  (dark ? ['#3a4a57', '#24333f', '#15212b', '#0a121a'] : ['#a9bdc0', '#86a3a5', '#5f8586', '#3f6668']).forEach((tone, i) => {
-    g.fillStyle = tone;
-    g.beginPath();
-    g.moveTo(0, h);
-    for (let x = 0; x <= w + 6; x += 6)
-      g.lineTo(x, h * (0.44 + i * 0.13 + 0.07 * Math.sin(x / w * (6 + i * 0.8) + i * 2.1) + 0.03 * Math.sin(x / w * (17 - i * 2) + i)));
-    g.lineTo(w, h);
-    g.fill();
-  });
 };
 
 function sheet(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
@@ -98,19 +86,29 @@ function lookOf(kind: Backdrop, dark: boolean) {
   if (!look) made.set(key, look = make(kind, dark));
   return look;
 }
+async function painter(kind: Backdrop, dark: boolean): Promise<Draw> {
+  if (kind in scenes) return scenes[kind as Scene];
+  if (isShipped(kind)) return cover(await picture(fileOf(kind, dark, '-small')));
+  return kind === 'own' && photo ? cover(photo.image) : sign(await signs);
+}
 async function make(kind: Backdrop, dark: boolean): Promise<Look> {
-  const images = await signs, w = innerWidth * small, h = innerHeight * small, own = kind === 'own' && photo;
-  const paint = own ? cover(own.image) : kind === 'hills' ? hills : sign(images);
+  const w = innerWidth * small, h = innerHeight * small, own = kind === 'own' && photo;
+  const paint = await painter(kind, dark);
   const from = sheet(w, h, (g) => paint(g, w, h, dark));
-  // A sharp picture of the hills, a photo as it is, everything else small.
+  // A scene is drawn sharp, a photo stays as it is, the sign is small.
   const sharp = own ? `url("${own.url}")` : kind === 'none' ? 'none'
-    : kind === 'hills' ? css(sheet(innerWidth, innerHeight, (g) => hills(g, innerWidth, innerHeight, dark))) : css(from);
+    : isShipped(kind) ? `url("${fileOf(kind, dark)}")`
+    : kind in scenes ? css(sheet(innerWidth, innerHeight, (g) => paint(g, innerWidth, innerHeight, dark))) : css(from);
   const blue = kind === 'assist' || kind === 'none';
   const look: Look = {
     '--backdrop': sharp,
-    // A photo may be as dark as night by day: a veil of the page keeps the text readable.
+    // A veil of the page keeps the text readable on strong colours. An own photo may be as dark as night by day.
     '--backdrop-soft': kind === 'none' ? 'none'
-      : css(blurred(from, 30, dark ? 'saturate(1.05)' : 'saturate(1.3)', own ? dark ? 'rgb(4 6 11 / 45%)' : 'rgb(238 240 244 / 55%)' : '')),
+      : css(blurred(from, 30,
+        // The dark places of a photo would make the widgets grey by day.
+        dark ? 'saturate(1.05)' : isShipped(kind) ? 'brightness(1.22) saturate(1.4)' : 'saturate(1.3)',
+        own ? dark ? 'rgb(4 6 11 / 45%)' : 'rgb(238 240 244 / 55%)'
+          : blue || kind === 'hills' ? '' : dark ? 'rgb(4 6 11 / 20%)' : 'rgb(255 255 255 / 28%)')),
     '--backdrop-glint': css(dark ? blurred(from, 16, 'saturate(1.1) brightness(1.9)')
       : blurred(from, 12, 'saturate(1.6) brightness(1.12)', blue ? 'rgb(150 180 255 / 42%)' : 'rgb(255 255 255 / 20%)')),
   };
@@ -121,9 +119,9 @@ async function make(kind: Backdrop, dark: boolean): Promise<Look> {
 }
 const isDark = () => root.dataset.theme === 'dark';
 
-/** While the settings are open: the pictures to choose from, one at a time when the browser is free. */
+/** While the list is open: the pictures to choose from, one at a time when the browser is free. */
 export function prepareBackdrops() {
-  const waiting: Backdrop[] = ['hills', 'none', 'assist'];
+  const waiting = backdrops.filter((kind) => kind !== 'own');
   let cancel = () => {};
   (function next() {
     const kind = waiting.shift();
@@ -155,10 +153,8 @@ async function draw(softly = false) {
   const mine = ++turn;
   const kind = backdrop.get();
   if (kind === 'own' && !photo) {
-    const blob = await saved().catch(() => undefined);
-    if (blob) await hold(blob).catch(() => {});
     // The choice is kept, the photo is not: back to the default.
-    if (!photo) return backdrop.set('assist');
+    if (!await hasOwnBackdrop()) return backdrop.set('assist');
   }
   const dark = isDark(), looks: Look[] = [];
   looks[dark ? 1 : 0] = await lookOf(kind, dark);
@@ -222,7 +218,18 @@ export async function takeOwnBackdrop(file: File) {
 }
 
 /** Whether there is a photo to go back to. */
-export const hasOwnBackdrop = async () => Boolean(photo || await saved().catch(() => undefined));
+async function hasOwnBackdrop() {
+  const blob = photo ? undefined : await saved().catch(() => undefined);
+  if (blob && !photo) await hold(blob).catch(() => {});
+  return Boolean(photo);
+}
+
+/** A small picture of a background for the list to choose from, as a value of `background-image`. None for an own photo not taken yet. */
+export async function sampleOf(kind: Backdrop, dark: boolean): Promise<string | undefined> {
+  if (kind === 'none' || kind === 'own' && !await hasOwnBackdrop()) return undefined;
+  const paint = await painter(kind, dark);
+  return css(sheet(320, 200, (g) => paint(g, 320, 200, dark)));
+}
 
 export function startBackdrop() {
   void draw();

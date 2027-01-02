@@ -181,6 +181,10 @@
 :root[data-theme='dark'][data-backdrop-drawn^='own'] {
   --veil: rgb(10 14 24 / 70%);
 }
+/* Quiet words need more ink on a strong colour. */
+:root:not([data-theme='dark'])[data-backdrop-drawn]:not([data-backdrop-drawn^='none'], [data-backdrop-drawn^='assist']) {
+  --muted: #485061;
+}
 :root[data-backdrop-drawn^='none'] {
   --veil: var(--paper);
   --widget-edge: var(--line);

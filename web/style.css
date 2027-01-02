@@ -124,7 +124,7 @@ button,
   background: var(--backdrop) center / cover;
 }
 /* A bright picture must not swallow the top bar. */
-:root:is([data-backdrop-drawn^='hills'], [data-backdrop-drawn^='own']) .board-surface {
+:root[data-backdrop-drawn]:not([data-backdrop-drawn^='none'], [data-backdrop-drawn^='assist']) .board-surface {
   background: linear-gradient(var(--canvas), transparent 90px), var(--backdrop) center / cover;
 }
 .workspace-controls {
