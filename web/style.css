@@ -888,7 +888,6 @@ h1 {
   white-space: nowrap;
 }
 /* Floating glass. Plain round corners: backdrop-filter and box-shadow ignore corner-shape. */
-.board-options,
 .widget-preview,
 .toast {
   corner-shape: round;
@@ -927,14 +926,35 @@ h1 {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 5px;
+  padding: 6px;
   max-width: calc(100vw - 2 * var(--edge, 16px));
-  border-radius: 999px;
+  --corner: 999px;
+  --corner-inside: 999px;
+  border-radius: var(--corner);
+  corner-shape: round;
+  background: var(--ice-light), var(--ice-clear);
+  -webkit-backdrop-filter: var(--ice-frost);
+  backdrop-filter: var(--ice-frost);
+  box-shadow: 0 10px 16px -4px var(--ice-float);
   overscroll-behavior: contain;
   transform-origin: bottom center;
   /* No forwards fill: it would stop the fade of the closing capsule. */
   animation: board-options-in var(--motion-panel) var(--motion-ease) backwards;
 }
+:root[data-buttons='square'] .board-options { --corner: 13px; --corner-inside: 8px; }
+/* The line of light along an edge of ice. */
+.board-options::after,
+.board-indicator::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--ice-edge);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.board-indicator::after { background: var(--ice-picked-edge); }
 @keyframes board-options-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
 }
@@ -966,20 +986,20 @@ h1 {
   gap: 8px;
   height: 32px;
   padding-inline: 12px;
-  border-radius: 999px;
+  border-radius: var(--corner-inside);
   corner-shape: round;
-  color: var(--muted);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   transition: var(--transition-colors);
 }
 .board-options button:not([aria-current]):hover {
-  background: var(--tint-fill);
+  background: color-mix(in srgb, var(--ice-picked) 65%, transparent);
 }
 .board-options button:hover,
 .board-options button[aria-current='true'] {
-  color: var(--ink);
+  color: var(--ice-hot);
 }
 /* One pill slides behind the tabs: positioned by --indicator-x/w, driven by the board scroll progress. */
 .board-indicator {
@@ -988,9 +1008,8 @@ h1 {
   left: 0;
   width: var(--indicator-w, 0);
   translate: var(--indicator-x, 0) 0;
-  border-radius: 999px;
-  background: var(--tint-fill-hover);
-  box-shadow: inset 0 1px 0 var(--tint-highlight), 0 0 0 1px var(--tint-outline);
+  border-radius: var(--corner-inside);
+  background: var(--ice-picked);
   /* Same duration and easing as the board-focus transition, so both arrive together. */
   transition: translate 265ms cubic-bezier(0.16, 0.75, 0.28, 1), width 265ms cubic-bezier(0.16, 0.75, 0.28, 1);
 }
