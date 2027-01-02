@@ -23,7 +23,8 @@ export function AddWidget({ removed, templates, onRestore, onAdd, onCreated, onD
   onError: (error: unknown) => void;
 }) {
   const t = useT();
-  const [own, setOwn] = useState(false);
+  /** Whether the template is typed; undefined until it was opened once. */
+  const [own, setOwn] = useState<boolean>();
   const [json, setJson] = useState('');
   const [busy, setBusy] = useState(false);
   /** The template whose row asks whether to delete it. */
@@ -62,11 +63,12 @@ export function AddWidget({ removed, templates, onRestore, onAdd, onCreated, onD
     </div>
   );
   return (
-    <div className="add-widget" data-ice="menu" data-solid ref={ice}>
+    <div className="add-widget" data-ice="menu" data-solid data-back={own === false || undefined} ref={ice}>
       <div className="ice-cell" data-still>
         <span className="ice-text">{t('widget.add')}</span>
         <div data-ice="group" data-hover data-size="s" ref={ice}>
-          <button type="button" className="ice-cell" aria-label={t('widgets.own')} title={t('widgets.own')} onClick={() => setOwn(true)}>
+          <button type="button" className="ice-cell" aria-label={t('widgets.own')} title={t('widgets.own')}
+            autoFocus={own === false} onClick={() => setOwn(true)}>
             <Braces size={16} />
           </button>
         </div>

@@ -83,7 +83,21 @@ button.add-row { padding: 0; }
   color: var(--muted);
   font-size: 12.5px;
   font-weight: 600;
-  animation: popover-in var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
+}
+/* One step in, its content comes from the right; one step back, from the left. */
+.add-own > *,
+.add-widget[data-back] > .ice-cell {
+  --enter-x: 18px;
+  animation: surface-in var(--motion-panel) var(--motion-ease) both, motion-blur-in var(--motion-panel) linear;
+}
+.add-widget[data-back] {
+  animation: add-grow var(--motion-panel) var(--motion-ease);
+}
+.add-widget[data-back] > .ice-cell { --enter-x: -18px; }
+/* From the height of the panel it takes the place of. */
+@keyframes add-grow {
+  from { clip-path: inset(0 0 max(0px, 100% - 215px) round 12px); }
+  to { clip-path: inset(-10px -40px -50px round 12px); }
 }
 .add-own-head {
   display: flex;
